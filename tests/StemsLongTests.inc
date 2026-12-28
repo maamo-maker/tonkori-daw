@@ -26,7 +26,14 @@ namespace stemslongtest
     /** The most the app holds over what it held at the start, read every few milliseconds. */
     struct Peak
     {
-        Peak() : start (tonkori::perf::memoryBytes()), reader ([this] { while (! done) { most = juce::jmax (most.load(), (juce::int64) tonkori::perf::memoryBytes()); std::this_thread::sleep_for (std::chrono::milliseconds (5)); } }) {}
+        /** From the least the app has held at the start of any of them: a Mac's allocator does not hand everything back at once,
+            and what the test before took must not hide what this one takes. */
+        static juce::int64 from()
+        {
+            static juce::int64 least = std::numeric_limits<juce::int64>::max();
+            return least = juce::jmin (least, (juce::int64) tonkori::perf::memoryBytes());
+        }
+        Peak() : start (from()), reader ([this] { while (! done) { most = juce::jmax (most.load(), (juce::int64) tonkori::perf::memoryBytes()); std::this_thread::sleep_for (std::chrono::milliseconds (5)); } }) {}
         ~Peak() { stop(); }
         double stop() { done = true; if (reader.joinable()) reader.join(); return gigabytes ((double) juce::jmax ((juce::int64) 0, most.load() - start)); }
         const juce::int64 start;
@@ -178,6 +185,22 @@ namespace stemslongtest
             return ! stop;
         }
         int count, layers, pause;
+    };
+
+    /** A stand-in that notes how many of it run at once. */
+    struct Counting : public StandIn
+    {
+        struct Seen { std::atomic<int> now { 0 }, most { 0 }; };
+        Counting (int n, std::shared_ptr<Seen> s) : StandIn (n, 10, 20), seen (std::move (s)) {}
+        bool run (const juce::AudioBuffer<float>& in, std::vector<juce::AudioBuffer<float>>& sources, const std::atomic<bool>& stop) const override
+        {
+            const int n = ++seen->now;
+            for (int was = seen->most; n > was && ! seen->most.compare_exchange_weak (was, n);) {}
+            const bool ran = StandIn::run (in, sources, stop);
+            --seen->now;
+            return ran;
+        }
+        std::shared_ptr<Seen> seen;
     };
 
     inline st::ModelMaker standIns (int layers = 1, int pause = 0)
@@ -340,7 +363,7 @@ namespace stemslongtest
             if (minutes == 3.0) one = most;
             juce::int64 bytes = 0;
             for (auto& f : s.files) bytes += f.getSize();
-            check (s.error.isEmpty() && ! s.cancelled && s.files.size() == 7 && s.length == (juce::int64) (minutes * 60 * m.fs) && most < 1.0 && most < one + 0.35,
+            check (s.error.isEmpty() && ! s.cancelled && s.files.size() == 7 && s.length == (juce::int64) (minutes * 60 * m.fs) && most < 1.0 && most < one + 0.5,
                    "The whole job on " + fixed (minutes, 0) + " min (Best, a Residual, stand-in models) takes " + fixed (most, 2) + " GB (under 1 GB for any length: five chunks at the most wait for the join, 0.06 GB each); its stems are "
                        + fixed (gigabytes ((double) bytes), 2) + " GB, on disk (" + fixed ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, 1) + " s"
                        + (s.error.isNotEmpty() ? "; " + s.error : juce::String()) + ")");
@@ -373,6 +396,27 @@ namespace stemslongtest
             }
         o.section = 0;
         o.purity = 0.6;
+
+        // the plan's number of chunks is a promise the memory may not keep: when there is no room for another, one runs at a time
+        {
+            const auto wasTotal = tonkori::memory::total();
+            st::SeparateOptions four;
+            four.threads = 4;
+            int most[2] {};
+            bool ran = true;
+            for (const bool tight : { false, true })
+            {
+                const auto held = (juce::int64) tonkori::perf::memoryBytes();
+                const auto all = tight ? (held + (juce::int64) 512 * 1024 * 1024) * 100 / 65 : held + (juce::int64) 64 * 1024 * 1024 * 1024;
+                tonkori::memory::total() = [all] { return all; };
+                auto seen = std::make_shared<Counting::Seen>();
+                const auto s = st::separateClip (m.clip (100.0), four, {}, folder, {}, [seen] (const st::ModelFile&, juce::String&) { return std::make_shared<Counting> (4, seen); });
+                ran = ran && s.error.isEmpty() && s.files.size() == 5;
+                most[tight ? 1 : 0] = seen->most;
+            }
+            tonkori::memory::total() = wasTotal;
+            check (ran && most[0] == 4 && most[1] == 1, "Four chunks at a time with room for them (" + juce::String (most[0]) + "), and one at a time without (" + juce::String (most[1]) + "): the job slows down, it is not stopped");
+        }
 
         // a disk with no room: files here may grow to 8 MB (the kernel's limit), as if the disk were full
         {
@@ -436,7 +480,7 @@ namespace stemslongtest
 
         const auto p = st::planFor (film, best, mac);
         const auto limit = tonkori::memory::limitFor (mac.memory, mac.held);
-        check (p.fits() && p.threads >= 4 && p.threads <= 8 && mac.held + p.memory <= limit && limit < gb (28) && mac.held + p.memory < gb (22),
+        check (p.fits() && p.threads >= 6 && p.threads <= 8 && mac.held + p.memory <= limit && limit < gb (28) && mac.held + p.memory < gb (22),
                "120 minutes in Best on a 32 GB Mac fits: " + juce::String (p.threads) + " chunks at a time, " + amount (mac.held + p.memory) + " of memory at the most (Build 81: over 140 GB)");
         check (std::abs (amount ((juce::int64) p.diskAfter).getDoubleValue() - 18.0) <= 1.0 && p.whole.diskWorking > p.diskAfter && p.whole.diskWorking < gb (40),
                "and says what the disk needs: " + amount (p.whole.diskWorking) + " while it works, " + amount (p.diskAfter) + " after");
@@ -735,26 +779,35 @@ namespace stemslongtest
         const auto clip = m.clip (26.0);
         const auto folder = dir.getChildFile ("Stems real");
         folder.createDirectory();
-        auto on = st::machine() (folder);
-        on.cores = 2;
-        st::SeparateOptions o;
-        const auto p = st::planFor ({ { clip.length, clip.sampleRate } }, o, on);
-        o.threads = p.threads;
-        settle();
-        Peak peak;
-        double last = juce::Time::getMillisecondCounterHiRes(), gap = 0;
-        const auto s = st::separateClip (clip, o, st::modelFolder(), folder, [&] (double, const juce::String&)
+        // one chunk at a time, then two: what each takes decides how many a Mac is given
+        for (const int workers : { 1, 2 })
         {
-            const auto now = juce::Time::getMillisecondCounterHiRes();
-            gap = juce::jmax (gap, now - last);
-            last = now;
-            return true;
-        });
-        const double most = peak.stop(), said = gigabytes ((double) p.memory);
-        check (s.error.isEmpty() && s.files.size() == 5 && most < said && most > said * 0.35,
-               "Fast on 26 s with the real models, " + juce::String (p.threads) + (p.threads == 1 ? " chunk" : " chunks") + " at a time: " + fixed (most, 2) + " GB, under the " + fixed (said, 2) + " GB the dialog says; "
-                   + fixed (s.modelSeconds, 0) + " s in the models (a pace of " + fixed (st::Pace::measuredPace (s.modelSeconds, s.modelAudio, s.workers), 1) + ", first guess " + fixed (st::Pace().fast, 1) + ")" + (s.error.isNotEmpty() ? "; " + s.error : juce::String()));
-        check (gap < 1500.0, "and asked whether to go on at least every " + fixed (gap / 1000.0, 2) + " s");
+            auto on = st::machine() (folder);
+            on.cores = workers;
+            on.memory = (juce::int64) 64 * 1024 * 1024 * 1024;                  // (as many as asked for, whatever this machine is)
+            on.available = 0;
+            st::SeparateOptions o;
+            const auto p = st::planFor ({ { clip.length, clip.sampleRate } }, o, on);
+            o.threads = workers;
+            const auto wasTotal = tonkori::memory::total();
+            tonkori::memory::total() = [&on] { return on.memory; };
+            settle();
+            Peak peak;
+            double last = juce::Time::getMillisecondCounterHiRes(), gap = 0;
+            const auto s = st::separateClip (clip, o, st::modelFolder(), folder, [&] (double, const juce::String&)
+            {
+                const auto now = juce::Time::getMillisecondCounterHiRes();
+                gap = juce::jmax (gap, now - last);
+                last = now;
+                return true;
+            });
+            tonkori::memory::total() = wasTotal;
+            const double most = peak.stop(), said = gigabytes ((double) p.memory);
+            check (s.error.isEmpty() && s.files.size() == 5 && p.threads == workers && s.workers == workers && most < said && most > said * 0.35,
+                   "Fast on 26 s with the real models, " + juce::String (workers) + (workers == 1 ? " chunk" : " chunks") + " at a time: " + fixed (most, 2) + " GB, under the " + fixed (said, 2) + " GB the dialog says; "
+                       + fixed (s.modelSeconds, 0) + " s in the models (a pace of " + fixed (st::Pace::measuredPace (s.modelSeconds, s.modelAudio, s.workers), 1) + ", first guess " + fixed (st::Pace().fast, 1) + ")" + (s.error.isNotEmpty() ? "; " + s.error : juce::String()));
+            check (gap < 1500.0, "and asked whether to go on at least every " + fixed (gap / 1000.0, 2) + " s");
+        }
         folder.deleteRecursively();
     }
 

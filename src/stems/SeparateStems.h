@@ -192,6 +192,12 @@ namespace tonkori::stems
         const auto cancel = [&] { fail ({}); out.cancelled = true; return out; };
         const auto diskFull = [&] { return "The stems could not be written: the disk is full, or is no longer there (" + memory::amount (beside.getBytesFreeOnVolume()) + " free). Nothing was placed."; };
 
+        // the plan fits the number of chunks to the Mac by what one takes; while they run, what the app really holds has the
+        // last word: a chunk is begun beside others only while there is room for it under the guard's limit
+        const auto allMemory = memory::total()();
+        const auto limit = allMemory > 0 ? memory::limitFor (allMemory, (juce::int64) perf::memoryBytes()) : 0;
+        const auto room = [limit] { return limit <= 0 || (juce::int64) perf::memoryBytes() + bytesPerWorker / 10 * 8 < limit / 100 * 95; };
+
         try
         {
             // the whole clip once: samples that are not numbers make stems that are not numbers either, so nothing is separated
@@ -291,6 +297,7 @@ namespace tonkori::stems
                 job.work = out.work->get();
                 job.threads = o.threads;
                 job.model = model;
+                job.room = room;
                 job.read = [&] (juce::int64 at, int m, float* a, float* b) { return mixForModels (start + at, m, a, b); };
                 job.write = [&] (int stem, const float* a, const float* b, int m)
                 {

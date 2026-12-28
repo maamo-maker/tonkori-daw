@@ -205,10 +205,12 @@ namespace tonkori::stems
             std::shared_ptr<const Model> model;
             std::vector<std::pair<int, int>> map;           // (model source, stem)
             int ahead = 1;                                  // chunks that may be under way before the one the join waits for
+            std::function<bool()> room;                     // whether there is memory for one more beside those that run
 
             std::mutex lock;
             std::condition_variable moved;
             size_t next = 0, joined = 0;
+            int running = 0;                                // chunks in the model now
             std::map<size_t, std::vector<juce::AudioBuffer<float>>> ready;      // finished, waiting for the ones before them
             juce::String error;
             std::atomic<size_t> done { 0 };
@@ -222,9 +224,15 @@ namespace tonkori::stems
                 size_t k;
                 {
                     std::unique_lock<std::mutex> l (r->lock);
-                    r->moved.wait (l, [&] { return r->stop || r->next >= r->chunks.size() || r->next < r->joined + (size_t) r->ahead; });
-                    if (r->stop || r->next >= r->chunks.size()) return;
+                    for (;;)
+                    {
+                        if (r->stop || r->next >= r->chunks.size()) return;
+                        // one always runs; another beside it only when the memory it takes is there
+                        if (r->next < r->joined + (size_t) r->ahead && (r->running == 0 || ! r->room || r->room())) break;
+                        r->moved.wait_for (l, std::chrono::milliseconds (200));
+                    }
                     k = r->next++;
+                    ++r->running;
                 }
                 juce::String trouble;
                 std::vector<juce::AudioBuffer<float>> stems;
@@ -246,6 +254,7 @@ namespace tonkori::stems
                 catch (const std::bad_alloc&) { trouble = "The Mac ran out of memory"; }
                 {
                     const std::lock_guard<std::mutex> l (r->lock);
+                    --r->running;
                     if (trouble.isNotEmpty()) { r->error = trouble; r->stop = true; }
                     r->ready[k] = std::move (stems);
                     ++r->done;
@@ -320,6 +329,7 @@ namespace tonkori::stems
             if (round->model == nullptr) { if (res.error.isEmpty()) res.error = "The model could not be loaded"; return res; }
             const int workers = juce::jmin (threads, (int) chunks.size());
             round->ahead = workers + 2;
+            round->room = job.room;
             std::vector<std::thread> pool;
             // whatever happens below, the workers are told and never waited for longer than they need
             struct Crew
