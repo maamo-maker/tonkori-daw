@@ -240,6 +240,20 @@ The clip as notation, in the Bravura music font: treble, bass or grand staff, th
 
 {{File > Import > Import MusicXML...}} and {{File > Export > Export MusicXML...}} exchange notation with scoring programs.
 
+### Writing in the score
+
+With the score showing, these keys write and change notes. Each is one step of Undo, and changes the clip itself.
+
+| Key | What it does |
+|---|---|
+| [[Opt Up]] / [[Opt Down]] | Moves the selected notes one step of the staff, spelled in the key |
+| [[2]] to [[7]] | The value of the selected notes, and of the next one: 32nd, 16th, eighth, quarter, half, whole |
+| [[.]] | A dot |
+| [[A]] to [[G]] | Writes that note at the step cursor, in the octave nearest the last one. The cursor moves on |
+| [[R]] | A rest: the cursor moves on |
+
+**Step** puts the step cursor at the playhead. {{File > Export > Print Score to PDF...}} prints what you see.
+
 ## MIDI Tools
 
 The **MIDI Tools** button, or a right-click on the notes. Each tool works on the selected notes, or on all of them when none is selected. Every one can be undone.

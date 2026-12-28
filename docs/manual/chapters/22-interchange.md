@@ -60,6 +60,27 @@ OMF is for systems that read OMF and not AAF. Tonkori reads and writes OMF Inter
 
 > **Caution** OMF has no track volume, pan or mute, no markers and no clip mute. Tracks arrive at unity and muted clips are left out. The export says what it dropped. OMF has not yet been tested in another application: try a file from and to your other systems before relying on it, and prefer AAF wherever the other side reads it.
 
+## Lists for picture editors and other workstations
+
+Three kinds of list travel where an AAF does not. Each brings tracks, clips, fades, crossfades and levels, and points to the media instead of carrying it. Keep the media in a folder beside the list.
+
+| Form | Read | Write | Counts in |
+|---|---|---|---|
+| CMX 3600 EDL | {{File > Import > Import CMX EDL...}} | {{File > Export > Export CMX EDL...}} | Frames |
+| XML timeline, older form | {{File > Import > Import XML Timeline (FCPXML, XMEML)...}} | {{File > Export > Export XMEML...}} | Frames |
+| XML timeline, newer form | the same command | {{File > Export > Export FCPXML...}} | Samples |
+| AES31 ADL | {{File > Import > Import AES31 ADL...}} | {{File > Export > Export AES31 ADL...}} | Samples |
+
+- A list that counts in frames moves what lies between two frames to the nearest one. The report says how many clips moved, and by how much.
+- A clip whose file is not found is placed offline. It plays once the file is there.
+- An EDL has a channel for each track. A track whose clips overlap without a crossfade takes a channel more.
+
+### MXF
+
+An MXF file with sound and no picture comes in as audio, bit for bit, with its start timecode: use {{File > Import > Import Audio / DSD...}} or drop it on a track. {{File > Export > Export Mix as MXF (OP-Atom)...}} writes the mix as one, and {{File > Export > Export AAF with MXF Media (OP-Atom)...}} writes a session whose media is MXF.
+
+> **Note** These lists are written to their published forms and read back here to the sample. Try one to and from your other systems before a delivery.
+
 ## Chasing timecode
 
 {{Transport > Timecode Sync (MTC, LTC, MMC)...}} sets up sync with another machine.

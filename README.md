@@ -443,10 +443,11 @@ Tonkori talks to TotalMix FX 2.1 or later over its **Global OSC** interface, whi
 - **Build 79:** the fixes from testing Builds 69 and 70 (prompted as Build 71): Propylaea's high-pass, switches without clicks and Saul's pad; controls that do nothing for a model dimmed; every processor's controls glide; one bypass per plug-in; Record from the cursor; recording over a clip keeps it on a take lane; take lanes close up; Consolidate over a time selection; one Tonkori in the Dock; dialogs in the session's folder; a session opens exactly as saved. Notes: `docs/RELEASE-NOTES-BUILD79.md`.
 - **Build 55:** Tonkori Immersive, part three: ADM BW64 import and export (EAR renders Tonkori's files, and Tonkori EAR's, within −108 dB), loudness on any layout up to 22.2, ambisonics (ambiX and FuMa files, Track > Tonkori Immersive > Make Ambisonic Bed, File > Export > Export B-format...), and File > Export > Tonkori Immersive Stems.... Notes: `docs/RELEASE-NOTES-BUILD55.md`.
 - **Build 57:** the preset system (a named, searchable preset in every Tonkori plug-in's window; yours beside the factory set), 907 factory presets measured against their descriptions, 55 factory chains, Space's room simulator and an 18-room library, File > Convert to Ambisonics, video tracks and playlists, the Video Monitor and Video Universe, Broadcast MXF; the Bus Strip's true-peak ceiling, the EQs' 18 dB/oct filters and the Dynamics gate fixed.
-- **Next:** control surfaces (56), interchange (59), scripting (60), music tools (61), collaboration (62) and feel (63: motion on the display's refresh, the keyboard in 3D). Tonkori Immersive is not Dolby Atmos and does not read or write Dolby's proprietary formats.
-- **M3, launcher:** clip-grid view on the same clips.
+- **The clip launcher, actions, surfaces and lists:** a clip launcher whose clips are the arrangement's own (edit one place, both change), the Sketch window, writing in the score and printing it; the Actions list, macros, scripts and extensions; control surfaces over HUI and Mackie Control; CMX 3600 EDL, FCPXML, XMEML and AES31 lists, and MXF sound; stretched and tape-speed audio exactly on time (docs/RELEASE-NOTES-LAUNCHER-SCRIPTS-SURFACES-LISTS.md).
+- **Next:** shared projects with per-stem authorship, spectral editing, and one uniform track type with any routing. Tonkori Immersive is not Dolby Atmos and does not read or write Dolby's proprietary formats.
+- **M3, launcher:** clip-grid view on the same clips (built).
 - **M4, decomposition:** stem separation, note objects, the transparent render rule (built in build 49).
-- **M5, scripting:** action list and a script console.
+- **M5, scripting:** action list and a script console (built).
 - **M6, delivery:** ADM/immersive buses, stem delivery, AAF.
 
 ## Build

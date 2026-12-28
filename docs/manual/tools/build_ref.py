@@ -81,6 +81,9 @@ def command(cid, shown=None):
 # ------------------------------------------------------------------ the menu bar, read from getMenuForIndex
 names = re.search(r'getMenuBarNames\(\)\s*\{\s*return \{([^}]*)\}', src).group(1)
 bar = re.findall(r'"([^"]+)"', names)
+# Actions and Extensions are made by functions of their own (MainScripting.inc), and the other menus are numbered without them
+OWN = ['Actions', 'Extensions']
+numbered = [b for b in bar if b not in OWN]
 body = src[src.index('PopupMenu MainComponent::getMenuForIndex'):]
 body = body[:body.index('\n    return m;')]
 cases = re.split(r'\n\s*case (\d+):', body)[1:]
@@ -103,6 +106,9 @@ DYNAMIC = {
     'Shortcut Set': 'Ableton Live, Pro Tools, Logic Pro, Pyramix',
     'Make Bed': '2.0, 5.1, 7.1, 5.1.4, 7.1.4, 9.1.4, 9.1.6, 22.2',
     'Overs': 'how many full-scale samples in a row light an over: 1 to 10',
+    'Macros': 'the macros you recorded or put together',
+    'Scripts': 'the scripts you saved from the Script Console',
+    'Session Tools': 'the extension that comes with Tonkori, and its four actions; yours stand beside it',
     'Window Configurations': 'save, recall, rename and clear arrangements of the windows',
 }
 
@@ -169,7 +175,7 @@ for i in range(0, len(cases), 2):
     idx, text = int(cases[i]), cases[i + 1]
     text = re.sub(r'#if ! JUCE_MAC.*?#endif', '', text, flags=re.S)      # the Mac build is the one documented
     items = parse_case(text)
-    name = bar[idx]
+    name = numbered[idx]
     if name == 'Plug-ins':                                               # built from the plug-in library at run time
         items = [command('pluginSearch'),
                  {'sub': 'Insert Favourite on Selected Track', 'items': [], 'note': DYNAMIC['Insert Favourite on Selected Track']},
@@ -182,6 +188,12 @@ for i in range(0, len(cases), 2):
     if name == 'Help':
         items = [x for x in items if not str(x.get('name', '')).startswith(('Version', 'Engine'))]
     menus.append({'menu': name, 'items': items})
+    if name == bar[bar.index(OWN[0]) - 1]:
+        menus.append({'menu': 'Actions', 'items': [command('actionsList'), command('recordMacro'), {'sep': True},
+                                                   {'sub': 'Macros', 'items': [], 'note': DYNAMIC['Macros']}, {'sub': 'Scripts', 'items': [], 'note': DYNAMIC['Scripts']},
+                                                   {'sep': True}, command('scriptConsole'), command('scriptsFolder')]})
+        menus.append({'menu': 'Extensions', 'items': [{'sub': 'Session Tools', 'items': [], 'note': DYNAMIC['Session Tools']}, {'sep': True},
+                                                      command('reloadExtensions'), command('extensionsFolder'), command('copyExampleExtension')]})
 
 # Commands with keys that sit in no menu (tools on the toolbar, MIDI editor keys live in the editor)
 def walk(items):

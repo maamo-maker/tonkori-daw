@@ -57,7 +57,9 @@
 #include "ui/PerformancePanel.h"
 #include "ui/BenchmarkPanel.h"
 #include "PluginScanner.h"
+#include "exchange/Mxf.h"
 #include "model/GainLine.h"
+#include "music/SameClip.h"
 #include "model/Takes.h"
 #include "model/TakeAbsorber.h"
 #include "model/TrackOrder.h"
@@ -199,10 +201,16 @@ namespace Cmd
         // build 49: group tracks, consolidate, convert a whole track
         groupTracks, ungroupTracks, foldGroup, consolidate,
         // Live: Capture MIDI, Insert MIDI Clip
-        captureMidi, insertMidiClip, quantiseMidi
+        captureMidi, insertMidiClip, quantiseMidi,
+        // lane D: the Actions list, macros, scripts and extensions; and the edit functions that were only in right-click
+        // menus. At the end, so no command's number moves (keys are saved by number)
+        actionsList, recordMacro, scriptConsole, scriptsFolder, reloadExtensions, extensionsFolder, copyExampleExtension,
+        clipMuteToggle, timePitchOffline, restoreOriginalAudio, followSessionTempo, warpOnAttacks, quantiseWarpGrid, quantiseWarpHalf, clearWarp,
+        muteSelectedTracks, selectTrackClips, soloSafeToggle, muteSafeToggle, recordSafeToggle, trackComment, duplicateTracks
     };
 }
 
+namespace tonkori::script { class Scripting; class CommandNumbers; struct ActionInfo; }
 namespace Cmd
 {
     // The smoothness pass (Branch 1): numbered on their own, from 0x6000
@@ -211,6 +219,12 @@ namespace Cmd
     enum : juce::CommandID
     {
         showRecorders = 0x5800, runRecorders, exportDsd, fieldExpand, fieldExpandByNumber, fieldMatches, fieldFolder
+    };
+
+    // Interchange (lane C): numbered on their own, so commands added to the list above never collide with them
+    enum : juce::CommandID
+    {
+        importEdl = 0x5900, importFcpXml, importAdl, exportEdl, exportXmeml, exportFcpxml, exportAdl, exportAafMediaComposer, exportMixMxf
     };
     // MIDI learn and MIDI clock out (lane D, Build 52): numbered on their own, as lane B's are
     enum : juce::CommandID
@@ -233,11 +247,19 @@ namespace Cmd
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
+    // Build 56: control surfaces (HUI, Mackie Control)
+    enum : juce::CommandID
+    {
+        controlSurfaces = 0x5d00      // (0x5b00 is Build 52's window configurations)
+    };
     // Video (Build 57)
     enum : juce::CommandID
     {
         videoTracksWindow = 0x5820, videoUniverse, videoMonitor, newVideoTrack, addVideoClip, splitVideoClip, exportBroadcastMxf
     };
+
+    // Music tools (Build 61, lane C)
+    enum : juce::CommandID { launcherWindow = 0x59A0, sketchPad, printScorePdf };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
 
@@ -268,6 +290,7 @@ namespace Cmd
                              loopLonger, loopShorter, loopDouble, loopHalve, sessionNotes };
 }
 namespace tonkori::midictl { class MidiLearn; }
+namespace tonkori::surfaces { class Manager; struct Config; }
 
 //==============================================================================
 /** Example plugin-window behaviour plus the job runner Tracktion needs for renders. */
@@ -529,7 +552,16 @@ private:
     void showSyncSettings();                              // MainSync.inc
     juce::String syncStatusText() const;
     void exportAaf (bool omf = false);                    // MainExchange.inc (AAF and OMF)
-    void exportAafFile (const juce::File& file, bool embed, int sampleRate, bool omf = false);
+    void exportAafFile (const juce::File& file, bool embed, int sampleRate, bool omf = false, bool mediaComposer = false);
+    // Interchange (lane C, MainInterchange.inc): CMX EDL, Final Cut XML, AES31 ADL, MXF and the AAF for Media Composer
+    enum class ListFormat { edl, xmeml, fcpxml, adl };
+    void importList (ListFormat);
+    void importListFile (const juce::File&);
+    void exportList (ListFormat);
+    void exportListFile (const juce::File&, ListFormat, bool copyMedia);
+    void exportAafForMediaComposer();
+    void exportMixMxf();
+    void exportMixMxfTo (const juce::File& folder, const juce::String& name);
     void verifyDdp();
     void burnCd();
     std::unique_ptr<tonkori::midiedit::MidiEditorWindow> midiEditorWindow;
@@ -613,6 +645,13 @@ private:
     void midiControlSessionOpened();
     void showMidiLearn (bool startLearning);
     void showMidiClockOut();
+    // Build 56: control surfaces (MainSurfaces.inc)
+    std::unique_ptr<tonkori::surfaces::Manager> surfaceManager;
+    std::unique_ptr<tonkori::same::Mirror> sameClips;        // clips in the launcher and the arrangement are one (music/SameClip.h)
+    std::unique_ptr<ToolWindow> surfacesWindow;
+    void setUpSurfaces();
+    juce::StringArray applySurfaces (const std::vector<tonkori::surfaces::Config>&);
+    void showSurfaces();
     void exportImmersiveStems();                      // MainImmersiveStems.inc
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
@@ -743,6 +782,7 @@ private:
     void exportAudio();
     void importAudio();
     void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
+    void showClipLauncher(); void showSketch(); void printScore(); te::Clip* selectedClipForTools();   // MainMusicTools.inc
     void importAdm(); void importAdmFile (const juce::File&); void exportAdm(); void exportAdmTo (juce::File);   // MainAdm.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
@@ -791,6 +831,7 @@ private:
     std::unique_ptr<ToolWindow> groupsListWindow;
     std::unique_ptr<ToolWindow> clipListToolWindow;
     std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
+    std::unique_ptr<ToolWindow> clipLauncherWindow, sketchWindow;   // Window > Clip Launcher, Window > Sketch (Build 61)
     std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
     std::unique_ptr<ToolWindow> immersiveWindow;               // Track > Tonkori Immersive > Tonkori Immersive Monitor (Build 53)
     bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;
@@ -936,6 +977,33 @@ private:
     double lastAutosave = 0;
     juce::ThreadPool autosaveWriter { juce::ThreadPoolOptions{}.withThreadName ("Tonkori autosave").withNumberOfThreads (1) };
     static constexpr double autosaveIntervalMs = 60000.0;
+
+    // Scripting and Extensions (MainScripting.inc): the Actions list, macros, scripts and extensions, all run on one worker
+    std::unique_ptr<tonkori::script::CommandNumbers> actionNumbers;  // macros', scripts' and extension actions' command numbers
+    std::unique_ptr<tonkori::script::Scripting> scripting;
+    std::unique_ptr<ToolWindow> actionsWindow, scriptConsoleWindow;
+    void setUpScripting();
+    void showActionsWindow();
+    void showScriptConsole (const juce::String& scriptName = {});
+    void toggleMacroRecording();
+    juce::PopupMenu actionsMenu();
+    juce::PopupMenu extensionsMenu();
+    /** The menu commands as actions, with their IDs (script/CommandIds.inc) and the values a command can take. */
+    std::vector<tonkori::script::ActionInfo> menuActions();
+    juce::String actionIdFor (juce::CommandID);
+    /** A menu command run for a macro or a script: with values, without its dialog (where it has one). */
+    bool runCommandForScript (const tonkori::script::ActionInfo&, const juce::var& values, juce::String& error);
+    bool fillDynamicCommandInfo (juce::CommandID, juce::ApplicationCommandInfo&);
+    bool performDynamic (juce::CommandID);
+    void scriptingActionsChanged();
+    juce::var scriptSelection();
+    bool scriptSelect (const juce::var&, juce::String&);
+    juce::var askForValues (const juce::String& title, const juce::var& fields);
+    void copyExampleExtension();
+    /** The edit functions that were only in right-click menus, as commands (keys, macros, scripts). */
+    void runEditFunction (juce::CommandID);
+    void renameSelectionTo (const juce::String& name);
+    void exportMixForScript (const juce::var& values, juce::String& error);
 
     friend class Robot;
     std::unique_ptr<tonkori::testing::RobotBase> robot;      // last: goes first

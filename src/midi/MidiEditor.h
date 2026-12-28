@@ -6,6 +6,7 @@
 #include "midi/MidiToolsPanel.h"
 #include "midi/NoteFilter.h"
 #include "midi/ExpressionLane.h"
+#include "music/ScoreEdit.h"            // Build 61: the score view's keys
 
 namespace tonkori::midiedit
 {
@@ -466,6 +467,8 @@ namespace tonkori::midiedit
             const bool up = code == juce::KeyPress::upKey, down = code == juce::KeyPress::downKey, left = code == juce::KeyPress::leftKey, right = code == juce::KeyPress::rightKey;
             const auto afterChop = std::exchange (chopped, {});
 
+            // (first in that view: there the figures are note values and the letters are notes)
+            if (state.view == View::score) { state.begin ("Score"); if (tonkori::scoreedit::handleKey (state, k)) { state.changed(); return true; } }   // Build 61: score entry
             // a number typed with notes selected, then Return: their velocity
             if (typed.isNotEmpty() || (! sel.empty() && ! mods.isAnyModifierKeyDown() && chr >= '1' && chr <= '9'))
             {

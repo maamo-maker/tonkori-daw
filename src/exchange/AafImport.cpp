@@ -1,5 +1,6 @@
 #include "AafImport.h"
 #include "ExchangeMedia.h"
+#include "Mxf.h"
 #include "../model/ClipFades.h"
 #include "../model/GainLine.h"
 #include "../model/Timecode.h"
@@ -51,6 +52,7 @@ namespace
         juce::File aafFile;
 
         std::map<const aafiAudioClip*, juce::File> sources;   // worked out before applying
+        int decodedMxf = 0;                                   // MXF media decoded to WAV
 
         Session (AAF_Iface* a, const AafOptions& o, AafReport& r, const juce::File& file)
             : aafi (a), options (o), report (r), aafFile (file)
@@ -84,6 +86,23 @@ namespace
                     {
                         if (ef->usable_file_path != nullptr) free (ef->usable_file_path);
                         ef->usable_file_path = strdup (found.getFullPathName().toRawUTF8());   // LibAAF frees it
+                    }
+                // MXF media (Media Composer's OP-Atom files): decoded once to WAV in the media folder
+                if (! ef->is_embedded && ef->usable_file_path != nullptr)
+                    if (juce::File f (str (ef->usable_file_path)); f.existsAsFile() && mxf::isMxf (f))
+                    {
+                        const auto wav = options.mediaFolder.getNonexistentChildFile (f.getFileNameWithoutExtension(), ".wav", false);
+                        if (mxf::decodeToWav (f, wav, 25.0).wasOk())
+                        {
+                            free (ef->usable_file_path);
+                            ef->usable_file_path = strdup (wav.getFullPathName().toRawUTF8());   // LibAAF frees it
+                            ++decodedMxf;
+                        }
+                        else
+                        {
+                            wav.deleteFile();
+                            report.notes.addIfNotAlreadyThere ("Couldn't decode the MXF media " + f.getFileName());
+                        }
                     }
                 if (ef->usable_file_path == nullptr || ! juce::File (str (ef->usable_file_path)).existsAsFile())
                 {
@@ -420,6 +439,8 @@ bool AafImporter::prepare (std::function<bool (double)> progress)
     impl->session->readTimecode();
     if (progress && ! progress (0.05)) { r.error = "cancelled"; return false; }
     impl->session->prepareMedia();
+    if (impl->session->decodedMxf > 0)
+        r.notes.add (juce::String (impl->session->decodedMxf) + " MXF media file" + (impl->session->decodedMxf == 1 ? " was" : "s were") + " decoded to WAV beside the session");
     if (progress && ! progress (0.4)) { r.error = "cancelled"; return false; }
     if (! impl->session->resolveSources (progress)) { r.error = "cancelled"; return false; }
     impl->prepared = true;

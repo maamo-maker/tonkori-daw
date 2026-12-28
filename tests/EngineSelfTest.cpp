@@ -618,11 +618,17 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "AdmMotionTests.inc"           // lane D: ADM movement as automation (group 76)
 #include "ImmersivePannerTests.inc"         // phase 4, the panner and the position lanes (main line, group 73)
 #include "ImmersivePannerExtrasTests.inc"   // phase 4, lane C's follow-up: the Undo fix, the speakers bounced, the panner's extras (group 73)
+// lane D: scripting and Extensions (groups 100 to 102)
+#include "ScriptingTests.inc"
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
+// lane C: interchange (groups 95 and 96)
+#include "InterchangeTests.inc"
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
+// Build 56: control surfaces (groups 104 to 106)
+#include "SurfacesTests.inc"
 #include "StabilityTests.inc"
 #include "RenderJobTests.inc"            // lane D: a render job whose clip is gone (group 114)
 #include "PresetLibraryTests.inc"          // Build 57, main line: factory presets as data (group 115)            // lane D: stability (groups 113 and 114)
@@ -688,6 +694,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MidiFunctionsTests.inc"         // the MIDI editor's functions, driven by the mouse and the keys (group 230)
 #include "SessionNotesTests.inc"          // the session's own notes: typed, set, kept in its file (group 231)
 #include "ButtonRowTests.inc"             // a row of buttons that rebuilds its panel; drawing with the disk asleep (group 232)
+#include "StretchTimeTests.inc"           // stretched and launched audio is on time (group 233)
 #include "EditingClickTests.inc"         // no click while editing: edits, jumps, stops, late audio (group 236)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
 #include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
@@ -733,6 +740,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MusicXmlTests.inc"
 // Build 57: video (groups 107 to 109)
 #include "VideoTracksTests.inc"
+// Build 61: music tools (lane C, groups 110 to 112)
+#include "MusicToolsTests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -1099,6 +1108,21 @@ int main (int argc, char* argv[])
                 recordresettest::tests (engine, dir);
                 passdeletetest::tests (engine, dir);
             }
+            if (all || only.contains ("100"))
+            {
+                std::cout << "[100] Scripting: action IDs, command numbers that survive a restart, the macro store and the recorder" << std::endl;
+                scripttest::idsAndStores (dir);
+            }
+            if (all || only.contains ("101"))
+            {
+                std::cout << "[101] Scripts: a script runs a macro that adds a track, renames it and bounces; the API, errors, the time limit, Stop" << std::endl;
+                scripttest::scripts (engine, dir);
+            }
+            if (all || only.contains ("102"))
+            {
+                std::cout << "[102] Extensions: the example loads and works; broken ones refused with their reasons; hooks and settings" << std::endl;
+                scripttest::extensions (engine, dir);
+            }
             if (all || only.contains ("69"))
             {
                 std::cout << "[69] Build 52: the prompt's defaults and Build 51's conditional rows" << std::endl;
@@ -1232,6 +1256,14 @@ int main (int argc, char* argv[])
                 std::cout << "[103] MIDI learn and MIDI clock out: controls learnt and played on an Edit; 24 clocks a quarter note on the tempo map" << std::endl;
                 midicontroltest::tests (engine, dir);
             }
+            for (int g : { 104, 105, 106 })
+                if (all || only.contains (juce::String (g)))
+                {
+                    std::cout << (g == 104 ? "[104] Control surfaces: HUI through an emulated HUI (faders with touch, mute, solo, pan, transport, banking; motors, LEDs, meters, names, ping)"
+                                : g == 105 ? "[105] Control surfaces: Mackie Control through an emulated MCU (and an Extender), the master fader, the display"
+                                           : "[106] Control surfaces: banking over the Mixer's strips, renames and deleted tracks, motors and touch, settings, ports kept from the tracks") << std::endl;
+                    surfacetest::tests (engine, dir, g);
+                }
         };
         // lane D: stability (Beat Detective while playing; fader undo and MTC timing)
         auto stabilityGroups = [&] (bool all)
@@ -1438,6 +1470,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[232] A click that builds its panel again; drawing with the session's disk asleep" << std::endl;
                 buttonrowtest::tests (engine, dir);
+            }
+            if (all || only.contains ("233"))
+            {
+                std::cout << "[233] Stretched and launched audio keeps its time" << std::endl;
+                stretchtimetest::tests (engine, dir);
             }
             if (all || only.contains ("236"))
             {
@@ -1663,13 +1700,29 @@ int main (int argc, char* argv[])
                 gatetest::appTests (dir);
             }
         };
+        // lane C: interchange
+        auto interchangeGroups = [&] (bool all)
+        {
+            if (all || only.contains ("95"))
+            {
+                std::cout << "[95] Interchange lists: CMX EDL, FCP 7 XML, FCPXML and AES31 ADL written and read back, every clip within one sample; other applications' lists read" << std::endl;
+                interchangetest::listTests (engine, dir);
+            }
+            if (all || only.contains ("96"))
+            {
+                std::cout << "[96] MXF audio and the AAF for Media Composer: OP-Atom written and read bit for bit, the AAF's mobs named by the MXF UMIDs, read back within one sample" << std::endl;
+                interchangetest::mxfTests (engine, dir);
+            }
+        };
         if (! only.isEmpty())
         {
             fxGroups (false);
             recDsdGroups (false);
+            interchangeGroups (false);
             midiControlGroups (false);
             stabilityGroups (false);
             if (only.contains ("97")) { std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl; musicxmltest::tests (engine, dir); }
+            musictoolstest::tests (engine, dir, only, false);
             // the note-detection groups, alone (they otherwise run only in the full pass)
             if (only.contains ("21")) { std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl; notesTests(); }
             if (only.contains ("23")) { std::cout << "[23] Convert melody / harmony / drums to MIDI" << std::endl; audioToMidiTests(); convertInEditTests (engine, dir); }
@@ -1728,10 +1781,12 @@ int main (int argc, char* argv[])
         tempoWarpTests (engine, dir);
         fxGroups (true);
         recDsdGroups (true);
+        interchangeGroups (true);
         midiControlGroups (true);
         stabilityGroups (true);
         std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl;
         musicxmltest::tests (engine, dir);
+        musictoolstest::tests (engine, dir, only, true);
     }
 
     std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;

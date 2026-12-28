@@ -103,6 +103,12 @@
      "lead": "What you see: tools, lanes, zoom, meters, colours."
     },
     {
+     "id": "menu-actions",
+     "file": "m12-actions.md",
+     "title": "The Actions and Extensions menus",
+     "lead": "Macros, scripts and extensions: the menus for what you make yourself."
+    },
+    {
      "id": "menu-window",
      "file": "m10-window.md",
      "title": "The Window menu",
@@ -178,6 +184,12 @@
       "Pro Tools",
       "Ableton Live"
      ]
+    },
+    {
+     "id": "launcher",
+     "file": "18-launcher.md",
+     "title": "The clip launcher and Sketch",
+     "lead": "The same clips in a grid, each starting on the next bar, and a pad for ideas."
     }
    ]
   },
@@ -422,6 +434,12 @@
      "file": "24-assistant.md",
      "title": "The Assistant",
      "lead": "Claude inside the DAW: it reads numbers, proposes a plan, and changes nothing you have not approved."
+    },
+    {
+     "id": "actions",
+     "file": "19-actions.md",
+     "title": "Actions, macros and scripts",
+     "lead": "Every action in one list, macros you record, scripts you write, and extensions."
     },
     {
      "id": "safety",

@@ -207,6 +207,20 @@ The import is one undo step. The report is the same as for New Session from AAF.
 
 The same, for an OMF 2.0 file.
 
+### {{File > Import > Import CMX EDL...}}
+
+Reads the sound of an edit decision list in the CMX 3600 form, `.edl`. Each channel of the list becomes a track, with its cuts, its fades and its crossfades. A list does not say its frame rate, so it is read at the session's.
+
+The media is looked for beside the list and in the folders under it. A clip whose file is not found is placed all the same, offline.
+
+### {{File > Import > Import XML Timeline (FCPXML, XMEML)...}}
+
+Reads a timeline that a picture editor wrote as XML, in either of its two forms. Tracks, clips, fades, crossfades, levels and markers come in.
+
+### {{File > Import > Import AES31 ADL...}}
+
+Reads an audio decision list, `.adl`, to the sample.
+
 ### {{File > Import > Import ADM BW64...}}
 
 Reads an ADM Broadcast Wave file (`.wav` or `.bw64`) into [Tonkori Immersive](#immersive): its beds and objects become tracks with their positions and movement, at the insert marker. The status bar says how many tracks came in, and lists anything the file holds that is not carried over.
@@ -326,6 +340,10 @@ Writes the tracks of the selected MIDI clips, or every track with MIDI if none i
 
 Writes the same tracks as a score for a notation program, as `.musicxml` or compressed `.mxl`. The status bar says what was written and what could not be.
 
+### {{File > Export > Print Score to PDF...}}
+
+Writes the score of the selected MIDI clip as pages of US Letter. A long score breaks between systems, never through a staff. The status bar says how many pages there are.
+
 ### {{File > Export > Export Video...}}
 
 Writes the picture with the mix.
@@ -374,6 +392,30 @@ The report at the end counts what was written and lists any note. Recording must
 <figure data-shot="ask-export-omf"><figcaption>Export OMF.</figcaption></figure>
 
 For older systems that read OMF and not AAF. The fields are the same, and Embedded is the default. The media is 24-bit WAV. Track levels, pan, mutes and markers cannot be written, and muted clips are left out: the report says what was dropped.
+
+### {{File > Export > Export AAF with MXF Media (OP-Atom)...}}
+
+An AAF whose media is written as MXF at 48 kHz, one file for each channel, in the folder that systems with managed media look in. Save it at the top of a drive.
+
+### {{File > Export > Export CMX EDL...}}
+
+Writes the session as a CMX 3600 list: a channel for each track, fades as dissolves from and to black, crossfades as dissolves between two clips, and each clip's name, file and gain in its notes. A list counts in frames. What does not fall on a frame moves to the nearest, and the report says how many did and by how much.
+
+### {{File > Export > Export XMEML...}}
+
+Writes the older of the two XML forms, which most picture editors read. It counts in frames too.
+
+### {{File > Export > Export FCPXML...}}
+
+Writes the newer form. It is exact to the sample.
+
+### {{File > Export > Export AES31 ADL...}}
+
+Writes an audio decision list, exact to the sample, for other workstations.
+
+### {{File > Export > Export Mix as MXF (OP-Atom)...}}
+
+The mix, as sound in an MXF file.
 
 ### {{File > Export > Export ADM BW64...}}
 

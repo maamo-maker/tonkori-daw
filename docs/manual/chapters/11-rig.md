@@ -103,6 +103,24 @@ Starting a recording while the clock is not steady shows a warning in the transp
 
 > **Caution** TotalMix FX does not report its clock source over OSC. When the clock watch warns, check TotalMix's own Settings.
 
+## Control surfaces
+
+Tonkori works with surfaces that speak HUI or Mackie Control over MIDI, and with Extenders beside them. Choose {{Transport > Control Surfaces...}}, then **Add Surface**, its protocol and its two MIDI ports, then **Apply**. The list belongs to this Mac: it stays from session to session.
+
+| On the surface | In Tonkori |
+|---|---|
+| Faders | The tracks' volume, by the mixer's own scale. The motors follow, and leave a fader alone while your hand is on it |
+| Touching a fader | A touch of the volume, so automation in Touch, Latch and Write records it |
+| Knobs | Pan. Pressing one puts it back in the centre |
+| Mute, Solo, Record Ready | As the track's own buttons, with its groups, its safes and the solo mode |
+| Bank and Channel buttons | Eight tracks on, or one |
+| Play, Stop, Record, Rewind, Fast Forward, Zero, Loop | The transport |
+| Displays and meters | The tracks' names and their levels |
+
+The strips are the mixer's, in its order. Hidden tracks are left out. Each move of a fader is one step of Undo.
+
+A MIDI input that a surface uses no longer reaches the tracks, so its faders are never recorded as notes.
+
 ## Power
 
 <figure class="wide" data-shot="win-power"><figcaption>The Power window, with the tracks in order of what they cost.</figcaption></figure>

@@ -1,0 +1,494 @@
+diff --git a/modules/tracktion_engine/3rd_party/soundtouch/source/SoundTouch/TDStretch.cpp b/modules/tracktion_engine/3rd_party/soundtouch/source/SoundTouch/TDStretch.cpp
+index b47cfe8..bd1eff3 100644
+--- a/modules/tracktion_engine/3rd_party/soundtouch/source/SoundTouch/TDStretch.cpp
++++ b/modules/tracktion_engine/3rd_party/soundtouch/source/SoundTouch/TDStretch.cpp
+@@ -675,7 +675,9 @@ void TDStretch::processSamples()
+             // Adjust processing offset at beginning of track by not perform initial overlapping
+             // and compensating that in the 'input buffer skip' calculation
+             isBeginning = false;
+-            int skip = (int)(tempo * overlapLength + 0.5);
++            // (Tonkori patch 0040: and for the half of the seek window that the following sequences
++            // begin at on average. Without it everything was half a window, 12 ms, early)
++            int skip = (int)(tempo * overlapLength + 0.5 * seekLength + 0.5);
+ 
+             #ifdef SOUNDTOUCH_ALLOW_NONEXACT_SIMD_OPTIMIZATION
+                 #ifdef SOUNDTOUCH_ALLOW_SSE
+@@ -691,7 +693,10 @@ void TDStretch::processSamples()
+                 #endif
+             #endif
+             skipFract -= skip;
+-            assert(nominalSkip >= -skipFract);
++            if (skipFract <= -nominalSkip)
++            {
++                skipFract = -nominalSkip;
++            }
+         }
+ 
+         // ... then copy sequence samples from 'inputBuffer' to output:
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+index 7b83188..500fbd6 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+@@ -607,12 +607,30 @@ public:
+         }
+ 
+         choc::buffer::copy (destBuffer, interleavedOutputScratchBuffer.getStart (numFramesToDo));
+-        readPosition += numFramesToDo;
++        readPosition += numFramesToDo * speedRatio;         // Tonkori (patch 0040): it was the frames given, not those used: at any
++                                                            // speed but 1 every block began with the converter started afresh
+ 
+         return true;
+     }
+ };
+ 
++/** Tonkori (patch 0040): a loop read on from its end to its start by the file's own reader (which has been given the loop, and
++    counts from its start), for the readers above it, which count from the start of the file. */
++class FileLoopReader final  : public SingleInputAudioReader
++{
++public:
++    FileLoopReader (std::unique_ptr<AudioReader> input, SampleRange loop)
++        : SingleInputAudioReader (std::move (input)), loopStart (loop.getStart())
++    {
++    }
++
++    void setPosition (SampleCount t) override       { source->setPosition (t - loopStart); }
++    void setPosition (TimePosition t) override      { setPosition (toSamples (t, getSampleRate())); }
++
++private:
++    const SampleCount loopStart;
++};
++
+ class TimeStretchReaderBase : public SingleInputAudioReader
+ 
+ {
+@@ -625,28 +643,35 @@ public:
+     virtual ~TimeStretchReaderBase() = default;
+     virtual void setSpeed (double speedRatio) = 0;
+     virtual void setPitch (double semitones) = 0;
++
++    /** Tonkori (patch 0040): the audio comes round from the end of this loop to its start by itself: so many samples of it, exactly,
++        and as many as the reader below makes of them. */
++    virtual void setLoopLength (double /*samples*/, double /*samplesRead*/) {}
+ };
+ 
+ class TimeStretchReader final   : public TimeStretchReaderBase
+ {
+ public:
++    // Tonkori (patch 0040): stretched audio keeps its time.
++    // - Played at its own speed and pitch it is the file's own samples: the stretcher is not used at all (it was, for every
++    //   launched clip and every clip that follows the tempo, and none of them gives back what it was given). Between the two
++    //   there is a cross-fade of one block.
++    // - The stretcher is started where the audio is asked for, once the speed and the pitch are both known, and lined up with it
++    //   at whatever speed that is (the delay was only right at normal speed: at half speed one method was 210 ms out).
+     TimeStretchReader (std::unique_ptr<AudioReader> input,
+                        TimeStretcher::Mode mode,
+                        TimeStretcher::ElastiqueProOptions elastiqueProOptions)
+-        : TimeStretchReaderBase (std::move (input)), numChannels ((int) source->getNumChannels())
++        : TimeStretchReaderBase (std::move (input)), numChannels ((int) source->getNumChannels()),
++          startsSoftly (mode == TimeStretcher::rubberbandMelodic || mode == TimeStretcher::rubberbandPercussive)
+     {
+         timeStretcher.initialise (source->getSampleRate(), chunkSize, numChannels,
+                                   mode, elastiqueProOptions, true);
+-        latencySamples = timeStretcher.getLatencySamples();
++        latencyIn = timeStretcher.getInputLatencySamples();
++        latencyOut = timeStretcher.getOutputLatencySamples();
+         inputFifo.setSize (numChannels, timeStretcher.getMaxFramesNeeded() + 1);
+         outputFifo.setSize (numChannels, timeStretcher.getMaxFramesNeeded() + 1);
+ 
+         source->setPosition (getReadPosition());
+-        timeStretcher.reset();
+-        setSpeedAndPitch (playbackSpeedRatio, semitonesShift);
+-        inputFifo.reset();
+-        outputFifo.reset();
+-        primeStretcher();
+     }
+ 
+     SampleCount getPosition() override
+@@ -659,14 +684,31 @@ public:
+         if (std::abs (t - getReadPosition()) <= 10)
+             return;
+ 
+-        readPosition = (double) t;
++        if (loopLength > 0.0 && std::abs ((double) t + loopLength - readPosition) <= 10.0)
++        {
++            // round the loop: what is read and stretched goes on as it is, without a seam. A loop that is not a whole number of
++            // samples long is a fraction of one out each time; once that is ten, it is put right (with a cross-fade)
++            readPosition -= loopLength;
++            loopError += loopLengthRead - loopLength;
++
++            if (std::abs (loopError) > 10.0)
++                putRight = true;
+ 
++            return;
++        }
++
++        readPosition = (double) t;
+         source->setPosition (t);
+-        timeStretcher.reset();
+-        setSpeedAndPitch (playbackSpeedRatio, semitonesShift);
+-        inputFifo.reset();
+-        outputFifo.reset();
+-        primeStretcher();
++        stretching = false;
++        contiguous = false;
++        putRight = false;
++        loopError = 0.0;
++    }
++
++    void setLoopLength (double samples, double samplesRead) override
++    {
++        loopLength = samples;
++        loopLengthRead = samplesRead;
+     }
+ 
+     void setPosition (TimePosition t) override
+@@ -684,7 +726,9 @@ public:
+             return;
+ 
+         playbackSpeedRatio = speedRatio;
+-        setSpeedAndPitch (playbackSpeedRatio, semitonesShift);
++
++        if (stretching && ! isPlain())
++            setSpeedAndPitch (playbackSpeedRatio, semitonesShift);
+     }
+ 
+     void setPitch (double semitones) override
+@@ -693,55 +737,105 @@ public:
+             return;
+ 
+         semitonesShift = semitones;
+-        setSpeedAndPitch (playbackSpeedRatio, semitonesShift);
+-    }
+-
+-    void setSpeedAndPitch (double speedRatio, double semitones)
+-    {
+-        playbackSpeedRatio = speedRatio;
+-        semitonesShift = semitones;
+ 
+-        [[ maybe_unused ]] const bool ok = timeStretcher.setSpeedAndPitch ((float) (1.0 / speedRatio), (float) semitonesShift);
+-        assert (ok);
++        if (stretching && ! isPlain())
++            setSpeedAndPitch (playbackSpeedRatio, semitonesShift);
+     }
+ 
+     bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         assert (numChannels == (int) destBuffer.getNumChannels());
+-        const auto numFramesToDo = destBuffer.getNumFrames();
++        const auto numFrames = destBuffer.getNumFrames();
++        const bool plain = isPlain();
+ 
+-        for (;;)
++        if (plain == ! stretching && ! putRight)
+         {
+-            // If there are enough output samples in the fifo, read them out
+-            if (outputFifo.getNumReady() >= int (numFramesToDo))
+-            {
+-                AudioScratchBuffer stretched (numChannels, (int) numFramesToDo);        // the stretcher's 32-bit output
+-                outputFifo.read (stretched.buffer, 0);
+-                precision::widen (destBuffer, stretched.buffer);
+-                break;
+-            }
+-
+-            if (! feedAndProcess())
++            // as it was in the last block
++            if (! (plain ? source->readSamples (destBuffer) : readStretched (destBuffer)))
+                 return false;
+         }
++        else
++        {
++            // from the one to the other: this block of both, the one fading into the other
++            AudioScratchBuffer64 before (numChannels, (int) numFrames);
++            before.buffer.clear();                              // (one of the resamplers adds to what is there)
++            auto beforeView = toBufferView (before.buffer);
++            const bool fade = contiguous && (stretching ? readStretched (beforeView) : source->readSamples (beforeView));
++            source->setPosition (getReadPosition());
++            stretching = ! plain;
++            putRight = false;
++            loopError = 0.0;
++
++            if (stretching)
++                startStretcher();
++
++            if (! (plain ? source->readSamples (destBuffer) : readStretched (destBuffer)))
++                return false;
+ 
+-        readPosition += numFramesToDo * playbackSpeedRatio;
++            if (fade)
++                for (choc::buffer::FrameCount i = 0; i < numFrames; ++i)
++                {
++                    const auto in = (AudioSampleType) (i + 1) / (AudioSampleType) numFrames;
++
++                    for (choc::buffer::ChannelCount c = 0; c < destBuffer.getNumChannels(); ++c)
++                        destBuffer.getSample (c, i) = destBuffer.getSample (c, i) * in + beforeView.getSample (c, i) * ((AudioSampleType) 1 - in);
++                }
++        }
++
++        contiguous = true;
++        readPosition += numFrames * (plain ? 1.0 : playbackSpeedRatio);
+ 
+         return true;
+     }
+ 
+     static constexpr int chunkSize = 256;
+     const int numChannels;
+-    int latencySamples = 0;
++    int latencyIn = 0, latencyOut = 0;
+     TimeStretcher timeStretcher;
+     AudioFifo inputFifo { numChannels, chunkSize }, outputFifo { numChannels, chunkSize };
+     double playbackSpeedRatio = 1.0, semitonesShift = 0.0, readPosition = 0.0;
++    bool stretching = false, contiguous = false, putRight = false;
++    double loopLength = 0.0, loopLengthRead = 0.0, loopError = 0.0;
++    const bool startsSoftly;
++    SampleCount silenceToFeed = 0;
+ 
+     SampleCount getReadPosition() const
+     {
+         return static_cast<SampleCount> (readPosition + 0.5);
+     }
+ 
++    /** At its own speed (the difference a block's times leave in the ratio is not a speed) and pitch. */
++    bool isPlain() const
++    {
++        return semitonesShift == 0.0 && std::abs (playbackSpeedRatio - 1.0) < 1.0e-7;
++    }
++
++    void setSpeedAndPitch (double speedRatio, double semitones)
++    {
++        [[ maybe_unused ]] const bool ok = timeStretcher.setSpeedAndPitch ((float) (1.0 / speedRatio), (float) semitones);
++        assert (ok);
++    }
++
++    bool readStretched (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer)
++    {
++        const auto numFramesToDo = destBuffer.getNumFrames();
++
++        for (;;)
++        {
++            // If there are enough output samples in the fifo, read them out
++            if (outputFifo.getNumReady() >= int (numFramesToDo))
++            {
++                AudioScratchBuffer stretched (numChannels, (int) numFramesToDo);        // the stretcher's 32-bit output
++                outputFifo.read (stretched.buffer, 0);
++                precision::widen (destBuffer, stretched.buffer);
++                return true;
++            }
++
++            if (! feedAndProcess())
++                return false;
++        }
++    }
++
+     // Reads source audio, feeds it to the stretcher, and produces output into the FIFO
+     bool feedAndProcess()
+     {
+@@ -753,7 +847,12 @@ public:
+             scratchBuffer.buffer.clear();
+             auto scratchView = toBufferView (scratchBuffer.buffer);
+ 
+-            if (! source->readSamples (scratchView))
++            // (the audio before the beginning of the file is silence)
++            const auto numSilent = (choc::buffer::FrameCount) std::min ((SampleCount) numThisTime, silenceToFeed);
++            silenceToFeed -= (SampleCount) numSilent;
++            auto fromSource = scratchView.fromFrame (numSilent);
++
++            if (fromSource.getNumFrames() > 0 && ! source->readSamples (fromSource))
+                 return false;
+ 
+             AudioScratchBuffer narrowed (numChannels, numThisTime);                     // into the stretcher's 32-bit
+@@ -770,31 +869,39 @@ public:
+         return true;
+     }
+ 
+-    // Pre-feeds real audio into the stretcher and discards the initial output
+-    // to handle the stretcher's startup latency locally
+-    void primeStretcher()
++    // Starts the stretcher so that the next sample it gives is the one at readPosition
++    void startStretcher()
+     {
+-        if (latencySamples <= 0)
+-            return;
++        timeStretcher.reset();
++        setSpeedAndPitch (playbackSpeedRatio, semitonesShift);
++        inputFifo.reset();
++        outputFifo.reset();
++        silenceToFeed = 0;
+ 
+-        // Back up the source to provide real audio context for the warmup
+-        const auto position = static_cast<SampleCount> (readPosition);
+-        const auto backupPos = std::max (SampleCount (0), position - latencySamples);
+-        source->setPosition (backupPos);
++        // It works latencyIn behind the last sample it was given, and that comes out latencyOut later. It is given the audio from
++        // latencyIn before readPosition on, so that it has something to work from there, and what comes out before readPosition is
++        // thrown away. (Rubber Band says nothing of a delay and sees to it itself, but it too starts softly from nothing: it is given
++        // a twentieth of a second before it. The rest need nothing.)
++        const bool own = latencyIn + latencyOut <= 0;
+ 
+-        // The stretcher's output lags its input by latencySamples so to line the next
+-        // output frame up with readPosition, the frames between backupPos and
+-        // readPosition have to be discarded as well as the latency region itself
+-        const auto numToDiscard = static_cast<int> (position - backupPos) + latencySamples;
+-        int outputDiscarded = 0;
++        if (own && ! startsSoftly)
++        {
++            source->setPosition (getReadPosition());
++            return;
++        }
+ 
+-        while (outputDiscarded < numToDiscard)
++        const int numToDiscard = own ? (int) std::ceil (0.05 * getSampleRate() / playbackSpeedRatio)
++                                     : latencyOut + (int) std::ceil (2.0 * latencyIn / playbackSpeedRatio);
++        const auto start = (SampleCount) std::llround (readPosition + latencyIn - (numToDiscard - latencyOut) * playbackSpeedRatio);
++        silenceToFeed = std::max (SampleCount (0), -start);
++        source->setPosition (std::max (SampleCount (0), start));
++
++        for (int outputDiscarded = 0; outputDiscarded < numToDiscard;)
+         {
+             if (! feedAndProcess())
+                 break;
+ 
+-            const int available = outputFifo.getNumReady();
+-            const int toDiscard = std::min (numToDiscard - outputDiscarded, available);
++            const int toDiscard = std::min (numToDiscard - outputDiscarded, outputFifo.getNumReady());
+ 
+             if (toDiscard > 0)
+             {
+@@ -2328,6 +2435,7 @@ bool WaveNodeRealTime::buildAudioReaderGraph()
+     auto audioFileCacheReader = std::make_unique<AudioFileCacheReader> (std::move (fileCacheReader), isOfflineRender ? 5s : 0ms,
+                                                                         destChannels, channelsToUse);
+     std::unique_ptr<AudioReader> loopReader;
++    std::optional<std::pair<double, double>> fileLoop;
+ 
+     if (warpMap)
+     {
+@@ -2342,6 +2450,21 @@ bool WaveNodeRealTime::buildAudioReaderGraph()
+     {
+         audioFileCacheReader->setLoopRange (loopSectionTime);
+         loopReader = std::move (audioFileCacheReader);
++
++        // Tonkori (patch 0040): and so is a loop in beats, when it is stretched: it came round by starting the stretcher again
++        if (loopSectionTime.isEmpty() && syncTempo == SyncTempo::yes && fileTempoSequence != nullptr && ! loopSectionBeats.isEmpty()
++             && timeStretcherMode != TimeStretcher::Mode::disabled && readAhead == ReadAhead::no)
++        {
++            const TimeRange loop (fileTempoSequence->toTime (loopSectionBeats.getStart()), fileTempoSequence->toTime (loopSectionBeats.getEnd()));
++            const auto inFile = toSamples (loop, loopReader->getSampleRate());
++
++            if (inFile.getLength() > 0)
++            {
++                static_cast<AudioFileCacheReader*> (loopReader.get())->setLoopRange (loop);
++                fileLoop = std::make_pair (loop.getLength().inSeconds() * outputSampleRate, inFile.getLength() * outputSampleRate / loopReader->getSampleRate());
++                loopReader = std::make_unique<FileLoopReader> (std::move (loopReader), inFile);
++            }
++        }
+     }
+ 
+     const bool timestretchDisabled = timeStretcherMode == TimeStretcher::Mode::disabled;
+@@ -2364,6 +2487,10 @@ bool WaveNodeRealTime::buildAudioReaderGraph()
+     }
+ 
+     auto timeStretcher = timeStretchReader.get();
++
++    if (fileLoop && timeStretcher != nullptr)
++        timeStretcher->setLoopLength (fileLoop->first, fileLoop->second);
++
+     std::unique_ptr<TimeRangeReader> timeRangeReader;
+     std::unique_ptr<EditReader> basicEditReader;
+ 
+diff --git a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
+index 4e45c80..9d49ef9 100644
+--- a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
++++ b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.cpp
+@@ -87,6 +87,11 @@ struct TimeStretcher::Stretcher
+     virtual int processData (const float* const* inChannels, int numSamples, float* const* outChannels) = 0;
+     virtual int flush (float* const* outChannels) = 0;
+     virtual int getLatencySamples() const { return 0; }
++
++    // Tonkori (patch 0040): the two parts of it. It works getInputLatencySamples() behind the last sample it was given, and that
++    // comes out getOutputLatencySamples() later, at any speed
++    virtual int getInputLatencySamples() const { return 0; }
++    virtual int getOutputLatencySamples() const { return 0; }
+ };
+ 
+ //==============================================================================
+@@ -929,10 +934,17 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+     {
+         stretch.reset();
+         hasDoneFinalBlock = false;
++        framesOwed = 0;
++        hasProcessed = false;
+     }
+ 
+     bool setSpeedAndPitch (float speedRatio_, float semitonesUp) override
+     {
++        // Tonkori (patch 0040): what is on its way out was made for the old speed. The audio it is given shifts by the difference,
++        // so that it stays on time through a change of tempo
++        if (hasProcessed)
++            framesOwed += getOutputLatencySamples() * (1.0 / speedRatio_ - 1.0 / speedRatio);
++
+         speedRatio = speedRatio_;
+         stretch.setTransposeSemitones (semitonesUp);
+         return true;
+@@ -940,7 +952,9 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+ 
+     int getFramesNeeded() const override
+     {
+-        return juce::roundToInt (samplesPerOutputBuffer / speedRatio);
++        // Tonkori (patch 0040): the fraction of a frame is kept for the next block (rounded away, it put a clip at 80 % speed
++        // 60 ms out after a minute)
++        return juce::jlimit (0, getMaxFramesNeeded(), juce::roundToInt (samplesPerOutputBuffer / (double) speedRatio + framesOwed));
+     }
+ 
+     int getMaxFramesNeeded() const override
+@@ -952,6 +966,8 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+     {
+         CRASH_TRACER
+         stretch.process (inChannels, numSamples, outChannels, samplesPerOutputBuffer);
++        framesOwed += samplesPerOutputBuffer / (double) speedRatio - numSamples;
++        hasProcessed = true;
+         return samplesPerOutputBuffer;
+     }
+ 
+@@ -970,12 +986,16 @@ struct SignalsmithStretcher  : public TimeStretcher::Stretcher
+         return stretch.inputLatency() + stretch.outputLatency();
+     }
+ 
++    int getInputLatencySamples() const override     { return stretch.inputLatency(); }
++    int getOutputLatencySamples() const override    { return stretch.outputLatency(); }
++
+ private:
+     signalsmith::stretch::SignalsmithStretch<float> stretch;
+     int numChannels = 0;
+     const int samplesPerOutputBuffer;
+     float speedRatio = 1.0f;
+-    bool hasDoneFinalBlock = false;
++    double framesOwed = 0;
++    bool hasDoneFinalBlock = false, hasProcessed = false;
+ 
+     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SignalsmithStretcher)
+ };
+@@ -1387,6 +1407,9 @@ int TimeStretcher::getLatencySamples() const
+     return stretcher ? stretcher->getLatencySamples() : 0;
+ }
+ 
++int TimeStretcher::getInputLatencySamples() const     { return stretcher ? stretcher->getInputLatencySamples() : 0; }
++int TimeStretcher::getOutputLatencySamples() const    { return stretcher ? stretcher->getOutputLatencySamples() : 0; }
++
+ int TimeStretcher::getLatencySamplesForMode (Mode mode, double sampleRate, bool realtime)
+ {
+     TimeStretcher temp;
+diff --git a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.h b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.h
+index ae18046..69d2afc 100644
+--- a/modules/tracktion_engine/timestretch/tracktion_TimeStretch.h
++++ b/modules/tracktion_engine/timestretch/tracktion_TimeStretch.h
+@@ -184,6 +184,11 @@ public:
+     */
+     int getLatencySamples() const;
+ 
++    /** Tonkori (patch 0040): the two parts of the latency. It works getInputLatencySamples() behind the last sample it was given,
++        and that comes out getOutputLatencySamples() later, whatever the speed. */
++    int getInputLatencySamples() const;
++    int getOutputLatencySamples() const;
++
+     /** Returns the latency for a given mode and sample rate without creating a full stretcher.
+         Useful for reporting latency to the graph before the stretcher is initialised.
+     */

@@ -809,6 +809,8 @@ private:
                                                       Cmd::importAaf,       // an AAF at 01:00:00:00 lands an hour in: hour-long exports (the File menu robot covers it)
                                                       Cmd::exportAaf,       // writes a copy of all the media every time (the File menu robot covers it)
                                                       Cmd::importOmf, Cmd::exportOmf,     // as AAF (the File menu robot covers them)
+                                                      Cmd::importEdl, Cmd::importFcpXml, Cmd::importAdl, Cmd::exportEdl, Cmd::exportXmeml,   // lists and MXF: as AAF
+                                                      Cmd::exportFcpxml, Cmd::exportAdl, Cmd::exportAafMediaComposer, Cmd::exportMixMxf,
                                                       Cmd::exportDsd };                   // renders at DXD and writes a DSD file each time (the menu robot covers it)
         std::vector<juce::CommandID> v;
         juce::Array<juce::CommandID> all;
@@ -1152,6 +1154,7 @@ private:
     }
 
     int tracksBefore = 0;
+    int clipsBefore = 0;
 
     void buildFileMenuScript()
     {
@@ -1226,6 +1229,7 @@ private:
                     juce::MidiFile mf;
                     return in.openedOk() && mf.readFrom (in) && mf.getNumTracks() > 0 ? juce::String() : "MIDI file missing or unreadable"; }, 2500);
 #include "RobotMusicXml.inc"
+#include "RobotMusicTools.inc"
 #include "RobotAdm.inc"
 #include "RobotOwnerFixes.inc"
         S ("Export Selected Clips as Files", [this, clipsDir]
@@ -1331,6 +1335,75 @@ private:
                if (media.findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty()) return juce::String ("the embedded media wasn't extracted");
                return juce::String();
            }, 6000);
+        // Interchange (lane C): each list exported with its media and imported back; the AAF for Media Composer; the mix as MXF
+        auto listStep = [this] (const juce::String& what, juce::CommandID cmd, const juce::String& fileName)
+        {
+            S ("Export " + what, [this, cmd, fileName] { mc.props().setValue ("tkListMediaRefer", 0); answer (out.getChildFile (fileName)); invoke (cmd); },
+               [this, fileName]
+               {
+                   const auto f = out.getChildFile (fileName);
+                   if (auto e = expectFile (f); e.isNotEmpty()) return e;
+                   const auto text = f.loadFileAsString();
+                   tonkori::exchange::tl::Timeline t;
+                   tonkori::exchange::tl::Report r;
+                   bool ok = false;
+                   if (f.hasFileExtension ("edl")) ok = tonkori::exchange::edl::read (text, 48000, tonkori::tc::r25, t, r);
+                   else if (f.hasFileExtension ("adl")) ok = tonkori::exchange::adl::read (text, t, r);
+                   else ok = tonkori::exchange::fcpxml::read (text, 48000, t, r);
+                   if (! ok) return "can't read it back: " + r.error;
+                   if (t.numClips() == 0) return juce::String ("no clips in it");
+                   if (f.getSiblingFile (f.getFileNameWithoutExtension() + " Media").findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty())
+                       return juce::String ("no media beside it");
+                   return juce::String();
+               }, 8000);
+        };
+        auto importStep = [this] (const juce::String& what, juce::CommandID cmd, const juce::String& fileName)
+        {
+            S ("Import " + what + " (the one just exported)", [this, cmd, fileName] { tracksBefore = tracks().size(); answer (out.getChildFile (fileName)); invoke (cmd); },
+               [this] { return tracks().size() > tracksBefore ? juce::String() : juce::String ("no tracks imported"); }, 6000);
+        };
+        listStep ("CMX EDL (media copied)", Cmd::exportEdl, "FM EDL.edl");
+        importStep ("CMX EDL", Cmd::importEdl, "FM EDL.edl");
+        listStep ("XMEML", Cmd::exportXmeml, "FM FCP7.xml");
+        importStep ("XMEML", Cmd::importFcpXml, "FM FCP7.xml");
+        listStep ("FCPXML", Cmd::exportFcpxml, "FM FCPX.fcpxml");
+        importStep ("FCPXML", Cmd::importFcpXml, "FM FCPX.fcpxml");
+        listStep ("AES31 ADL", Cmd::exportAdl, "FM ADL.adl");
+        importStep ("AES31 ADL", Cmd::importAdl, "FM ADL.adl");
+        S ("Export AAF with MXF Media (OP-Atom)", [this] { answer (out.getChildFile ("FM MC.aaf")); invoke (Cmd::exportAafMediaComposer); },
+           [this]
+           {
+               const auto aaf = out.getChildFile ("FM MC.aaf");
+               if (auto e = expectFile (aaf); e.isNotEmpty()) return e;
+               const auto look = tonkori::exchange::inspectAaf (aaf);
+               if (! look.ok) return "LibAAF can't read it: " + look.error;
+               const auto mxfs = out.getChildFile ("Avid MediaFiles").getChildFile ("MXF").getChildFile ("FM MC").findChildFiles (juce::File::findFiles, false, "*.mxf");
+               if (mxfs.isEmpty()) return juce::String ("no MXF media in Avid MediaFiles/MXF/FM MC");
+               const auto info = tonkori::exchange::mxf::probe (mxfs[0]);
+               if (! info.opened || info.rate != 48000 || info.channels != 1) return "the MXF media isn't 48 kHz mono: " + juce::String (info.rate) + " Hz, " + juce::String (info.channels) + " ch";
+               return juce::String();
+           }, 12000);
+        S ("Export Mix as MXF (OP-Atom)", [this] { if (mc.view) mc.view->timeSelection.reset(); answer (out.getChildFile ("FM Mix MXF.mxf")); invoke (Cmd::exportMixMxf); },
+           [this]
+           {
+               const auto files = out.findChildFiles (juce::File::findFiles, false, "FM Mix MXF*.mxf");
+               if (files.isEmpty()) return juce::String ("no MXF file written");
+               for (auto& f : files)
+               {
+                   const auto info = tonkori::exchange::mxf::probe (f);
+                   if (! info.opened || info.rate != 48000 || info.channels != 1 || info.videoStreams != 0)
+                       return f.getFileName() + " isn't a 48 kHz mono MXF";
+               }
+               return juce::String();
+           }, 8000);
+        S ("Import Audio: an MXF with no picture comes in as audio", [this]
+           {
+               clipsBefore = clips().size();
+               const auto files = out.findChildFiles (juce::File::findFiles, false, "FM Mix MXF*.mxf");
+               answer (files.isEmpty() ? out.getChildFile ("FM Mix MXF L.mxf") : files[0]);
+               invoke (Cmd::importAudio);
+           },
+           [this] { return clips().size() > clipsBefore ? juce::String() : juce::String ("no clip from the MXF"); }, 6000);
         S ("Timecode Sync settings, chase LTC with no timecode, then off", [this]
            {
                invoke (Cmd::syncSettings);              // the dialog: Save keeps the settings
@@ -4999,7 +5072,7 @@ private:
                                                       Cmd::pluginScanNew, Cmd::pluginRescanAll, Cmd::pluginRetryFailed,   // scans every plug-in on the machine
                                                       Cmd::closeSession, Cmd::revertToSaved };            // last, below
         static const std::set<juce::CommandID> twice { Cmd::record, Cmd::engineOnOff, Cmd::recLock, Cmd::bgRecToggle, Cmd::automationFollowsClips, Cmd::envelopesOnClips, Cmd::classicConsole,
-                                                       Cmd::preRollToggle, Cmd::postRollToggle,
+                                                       Cmd::preRollToggle, Cmd::postRollToggle, Cmd::recordMacro,
                                                        Cmd::deskFoldTracks, Cmd::deskFoldBuses, Cmd::deskFoldOutputs, Cmd::deskWideStrips,       // the mixer's layout (Build 67)
                                                        Cmd::deskFoldInserts, Cmd::deskFoldSends, Cmd::deskRmsPlus3 };   // back as they were
         const char* passes[] { "clip selected", "time range selected", "nothing selected" };
@@ -6135,6 +6208,7 @@ private:
         #include "RobotSoak.inc"
         buildRightClickSteps();
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
+        buildSurfaceSteps();                            // Build 56: control surfaces (RobotSurfaces.inc)
         buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
         buildFaderKeepsSteps();                         // a fader dragged while playing stays, and is saved (RobotFadersKeep.inc)
         #include "RobotSpeech.inc"
@@ -6147,6 +6221,7 @@ private:
     #include "RobotMidiControl.inc"
     #include "RobotManual.inc"
     #include "RobotFreeze.inc"
+    #include "RobotSurfaces.inc"
     #include "RobotStability.inc"
     #include "RobotFadersKeep.inc"
     #include "RobotTools.inc"
@@ -7787,7 +7862,10 @@ private:
                if (mc.view && mc.view->showMixer) invoke (Cmd::toggleMixer);
                return lacks.isNotEmpty() ? lacks : tracksAtMenu == 0 ? juce::String() : juce::String ("the fader moved");
            }, 600);
+        buildScriptingSteps();                          // lane D: macros, scripts, keys, extensions (RobotScripting.inc)
     }
+
+    #include "RobotScripting.inc"
 
     bool capturedDevice = false;
     int stepNotesBefore = 0, stepNotesMid = 0;
