@@ -17,33 +17,46 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  stems:
+  first:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { n: 485, run: 52229978679, k: a }
+          - { n: 486, run: 52258938223, k: a }
+          - { n: 485, run: 52229978679, k: b }
+          - { n: 486, run: 52258938223, k: b }
+          - { n: 485, run: 52229978679, k: c }
+          - { n: 486, run: 52258938223, k: c }
+    name: first robot, run ${{ matrix.n }} ${{ matrix.k }}
     runs-on: macos-26
-    timeout-minutes: 80
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: Tonkori-DAW-app-build81-run481, path: a481, run-id: 52187496760, github-token: "${{ github.token }}" }
-      - uses: actions/download-artifact@v4
-        with: { name: Tonkori-DAW-app-build81-run486, path: a486, run-id: 52258938223, github-token: "${{ github.token }}" }
+        with: { name: "Tonkori-DAW-app-build81-run${{ matrix.n }}", path: a, run-id: "${{ matrix.run }}", github-token: "${{ github.token }}" }
       - run: bash scripts/fetch-fixtures.sh
         continue-on-error: true
       - run: |
           set +e
-          for n in 481 486; do mkdir -p app$n; ditto -x -k a$n/*.zip app$n; done
+          mkdir -p app; ditto -x -k a/*.zip app
           export TONKORI_ROBOT_SETTINGS="$RUNNER_TEMP/robot-settings.xml"
-          END=$((SECONDS + 66*60)); k=0
-          for n in 486 486 481 486 486 481 486 486 486 486; do
-            [ $SECONDS -gt $((END - 480)) ] && break
-            k=$((k+1)); D="$RUNNER_TEMP/r$k"; mkdir -p "$D"; L="$D.log"
-            "app$n/Tonkori DAW.app/Contents/MacOS/Tonkori DAW" --robot filemenu dir="$D" > "$L" 2>&1 &
-            P=$!; sampled=0; began=0
-            for s in $(seq 1 240); do sleep 2; kill -0 $P 2>/dev/null || break
-              if [ $began = 0 ] && grep -q "Immersive Stems: track 1 an object" "$L"; then began=$SECONDS; fi
-              if [ $began != 0 ] && [ $sampled = 0 ] && ! grep -q "PASS  Tonkori Immersive Stems: track 1\|FAIL  Tonkori Immersive Stems: track 1" "$L" && [ $((SECONDS-began)) -gt 25 ]; then
-                sampled=1; echo "=== round $k: slow, sampled"; sample $P 3 -file /tmp/s$k.txt >/dev/null 2>&1; head -400 /tmp/s$k.txt; ps -M $P | head -60; top -l 1 -n 8 -o cpu | tail -12
-              fi
-            done; kill -9 $P 2>/dev/null
-            echo "=== round $k, run $n: $(grep 'robot filemenu done' "$L" | tail -1)"
-            grep "Immersive Stems: track 1\|Immersive Stems: the object" "$L" | cut -c1-120
-          done
+          D="$RUNNER_TEMP/r"; mkdir -p "$D"; L="$D.log"
+          "app/Tonkori DAW.app/Contents/MacOS/Tonkori DAW" --robot filemenu dir="$D" > "$L" 2>&1 &
+          P=$!; sampled=0; began=0
+          for s in $(seq 1 330); do sleep 2; kill -0 $P 2>/dev/null || break
+            if [ $began = 0 ] && grep -q "Immersive Stems: track 1 an object" "$L"; then began=$SECONDS; echo "=== at the step"; top -l 2 -s 2 -n 12 -o cpu -stats pid,command,cpu,th,state | tail -13; fi
+            if [ $began != 0 ] && [ $sampled = 0 ] && ! grep -q "PASS  Tonkori Immersive Stems: track 1\|FAIL  Tonkori Immersive Stems: track 1" "$L" && [ $((SECONDS-began)) -gt 20 ]; then
+              sampled=1; echo "=== slow, sampled"; sample $P 3 -file /tmp/s.txt >/dev/null 2>&1
+              python3 - <<'PY'
+          import re
+          t=open('/tmp/s.txt').read(); parts=re.split(r'\n(?=    \d+ Thread_)',t)
+          for p in parts[1:]:
+              ls=p.split('\n'); print('\n'.join(l[:200] for l in ls[:1])); print('\n'.join('   '+re.sub(r'^[ +!:|]*','',l)[:170] for l in ls[1:] if 'Tonkori DAW)' in l or 'libsystem' in l)[:1500])
+          PY
+              ps -M $P | awk '$2>0.05 || NR==1'; top -l 2 -s 2 -n 12 -o cpu -stats pid,command,cpu,th,state | tail -13
+            fi
+          done; kill -9 $P 2>/dev/null
+          echo "=== run ${{ matrix.n }}${{ matrix.k }}: $(grep 'robot filemenu done' "$L" | tail -1)"
+          grep "Immersive Stems: track 1\|Immersive Stems: the object" "$L" | cut -c1-120
