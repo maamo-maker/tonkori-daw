@@ -74,8 +74,61 @@ namespace editingclicktest
         void audioDeviceStopped() override {}
     };
 
+    /** The session is built again after most edits, and handed to the sound card's thread while it plays. The player looked to its
+        threads first, under the lock its block needs, though they were all there: a block that came at that moment was left out
+        whole. The moment is short unless the app is held up in it, as it is on a busy machine; here it is 2 ms long (engine
+        patch 0044). */
+    inline void handedOverTests()
+    {
+        namespace tg = tracktion::graph;
+        struct One : tg::Node
+        {
+            tg::NodeProperties getNodeProperties() override { tg::NodeProperties p; p.hasAudio = true; p.numberOfChannels = 1; return p; }
+            bool isReadyToProcess() override { return true; }
+            void process (ProcessContext& pc) override
+            {
+                auto v = pc.buffers.audio;
+                for (choc::buffer::FrameCount i = 0; i < v.getNumFrames(); ++i) v.getSample (0, i) = 1.0;
+            }
+        };
+        struct Pool : tg::LockFreeMultiThreadedNodePlayer::ThreadPool
+        {
+            using ThreadPool::ThreadPool;
+            void createThreads (size_t, juce::AudioWorkgroup) override { std::this_thread::sleep_for (std::chrono::milliseconds (2)); }
+            void clearThreads() override                                { signalShouldExit(); }
+            void signalOne() override {}
+            void signal (int) override {}
+            void signalAll() override {}
+            void waitForFinalNode() override {}
+        };
+        tg::LockFreeMultiThreadedNodePlayer player ([] (auto& p) { return std::make_unique<Pool> (p); });
+        player.setNode (std::make_unique<One>(), 48000.0, 64);
+        std::atomic<bool> stop { false };
+        std::atomic<int> played { 0 }, leftOut { 0 };
+        std::thread card ([&]
+        {
+            juce::AudioBuffer<tg::AudioSampleType> out (1, 64);
+            te::MidiMessageArray midi;
+            for (juce::int64 at = 0; ! stop; at += 64)
+            {
+                out.clear();
+                midi.clear();
+                tg::Node::ProcessContext pc { 64u, { at, at + 64 }, { tg::toBufferView (out), midi } };
+                player.process (pc);
+                ++(out.getSample (0, 0) == 1.0 ? played : leftOut);
+                std::this_thread::sleep_for (std::chrono::microseconds (300));
+            }
+        });
+        while (played < 20) std::this_thread::yield();
+        for (int i = 0; i < 100; ++i) { player.setNode (std::make_unique<One>(), 48000.0, 64); std::this_thread::sleep_for (std::chrono::milliseconds (2)); }
+        stop = true;
+        card.join();
+        check (leftOut == 0, "No click: the session built again a hundred times while it plays leaves no block out (" + juce::String (leftOut.load()) + " of " + juce::String (played + leftOut) + ")");
+    }
+
     inline void tests (te::Engine& engine, const juce::File& dir)
     {
+        handedOverTests();
         const auto folder = dir.getChildFile ("editing-click");
         folder.deleteRecursively();
         folder.createDirectory();

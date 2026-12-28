@@ -22,6 +22,7 @@
 | A new bus could wake old sends | Delete a bus, and tracks kept their sends to its number. The next bus made took that number and heard them. A new bus now takes a number that nothing points to | Self-test 238 |
 | A send kept its bus's old name | Rename a bus, and the mixer's sends went on showing the name it was made with | Robot `filemenu` |
 | One busy moment silenced sound that was in time | While its load was over 98 %, the engine cut whole blocks out in mid-wave: a click, or several, after a single slow block. It no longer leaves any out | Self-test 236 |
+| An edit while playing could leave one block of sound out | After most edits the session is built again and handed to the sound card's thread. The engine locked that thread out for a moment as it did so, and a block that came just then was silent: a click, seldom, and more often on a busy machine | Self-test 236; engine patch 0044 |
 | One Undo did not always take a whole plan of the Assistant's back | A plan with something slow in it came apart after a third of a second, and one Undo took its last changes only. Closing the window in the middle of a plan ends its step too | Self-tests 211, 217 |
 | The example extension dated an evening's mix tomorrow | It used the date in Greenwich | Self-test 102 |
 

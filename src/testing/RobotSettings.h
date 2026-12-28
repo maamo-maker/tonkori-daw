@@ -14,7 +14,7 @@
     hangs, or one that crashes. This is for those runs.
 
     With TONKORI_ROBOT_SETTINGS set to a file (the build Mac's robots step sets it), the first robot writes the app's
-    own settings there (the keys that start with "tk", and the fade presets) and every later robot puts them back
+    own settings there (the keys that start with "tk", the fade presets and the count-in) and every later robot puts them back
     before it starts: changed values get their first value back, settings made since go, settings removed since come
     back. The engine's own settings (its plug-in list among them) are left alone. Without the variable nothing
     changes. */
@@ -22,7 +22,9 @@
 namespace tonkori::testing::settings
 {
     /** The app's own settings: the robots' to put back. One definition, for this and for Robot.inc's putSettingsBack. */
-    inline bool isAppSetting (const juce::String& key)     { return key.startsWith ("tk") || key == "fadePresets"; }
+    /** (countInMode is the engine's own key for Record > Count-In: left on by the menus robot, it had the transport robot's short
+        take end inside the bar counted in, so there was no take to find. Main's run 479 and the two after it.) */
+    inline bool isAppSetting (const juce::String& key)     { return key.startsWith ("tk") || key == "fadePresets" || key == "countInMode"; }
 
     /** The app's own settings, as an XML element. */
     inline std::unique_ptr<juce::XmlElement> snapshot (juce::PropertySet& props)
