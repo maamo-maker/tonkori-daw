@@ -23,20 +23,26 @@ namespace stemslongtest
 
     inline double gigabytes (double bytes) { return bytes / (1024.0 * 1024.0 * 1024.0); }
 
-    /** The most the app holds over what it held at the start, read every few milliseconds. */
+    /** The most the app holds while it lives, read every few milliseconds. */
     struct Peak
     {
-        /** From the least the app has held at the start of any of them: a Mac's allocator does not hand everything back at once,
-            and what the test before took must not hide what this one takes. */
-        static juce::int64 from()
+        /** The least the app has held at the start of any of them. A Mac's allocator does not hand everything back at once, and
+            what the test before took must not hide what this one takes. */
+        static juce::int64 leastHeld()
         {
             static juce::int64 least = std::numeric_limits<juce::int64>::max();
             return least = juce::jmin (least, (juce::int64) tonkori::perf::memoryBytes());
         }
-        Peak() : start (from()), reader ([this] { while (! done) { most = juce::jmax (most.load(), (juce::int64) tonkori::perf::memoryBytes()); std::this_thread::sleep_for (std::chrono::milliseconds (5)); } }) {}
+        Peak() : least (leastHeld()), start ((juce::int64) tonkori::perf::memoryBytes()),
+                 reader ([this] { while (! done) { most = juce::jmax (most.load(), (juce::int64) tonkori::perf::memoryBytes()); std::this_thread::sleep_for (std::chrono::milliseconds (5)); } }) {}
         ~Peak() { stop(); }
-        double stop() { done = true; if (reader.joinable()) reader.join(); return gigabytes ((double) juce::jmax ((juce::int64) 0, most.load() - start)); }
-        const juce::int64 start;
+        /** Over the least ever held, in GB: all that this one and those before it took and has not gone back. */
+        double stop() { done = true; if (reader.joinable()) reader.join(); return over (least); }
+        /** Over what was held when it began. */
+        double overStart() { stop(); return over (start); }
+        const juce::int64 least, start;
+    private:
+        double over (juce::int64 from) const { return gigabytes ((double) juce::jmax ((juce::int64) 0, most.load() - from)); }
         std::atomic<juce::int64> most { 0 };
         std::atomic<bool> done { false };
         std::thread reader;
@@ -292,7 +298,12 @@ namespace stemslongtest
             check (gap < 1000.0, "and asks whether to go on every " + fixed (gap / 1000.0, 2) + " s at the longest");
         }
 
-        // a short clip, against Build 81's cleaning of the same stems
+    }
+
+    // A short clip, against Build 81's cleaning of the same stems. (Last of all: it holds the whole clip in memory as Build 81 did.)
+    inline void asBefore()
+    {
+        const Material m (20.0, st::Quality::best);
         for (const double seconds : { 20.0, 60.0 })
         {
             const auto n = (juce::int64) (seconds * m.fs);
@@ -363,8 +374,8 @@ namespace stemslongtest
             if (minutes == 3.0) one = most;
             juce::int64 bytes = 0;
             for (auto& f : s.files) bytes += f.getSize();
-            check (s.error.isEmpty() && ! s.cancelled && s.files.size() == 7 && s.length == (juce::int64) (minutes * 60 * m.fs) && most < 1.0 && most < one + 0.5,
-                   "The whole job on " + fixed (minutes, 0) + " min (Best, a Residual, stand-in models) takes " + fixed (most, 2) + " GB (under 1 GB for any length: five chunks at the most wait for the join, 0.06 GB each); its stems are "
+            check (s.error.isEmpty() && ! s.cancelled && s.files.size() == 7 && s.length == (juce::int64) (minutes * 60 * m.fs) && most < 1.5 && most < one + 0.5,
+                   "The whole job on " + fixed (minutes, 0) + " min (Best, a Residual, stand-in models) takes " + fixed (most, 2) + " GB (under 1.5 GB for any length: eight chunks at the most are under way or wait for the join, 0.06 GB each); its stems are "
                        + fixed (gigabytes ((double) bytes), 2) + " GB, on disk (" + fixed ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0, 1) + " s"
                        + (s.error.isNotEmpty() ? "; " + s.error : juce::String()) + ")");
             check (workFoldersIn (folder) == 1, "and its working folder is there while its stems are");
@@ -776,11 +787,17 @@ namespace stemslongtest
             return;
         }
         const Material m (13.0, st::Quality::fast);
-        const auto clip = m.clip (26.0);
+        const auto clip = m.clip (juce::jmax (26.0, juce::SystemStats::getEnvironmentVariable ("TONKORI_STEMS_SECONDS", {}).getDoubleValue()));
         const auto folder = dir.getChildFile ("Stems real");
         folder.createDirectory();
         // one chunk at a time, then two: what each takes decides how many a Mac is given
-        for (const int workers : { 1, 2 })
+        std::vector<int> each { 1, 2 };
+        if (const auto asked = juce::SystemStats::getEnvironmentVariable ("TONKORI_STEMS_WORKERS", {}); asked.isNotEmpty())       // "1,2,3": to measure a Mac
+        {
+            each.clear();
+            for (auto& t : juce::StringArray::fromTokens (asked, ",", {})) each.push_back (t.getIntValue());
+        }
+        for (const int workers : each)
         {
             auto on = st::machine() (folder);
             on.cores = workers;
@@ -802,9 +819,9 @@ namespace stemslongtest
                 return true;
             });
             tonkori::memory::total() = wasTotal;
-            const double most = peak.stop(), said = gigabytes ((double) p.memory);
+            const double most = peak.overStart(), overLeast = peak.stop(), said = gigabytes ((double) p.memory);
             check (s.error.isEmpty() && s.files.size() == 5 && p.threads == workers && s.workers == workers && most < said && most > said * 0.35,
-                   "Fast on 26 s with the real models, " + juce::String (workers) + (workers == 1 ? " chunk" : " chunks") + " at a time: " + fixed (most, 2) + " GB, under the " + fixed (said, 2) + " GB the dialog says; "
+                   "Fast on " + fixed (clip.seconds(), 0) + " s with the real models, " + juce::String (workers) + (workers == 1 ? " chunk" : " chunks") + " at a time: " + fixed (most, 2) + " GB (" + fixed (overLeast, 2) + " with what runs before it left), under the " + fixed (said, 2) + " GB the dialog says; "
                        + fixed (s.modelSeconds, 0) + " s in the models (a pace of " + fixed (st::Pace::measuredPace (s.modelSeconds, s.modelAudio, s.workers), 1) + ", first guess " + fixed (st::Pace().fast, 1) + ")" + (s.error.isNotEmpty() ? "; " + s.error : juce::String()));
             check (gap < 1500.0, "and asked whether to go on at least every " + fixed (gap / 1000.0, 2) + " s");
         }
@@ -814,11 +831,13 @@ namespace stemslongtest
     inline void tests (te::Engine& engine, const juce::File& dir)
     {
         const auto part = juce::SystemStats::getEnvironmentVariable ("TONKORI_STEMS_PART", {});       // one part alone, while working on it
-        if (part.isEmpty() || part == "clean")  cleaning();
+        // what measures memory first, while the process is as it started
+        if (part.isEmpty() || part == "real")   measured (dir);
         if (part.isEmpty() || part == "disk")   onDisk (dir);
+        if (part.isEmpty() || part == "clean")  cleaning();
         if (part.isEmpty() || part == "plan")   planned();
         if (part.isEmpty() || part == "cancel") cancelled (engine, dir);
         if (part.isEmpty() || part == "guard")  guarded();
-        if (part.isEmpty() || part == "real")   measured (dir);
+        if (part.isEmpty() || part == "before") asBefore();
     }
 }
