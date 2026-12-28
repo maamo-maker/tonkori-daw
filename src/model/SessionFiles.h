@@ -5,6 +5,7 @@
 
 #include "../midi/Mpe.h"
 #include "../engine/Power.h"
+#include "BackupNames.h"
 #include "Timecode.h"
 #include <JuceHeader.h>
 
@@ -58,9 +59,7 @@ namespace tonkori::session
 
     inline juce::Array<juce::File> backups (const juce::File& f)
     {
-        auto list = backupFolder (f).findChildFiles (juce::File::findFiles, false, f.getFileNameWithoutExtension() + " *" + f.getFileExtension());
-        std::sort (list.begin(), list.end(), [] (const juce::File& a, const juce::File& b) { return a.getLastModificationTime() > b.getLastModificationTime(); });
-        return list;
+        return backupnames::list (backupFolder (f), f.getFileNameWithoutExtension(), f.getFileExtension());
     }
 
     inline void backupBeforeSave (const juce::File& f, int keep = 30)
@@ -68,8 +67,7 @@ namespace tonkori::session
         if (! f.existsAsFile()) return;
         auto dir = backupFolder (f);
         dir.createDirectory();
-        const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S");
-        f.copyFileTo (dir.getChildFile (f.getFileNameWithoutExtension() + " " + stamp + f.getFileExtension()));
+        f.copyFileTo (backupnames::next (dir, f.getFileNameWithoutExtension(), f.getFileExtension()));
         auto list = backups (f);
         for (int i = keep; i < list.size(); ++i) list[i].deleteFile();
     }
