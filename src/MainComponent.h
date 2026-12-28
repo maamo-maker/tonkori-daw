@@ -108,6 +108,7 @@
 #include "ui/ProgressJob.h"
 #include "testing/RobotOptions.h"
 #include "engine/VirtualAudioDevice.h"
+#include "model/SplitChannels.h"
 #include "safety/Safety.h"
 
 using namespace tracktion::literals;
@@ -264,7 +265,7 @@ namespace Cmd
     // Music tools (Build 61, lane C)
     enum : juce::CommandID { launcherWindow = 0x59A0, sketchPad, printScorePdf };
     // Shared projects, spectral editing, one kind of track: numbered from 0x6300
-    enum : juce::CommandID { sharedProject = 0x6300, spectralEditor, routingSheet };
+    enum : juce::CommandID { sharedProject = 0x6300, spectralEditor, routingSheet, splitChannelsPair, splitChannelsMono };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
 
@@ -845,6 +846,9 @@ private:
     std::unique_ptr<ToolWindow> spectralWindow;
     void spectralSessionOpened();
     void showSpectralEditor();
+    // Clip > Split Channels, and a movie's sound on tracks (MainSplitChannels.inc)
+    void splitChannels (bool frontPairInStereo);
+    juce::String placeMovieSound (const juce::File& file, const juce::String& name, te::TimePosition start, int how);
     // Window > Shared Project (MainShared.inc)
     std::unique_ptr<ToolWindow> sharedProjectWindow;
     std::unique_ptr<ToolWindow> routingWindow;                    // Window > Routing (MainRouting.inc)

@@ -3975,6 +3975,7 @@ private:
         }
 
         const float gain = c.getGain();
+        const auto shown = channelsShown (c, thumb->getNumChannels());
         auto rect = juce::Rectangle<int> (left, (int) area.getY() + 1, right - left, (int) area.getHeight() - 2);
         g.setColour (base.brighter (0.35f).withAlpha (0.92f * alpha));
 
@@ -3984,7 +3985,6 @@ private:
             if (auto an = vs.spectralCache->get (c.getOriginalFile()); an != nullptr && an->complete)
             {
                 const int strip = 3;
-                const bool stereo = thumb->getNumChannels() > 1 && rect.getHeight() > 30;
                 const auto srcLen = sourceRange.getLength().inSeconds();
                 for (int x = rect.getX(); x < rect.getRight(); x += strip)
                 {
@@ -3995,25 +3995,34 @@ private:
                     g.setColour ((seg ? spectral::colourFor (*seg, vs.waveMode) : base.brighter (0.35f)).withAlpha (0.95f * alpha));
                     const te::TimeRange sub { te::TimePosition::fromSeconds (s0), te::TimePosition::fromSeconds (s1) };
                     auto col = juce::Rectangle<int> (x, rect.getY(), w, rect.getHeight());
-                    if (stereo)
-                    {
-                        auto top = col.removeFromTop (rect.getHeight() / 2);
-                        thumb->drawChannel (g, top, sub, 0, gain);
-                        thumb->drawChannel (g, col, sub, 1, gain);
-                    }
-                    else thumb->drawChannel (g, col, sub, 0, gain);
+                    drawChannels (g, *thumb, shown, col, sub, gain);
                 }
                 return;
             }
 
-        if (thumb->getNumChannels() > 1 && rect.getHeight() > 30)
-        {
-            auto top = rect.removeFromTop (rect.getHeight() / 2);
-            thumb->drawChannel (g, top, sourceRange, 0, gain);
-            thumb->drawChannel (g, rect, sourceRange, 1, gain);
-        }
-        else
-            thumb->drawChannel (g, rect, sourceRange, 0, gain);
+        drawChannels (g, *thumb, shown, rect, sourceRange, gain);
+    }
+
+    /** The file's channels a clip plays: all of them, or those chosen for it. */
+    static std::vector<int> channelsShown (te::AudioClipBase& c, int inPicture)
+    {
+        std::vector<int> r;
+        for (auto& ch : c.getActiveChannelConfiguration())
+            if (ch.indexInDevice >= 0 && ch.indexInDevice < inPicture) r.push_back (ch.indexInDevice);
+        if (r.empty()) r.push_back (0);
+        return r;
+    }
+
+    /** Each channel on a row of its own, first at the top (a six-channel clip looked like a stereo one: its first two
+        were drawn and the rest nowhere). Too low for that, a stereo clip shows its left and any more lie over each other. */
+    template<typename Thumb> static void drawChannels (juce::Graphics& g, Thumb& thumb, const std::vector<int>& shown, juce::Rectangle<int> area, te::TimeRange range, float gain)
+    {
+        const int n = (int) shown.size();
+        if (n == 1 || (n == 2 && area.getHeight() <= 30)) { thumb.drawChannel (g, area, range, shown.front(), gain); return; }
+        if (n > 2 && area.getHeight() < 8 * n) { for (int ch : shown) thumb.drawChannel (g, area, range, ch, gain); return; }
+        const int top = area.getY(), h = area.getHeight();
+        for (int i = 0; i < n; ++i)
+            thumb.drawChannel (g, area.withTop (top + h * i / n).withBottom (top + h * (i + 1) / n), range, shown[(size_t) i], gain);
     }
 
     void drawFades (juce::Graphics& g, te::AudioClipBase& c, juce::Rectangle<float> area, float alpha)
@@ -5043,6 +5052,8 @@ private:
             }
             m.addSeparator();
             if (ac) vs.addCommands (m, { "Spectral Editor..." });
+            if (ac != nullptr && ac->getActiveChannelConfiguration().getNumChannels() > 1)
+                m.addSubMenu ("Split channels", vs.commandMenu ({ "Split Channels to Tracks, Front Pair in Stereo", "Split Channels to Mono Tracks" }));
             vs.addCommands (m, { "Consolidate", "Export Selected Clips as Files..." });
             if (ac) vs.addCommands (m, { "Separate Stems...", "Remove Silence..." });
             m.addSeparator();

@@ -1090,6 +1090,10 @@ private:
     std::unique_ptr<sharedtest::Hub> sharedHub;      // RobotShared.inc: a GitHub of the robot's own
     juce::String sharedSaid;
     juce::String routed;                             // RobotRouting.inc: what went wrong in a step
+    juce::File movie;                                // RobotMovieSound.inc: a 5.1 movie of the robot's own
+    juce::String movieSaid;
+    juce::StringArray movieChoices;
+    int movieDefault = -1;
     juce::File spectralBefore;                       // RobotShared.inc: what the clip played before its spectrum was edited
     double spectralAt = 0.0;
     juce::File current() { return edit() ? tonkori::session::editFile (*edit()) : juce::File(); }
@@ -1237,6 +1241,7 @@ private:
 #include "RobotMusicTools.inc"
 #include "RobotShared.inc"
 #include "RobotRouting.inc"
+#include "RobotMovieSound.inc"
 #include "RobotAdm.inc"
 #include "RobotOwnerFixes.inc"
         S ("Export Selected Clips as Files", [this, clipsDir]

@@ -13,7 +13,11 @@
 
 namespace tonkori::video
 {
-    struct AudioStreamInfo { int index; int channels; int sampleRate; juce::String codec, language; };
+    struct AudioStreamInfo
+    {
+        int index; int channels; int sampleRate; juce::String codec, language;
+        juce::StringArray names;            // each channel's speaker ("L", "LFE", "Ls"), in the order it is brought in; numbers when the movie names none
+    };
 
     struct Info
     {
@@ -44,7 +48,8 @@ namespace tonkori::video
         juce::Image frameAt (double seconds, int maxWidth, int maxHeight);
         juce::int64 frameIndexAt (double seconds) const;
 
-        /** Decodes one audio stream to a 32-bit float WAV at 'targetRate' (0 = native). */
+        /** Decodes one audio stream to a 32-bit float WAV at 'targetRate' (0 = native). Every channel is as it is in the
+            movie, none mixed or left out; they stand in the order of a bed (L R C LFE, sides, rears) and the file names them. */
         bool extractAudio (int streamIndex, const juce::File& wavOut, double targetRate,
                            std::function<bool (double)> progress, juce::String& error);
 

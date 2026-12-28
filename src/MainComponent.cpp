@@ -140,6 +140,8 @@ namespace
             { Cmd::computeSpotPositions, "Compute Spot Mic Positions...", "Track", {} },
             { Cmd::processWithPlugin, "Process with Plug-in...", "Clip", {} },
             { Cmd::spectralEditor,    "Spectral Editor...",      "Clip", {} },
+            { Cmd::splitChannelsPair, "Split Channels to Tracks, Front Pair in Stereo", "Clip", {} },
+            { Cmd::splitChannelsMono, "Split Channels to Mono Tracks", "Clip", {} },
             { Cmd::contentBrowser, "Content Browser",            "Window", {} },
             { Cmd::launcherWindow, "Clip Launcher",              "Window", {} },
             { Cmd::sharedProject,  "Shared Project",             "Window", {} },
@@ -6672,22 +6674,57 @@ void MainComponent::importVideoFile (const juce::File& f)
     }
     const auto info = vf->getInfo();
 
-    auto* aw = new juce::AlertWindow ("Import Video", f.getFileName() + "\n" + info.describe(), juce::MessageBoxIconType::NoIcon);
+    juce::StringArray sounds;                            // "6 channels (L R C LFE Ls Rs)", a stream each
+    for (auto& a : info.audio)
+        sounds.add (a.channels == 1 ? juce::String ("mono") : a.channels == 2 ? juce::String ("stereo") : juce::String (a.channels) + " channels"
+                    + (a.names.isEmpty() || a.names[0] == "1" ? juce::String() : " (" + a.names.joinIntoString (" ") + ")"));
+    auto* aw = new juce::AlertWindow ("Import Video", f.getFileName() + "\n" + info.describe() + (sounds.isEmpty() ? juce::String() : "\nSound: " + sounds.joinIntoString (", ")),
+                                      juce::MessageBoxIconType::NoIcon);
     aw->addComboBox ("at", { "At session start (0)", "At the insert marker" });
+    // its sound: a track for each stream, or its channels on tracks of their own (the choice only where there is one)
+    std::vector<int> soundWays;                          // each choice after "Picture only": 0 a track a stream, 1 front pair in stereo, 2 all in mono
     juce::StringArray audioChoices { "Picture only" };
-    if (! info.audio.empty()) audioChoices.add ("Picture + import its audio (" + juce::String ((int) info.audio.size()) + " stream" + (info.audio.size() > 1 ? "s" : "") + ")");
+    if (! info.audio.empty())
+    {
+        int channels = 0, most = 0, pairTracks = 0;
+        for (auto& a : info.audio)
+        {
+            channels += a.channels;
+            most = juce::jmax (most, a.channels);
+            pairTracks += juce::jmax (1, (int) tonkori::channelnames::parts (a.names, tonkori::channelnames::Split::frontPair).size());
+        }
+        const int streams = (int) info.audio.size();
+        audioChoices.add (streams == 1 ? juce::String ("Its sound on one track") : "Its sound on " + juce::String (streams) + " tracks, one a stream");
+        soundWays.push_back (0);
+        if (most > 2 && pairTracks < channels)
+        {
+            audioChoices.add ("L and R in stereo, the rest in mono: " + juce::String (pairTracks) + " tracks");
+            soundWays.push_back (1);
+        }
+        if (most > 1)
+        {
+            audioChoices.add ("Every channel in mono: " + juce::String (channels) + " tracks");
+            soundWays.push_back (2);
+        }
+    }
     aw->addComboBox ("audio", audioChoices);
-    if (! info.audio.empty()) aw->getComboBoxComponent ("audio")->setSelectedItemIndex (1);
+    // a sound of more than two channels goes onto tracks of its own unless asked otherwise: on one track, a stereo output plays its first two and no more
+    const bool surround = std::any_of (info.audio.begin(), info.audio.end(), [] (const auto& a) { return a.channels > 2; });
+    if (! info.audio.empty()) aw->getComboBoxComponent ("audio")->setSelectedItemIndex (surround ? 2 : 1);
     aw->addButton ("Import", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
 
-    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, f, info] (int r)
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, f, info, soundWays] (int r)
     {
         if (r == 0 || edit == nullptr) return;
         const double start = aw->getComboBoxComponent ("at")->getSelectedItemIndex() == 1 ? insertMarker().inSeconds() : 0.0;
-        const bool withAudio = aw->getComboBoxComponent ("audio")->getSelectedItemIndex() == 1;
+        const int sound = aw->getComboBoxComponent ("audio")->getSelectedItemIndex() - 1;
+        const bool withAudio = sound >= 0 && sound < (int) soundWays.size();
 
         edit->getUndoManager().beginNewTransaction ("Import video");
+        // the picture and all its tracks are one step, however long its sound takes to write
+        te::Edit::UndoTransactionInhibitor oneStep (*edit);
+        juce::StringArray placed, failed;
         tonkori::video::SessionVideo sv;
         sv.file = f;
         sv.start = start;
@@ -6719,21 +6756,22 @@ void MainComponent::importVideoFile (const juce::File& f)
                     cancelledSo ("Audio extraction");
                     break;
                 }
-                if (! job.ok) { dest.deleteFile(); statusBar.flashMessage ("Audio extraction failed: " + job.error); continue; }
+                if (! job.ok) { dest.deleteFile(); failed.add (info.audio.size() > 1 ? "stream " + juce::String ((int) i + 1) + " (" + job.error + ")" : job.error); continue; }
 
-                const int n = te::getAudioTracks (*edit).size();
-                edit->ensureNumberOfAudioTracks (n + 1);
-                if (auto* t = te::getAudioTracks (*edit).getLast())
-                {
-                    t->setName (f.getFileNameWithoutExtension() + (info.audio.size() > 1 ? " A" + juce::String ((int) i + 1) : juce::String (" audio")));
-                    te::AudioFile af (engine, dest);
-                    t->insertWaveClip (t->getName(), dest, { { te::TimePosition::fromSeconds (start), te::TimePosition::fromSeconds (start + af.getLength()) }, {} }, false);
-                }
+                const int how = soundWays[(size_t) sound];
+                const auto movie = f.getFileNameWithoutExtension();
+                const auto name = movie + (info.audio.size() > 1 ? " A" + juce::String ((int) i + 1) : how == 0 || info.audio[i].channels < 2 ? juce::String (" audio") : juce::String());
+                const auto what = placeMovieSound (dest, name, te::TimePosition::fromSeconds (start), how);
+                if (what.isNotEmpty()) placed.addIfNotAlreadyThere (what);
             }
         }
         saveCurrentEdit();
         showVideoWindow();
-        statusBar.flashMessage ("Video: " + info.describe());
+        statusBar.flashMessage ("Video: " + info.describe() + (placed.isEmpty() ? juce::String() : ". Its sound: " + placed.joinIntoString ("; ")));
+        // (it was said in the status bar, and written over at once by the line above)
+        if (! failed.isEmpty())
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Some of the movie's sound did not come in",
+                                                    f.getFileName() + ": " + failed.joinIntoString ("; ") + ".\n\nThe picture" + (failed.size() < (int) info.audio.size() ? " and the rest of its sound are" : " is") + " in the session.");
     }), true);
 }
 
@@ -8176,6 +8214,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::computeSpotPositions: computeSpotMicPositions(); break;
         case Cmd::processWithPlugin: processWithPlugin(); break;
         case Cmd::spectralEditor:    showSpectralEditor(); break;
+        case Cmd::splitChannelsPair: splitChannels (true); break;
+        case Cmd::splitChannelsMono: splitChannels (false); break;
         case Cmd::contentBrowser:    showContentBrowser(); break;
         case Cmd::launcherWindow:    showClipLauncher(); break;
         case Cmd::sharedProject:     showSharedProject(); break;
@@ -8526,6 +8566,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
             m.addSubMenu ("Time & Pitch", stretchMenu);
             sub (m, "Tempo and Warp", { Cmd::followSessionTempo, Cmd::warpOnAttacks, Cmd::quantiseWarpGrid, Cmd::quantiseWarpHalf, Cmd::clearWarp });
             sub (m, "Takes", { Cmd::toggleLanes, Cmd::promoteToMain });
+            sub (m, "Split Channels", { Cmd::splitChannelsPair, Cmd::splitChannelsMono });
             m.addSubMenu ("Field Recorder", fieldRecorderMenu());
             m.addSubMenu ("Speech-to-Text", speechMenu());
             m.addSeparator();
@@ -8800,6 +8841,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
 #include "MainShared.inc"
 #include "MainRouting.inc"
 #include "MainSpectral.inc"
+#include "MainSplitChannels.inc"
 #include "MainFoldown.inc"
 #include "MainAdm.inc"
 #include "MainMiniatures.inc"
