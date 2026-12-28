@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "ClipGroups.h"
+#include "Routing.h"
 #include "TempoWarp.h"
 
 namespace te = tracktion;
@@ -52,6 +53,8 @@ namespace tonkori::trackops
         if (copy == nullptr) return nullptr;
         copy->setName (t.getName() + " copy");
         if (! o.comments) copy->state.removeProperty (commentProp, um);
+        // what is sent to a track goes on being sent to that track, not to its copy as well (a bus's copy hears the bus's sends)
+        if (routing::receives (*copy) && ! routing::isBus (*copy)) routing::stopReceiving (*copy);
         if (auto* ct = dynamic_cast<te::ClipTrack*> (copy.get()))
             for (auto* c : ct->getClips())
                 if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))

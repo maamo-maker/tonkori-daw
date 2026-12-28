@@ -61,8 +61,74 @@ namespace editingclicktest
     inline juce::String db (double v) { return juce::String (juce::Decibels::gainToDecibels (v, -200.0), 1) + " dB"; }
     inline void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
 
+    /** Something else on the sound card's thread, that takes its time. */
+    struct Busy : juce::AudioIODeviceCallback
+    {
+        std::atomic<int> once { 0 }, every { 0 };                    // ms: in the next block, and in each
+        void audioDeviceIOCallbackWithContext (const float* const*, int, float* const* out, int numOut, int n, const juce::AudioIODeviceCallbackContext&) override
+        {
+            for (int c = 0; c < numOut; ++c) if (out[c] != nullptr) juce::FloatVectorOperations::clear (out[c], n);
+            if (const int m = std::max (once.exchange (0), every.load()); m > 0) std::this_thread::sleep_for (std::chrono::milliseconds (m));
+        }
+        void audioDeviceAboutToStart (juce::AudioIODevice*) override {}
+        void audioDeviceStopped() override {}
+    };
+
+    /** The session is built again after most edits, and handed to the sound card's thread while it plays. The player looked to its
+        threads first, under the lock its block needs, though they were all there: a block that came at that moment was left out
+        whole. The moment is short unless the app is held up in it, as it is on a busy machine; here it is 2 ms long (engine
+        patch 0044). */
+    inline void handedOverTests()
+    {
+        namespace tg = tracktion::graph;
+        struct One : tg::Node
+        {
+            tg::NodeProperties getNodeProperties() override { tg::NodeProperties p; p.hasAudio = true; p.numberOfChannels = 1; return p; }
+            bool isReadyToProcess() override { return true; }
+            void process (ProcessContext& pc) override
+            {
+                auto v = pc.buffers.audio;
+                for (choc::buffer::FrameCount i = 0; i < v.getNumFrames(); ++i) v.getSample (0, i) = 1.0;
+            }
+        };
+        struct Pool : tg::LockFreeMultiThreadedNodePlayer::ThreadPool
+        {
+            using ThreadPool::ThreadPool;
+            void createThreads (size_t, juce::AudioWorkgroup) override { std::this_thread::sleep_for (std::chrono::milliseconds (2)); }
+            void clearThreads() override                                { signalShouldExit(); }
+            void signalOne() override {}
+            void signal (int) override {}
+            void signalAll() override {}
+            void waitForFinalNode() override {}
+        };
+        tg::LockFreeMultiThreadedNodePlayer player ([] (auto& p) { return std::make_unique<Pool> (p); });
+        player.setNode (std::make_unique<One>(), 48000.0, 64);
+        std::atomic<bool> stop { false };
+        std::atomic<int> played { 0 }, leftOut { 0 };
+        std::thread card ([&]
+        {
+            juce::AudioBuffer<tg::AudioSampleType> out (1, 64);
+            te::MidiMessageArray midi;
+            for (juce::int64 at = 0; ! stop; at += 64)
+            {
+                out.clear();
+                midi.clear();
+                tg::Node::ProcessContext pc { 64u, { at, at + 64 }, { tg::toBufferView (out), midi } };
+                player.process (pc);
+                ++(out.getSample (0, 0) == 1.0 ? played : leftOut);
+                std::this_thread::sleep_for (std::chrono::microseconds (300));
+            }
+        });
+        while (played < 20) std::this_thread::yield();
+        for (int i = 0; i < 100; ++i) { player.setNode (std::make_unique<One>(), 48000.0, 64); std::this_thread::sleep_for (std::chrono::milliseconds (2)); }
+        stop = true;
+        card.join();
+        check (leftOut == 0, "No click: the session built again a hundred times while it plays leaves no block out (" + juce::String (leftOut.load()) + " of " + juce::String (played + leftOut) + ")");
+    }
+
     inline void tests (te::Engine& engine, const juce::File& dir)
     {
+        handedOverTests();
         const auto folder = dir.getChildFile ("editing-click");
         folder.deleteRecursively();
         folder.createDirectory();
@@ -128,6 +194,41 @@ namespace editingclicktest
                 for (int i = from; i < card.written.load(); ++i) { run = card.out[(size_t) i] == 0.0f ? run + 1 : 0; if (run > longest) { longest = run; at = i - run + 1 - from; } }
                 unsteady << "; not steady at first: " << db (nothing) << ", a hole of " << longest << " samples, " << at << " into the passage, the card's longest wait " << juce::String (card.longestWait(), 1) << " ms";
                 card.gap = 0.0;
+            }
+
+            // a busy moment: one block takes 60 ms of its 5.3, then one takes 400. The next ones are in time, and are heard. (The
+            // engine silenced them, cut off in mid-wave, for as long as its smoothed load was over 98 %: EngineProfile.h). Then every block takes three
+            // times its own time for a second, and none is left out either
+            {
+                Busy busy;
+                auto& adm = engine.getDeviceManager().deviceManager;
+                adm.addAudioCallback (&busy);
+                pump (100);
+                juce::StringArray steps;
+                double worst = 0.0;
+                for (const int ms : { 60, 400 })
+                {
+                    const int from = card.written.load();
+                    busy.once = ms;
+                    pump (ms + 500);
+                    const double step = worstStep (card.out, from, card.written.load());
+                    worst = std::max (worst, step);
+                    steps.add (juce::String (ms) + " ms: " + db (step));
+                }
+                {
+                    const int from = card.written.load();
+                    busy.every = 16;
+                    pump (1000);
+                    busy.every = 0;
+                    pump (300);
+                    const double step = worstStep (card.out, from, card.written.load());
+                    worst = std::max (worst, step);
+                    steps.add ("16 ms in each for a second: " + db (step));
+                }
+                check (worst < limit && busy.once == 0, "No click: a busy moment on the sound card's thread silences nothing after it: " + kind + " (the largest step, " + steps.joinIntoString (", ") + ")");
+
+                adm.removeAudioCallback (&busy);
+                pump (300);
             }
 
             // edits to the clip that is heard, far from the playhead

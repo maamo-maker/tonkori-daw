@@ -238,6 +238,14 @@ namespace llmtest
         auto now = [&] { return ex::paths (session.snapshot()); };
         auto words = [&panel] { juce::StringArray all; wordsOf (*panel, all); return all.joinIntoString ("\n"); };
         const auto before = now();
+        // what is not as it was, for the report
+        auto changed = [&]
+        {
+            juce::StringArray s;
+            for (auto& [path, value] : now())
+                if (const auto was = before.find (path); was == before.end() || was->second != value) s.add (path + ": " + value.toString() + (was == before.end() ? juce::String (", new") : ", was " + was->second.toString()));
+            return s.isEmpty() ? juce::String() : " (" + s.joinIntoString ("; ") + ")";
+        };
         panel->sendText ("The vocal down 3, and mute the drums");
         until ([&] { return panel->planShowing(); });
         const auto shown = words();
@@ -248,13 +256,13 @@ namespace llmtest
         const auto after = now();
         check ((double) after.at ("tracks/Lead Vocal/fader_db") < -4.95 && (bool) after.at ("tracks/Drums/muted") && panel->transcriptText().contains ("Both are done."), "Acting in the window: Apply, and both are done");
         session.session()->getUndoManager().undo();
-        check (now() == before, "Acting in the window: one Undo takes the whole plan back");
+        check (now() == before, "Acting in the window: one Undo takes the whole plan back" + changed());
         panel->sendText ("Remove the compressor on the vocal");
         until ([&] { return panel->planShowing(); });
         check (words().contains ("Compressor"), "Acting in the window: the removal is shown as a plan");
         panel->decide (false);
         until ([&] { return ! panel->isBusy(); });
-        check (now() == before && panel->transcriptText().contains ("I left it in place."), "Acting in the window: a removal asks, and No means no");
+        check (now() == before && panel->transcriptText().contains ("I left it in place."), "Acting in the window: a removal asks, and No means no" + changed());
         r.service->change ([] (llm::Settings& s) { s.mayChange = false; });
         panel->sendText ("The vocal down 3");
         until ([&] { return ! panel->isBusy(); });
@@ -263,6 +271,20 @@ namespace llmtest
         const auto last = juce::JSON::parse (asked[asked.size() - 1]);
         if (auto* list = last["tools"].getArray()) for (auto& t : *list) handed.add (t["name"].toString());
         check (now() == before && handed.contains ("session_overview") && ! handed.contains ("set_track") && ! handed.contains ("remove_insert") && claude == 0, "Acting in the window: with the setting off it is not handed the tools that change, and nobody else is ever asked");
+        panel = nullptr;
+        // the window closed in the middle of a plan: its step ends with it (left open, no later change would have had one of its own)
+        r.service->change ([] (llm::Settings& s) { s.mayChange = true; });
+        r.play ({ twoCalls ({ { "set_track", "{\"track\":6,\"fader_db\":-5}" }, { "set_track", "{\"track\":1,\"mute\":true}" } }), llmtest::words ({ "Both are done." }) });
+        bool began = false;
+        h.beginPlan = [&] (const juce::StringArray& plan) { ai::daw::beginPlan (*session.session(), plan); began = ai::daw::planOpen(); juce::MessageManager::callAsync ([&] { panel = nullptr; }); };
+        panel = std::make_unique<Panel> (*r.props, h);
+        panel->setSize (520, 640);
+        panel->sendText ("The vocal down 3, and mute the drums");
+        until ([&] { return panel->planShowing(); });
+        if (panel->planShowing()) panel->decide (true);
+        until ([&] { return panel == nullptr; });
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (400);
+        check (began && panel == nullptr && ! ai::daw::planOpen() && ai::daw::planStep() == nullptr, "Acting in the window: closed in the middle of a plan, the plan's Undo step ends with it");
         panel = nullptr;
         session.close();
     }

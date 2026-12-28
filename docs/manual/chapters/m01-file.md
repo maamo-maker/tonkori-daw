@@ -299,14 +299,14 @@ The mix is rendered at DXD (352.8 kHz) and modulated by a 7th-order modulator. W
 
 <figure data-shot="ask-export-stems"><figcaption>Export Stems.</figcaption></figure>
 
-One file per track, after inserts and faders, all starting at the same place.
+One file per track, after inserts and faders, all starting at the same place. A stem is what comes out of its track: its own clips, and whatever plays or sends into it.
 
 | Field | Choices | What it does |
 |---|---|---|
-| Tracks | All audio tracks; All tracks and buses; Selected tracks | What becomes a stem |
+| Tracks | All audio tracks; All tracks and buses; Selected tracks; What plays to the master | What becomes a stem. The first leaves out buses and groups. The last takes only what plays straight to the master, each with everything that goes into it |
 | Format | WAV 32-bit float, 24-bit, 16-bit | |
 | Dither (24 / 16-bit) | As for Export Mix | |
-| Master | Without master bus processing; Through master bus processing | Without it, the stems add up exactly to the mix before the master chain. This is checked by a null test in every build |
+| Master | Without master bus processing; Through master bus processing | Without it, the stems of **What plays to the master** add up exactly to the mix before the master chain. This is checked by a null test in every build |
 | Files | One file per track; One multichannel file | One multichannel file holds every stem side by side in track order, and names the order in its metadata |
 | Range | Time selection; Whole session | |
 

@@ -428,6 +428,9 @@ namespace
             { Cmd::splitVideoClip, "window.splitVideoClipAtPlayhead" },
             { Cmd::exportBroadcastMxf, "file.exportBroadcastMxfImxDnxhd440" },
             { Cmd::launcherWindow, "window.clipLauncher" },
+            { Cmd::sharedProject, "window.sharedProject" },
+            { Cmd::routingSheet, "window.routing" },
+            { Cmd::spectralEditor, "clip.spectralEditor" },
             { Cmd::sketchPad, "window.sketch" },
             { Cmd::printScorePdf, "file.printScoreToPdf" },
         };

@@ -694,6 +694,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MidiFunctionsTests.inc"         // the MIDI editor's functions, driven by the mouse and the keys (group 230)
 #include "SessionNotesTests.inc"          // the session's own notes: typed, set, kept in its file (group 231)
 #include "ButtonRowTests.inc"             // a row of buttons that rebuilds its panel; drawing with the disk asleep (group 232)
+#include "SpectralEditTests.inc"          // spectral editing (group 235)
+#include "SharedProjectTests.inc"         // shared projects: stems, each in its maker's name (group 234)
 #include "StretchTimeTests.inc"           // stretched and launched audio is on time (group 233)
 #include "EditingClickTests.inc"         // no click while editing: edits, jumps, stops, late audio (group 236)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
@@ -718,6 +720,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "RobotSettingsTests.inc"         // each robot starts from the settings the first robot found (group 168)
 #include "FreezeRoutingTests.inc"        // Build 64, 64.1: Freeze never refuses because of routing (group 165)
 #include "FreezeBusTests.inc"            // 64.3: a bus freezes with what feeds it; a changed chain frozen again by Tonkori (group 237)
+#include "UniformTrackTests.inc"          // one kind of track, any routing (group 238; uses the freeze tests' helpers)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 #include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
 #include "AiWhereTests.inc"               // Claude, Phase 3: the conversation kept with the session, Ask Claude about this (group 212)
@@ -1476,6 +1479,16 @@ int main (int argc, char* argv[])
                 std::cout << "[233] Stretched and launched audio keeps its time" << std::endl;
                 stretchtimetest::tests (engine, dir);
             }
+            if (all || only.contains ("234"))
+            {
+                std::cout << "[234] Shared projects: stems delivered, each in its maker's name" << std::endl;
+                sharedtest::tests (engine, dir);
+            }
+            if (all || only.contains ("235"))
+            {
+                std::cout << "[235] Spectral editing: a region changes what is in it, and nothing else" << std::endl;
+                spectraltest::tests (engine, dir);
+            }
             if (all || only.contains ("236"))
             {
                 std::cout << "[236] No click while editing: the clip being heard edited, the playhead moved, Stop, late audio" << std::endl;
@@ -1645,6 +1658,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[237] A bus freezes with what feeds it, and a frozen track whose chain changed is frozen again by Tonkori, in the same undo step" << std::endl;
                 freezebustest::tests (engine, dir);
+            }
+            if (all || only.contains ("238"))
+            {
+                std::cout << "[238] One kind of track, any routing: any track plays and sends into any other; loops refused; stems and commits of routed tracks" << std::endl;
+                uniformtest::tests (engine, dir);
             }
             if (all || only.contains ("210"))
             {

@@ -228,6 +228,7 @@ namespace tonkori::consolidate
         te::Renderer::Parameters p (edit);
         p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { &track });
         for (auto* c : clips) p.allowedClips.add (c);
+        p.tracksByThemselves.add (track.itemID);       // what is on it, though it is muted or another is soloed (engine patch 0041)
         p.destFile = dest;
         p.audioFormat = edit.engine.getAudioFileFormatManager().getWavFormat();
         p.bitDepth = 32;

@@ -1,12 +1,19 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <map>
+#include <set>
+#include <vector>
 
 namespace te = tracktion;
 
 /*  Buses, sends and track outputs (Pro Tools aux tracks / Pyramix buses / Cubase FX channels).
 
-    A bus is an audio track whose first processor is an Aux Return on bus number N.
+    One kind of track, any routing. Every track can hold audio and MIDI, take the output of any other, and take sends from any
+    other. A track that takes sends has an Aux Return on bus number N at the top of its chain; it gets one when the first send
+    comes to it. What is called a bus is such a track shown as one: in the mixer's row of buses, with no record button. Show as
+    a Track or as a Bus changes only that. The one thing refused is a loop: a track that would hear itself.
+
     A send is an Aux Send on N placed before the track fader (pre) or after it (post).
     Any track — audio or bus — can output to the master, to a bus track as a subgroup,
     or straight to hardware outputs (e.g. MADI channels). Plug-in delay compensation
@@ -23,8 +30,21 @@ namespace tonkori::routing
         return nullptr;
     }
 
-    inline bool isBus (te::Track& t)       { return returnOf (t) != nullptr; }
+    inline const juce::Identifier asTrackProp ("tkAsTrack");         // it takes sends, and is shown as the track it is
+
+    /** Sends can come to it. */
+    inline bool receives (te::Track& t)    { return returnOf (t) != nullptr; }
+    /** It is shown as a bus. */
+    inline bool isBus (te::Track& t)       { return receives (t) && ! (bool) t.state.getProperty (asTrackProp, false); }
     inline int busNumberOf (te::Track& t)  { if (auto* r = returnOf (t)) return r->busNumber.get(); return -1; }
+
+    /** Every track that sends can come to, buses and others. */
+    inline juce::Array<te::AudioTrack*> receivers (te::Edit& e)
+    {
+        juce::Array<te::AudioTrack*> r;
+        for (auto* t : te::getAudioTracks (e)) if (receives (*t)) r.add (t);
+        return r;
+    }
 
     inline juce::Array<te::AudioTrack*> buses (te::Edit& e)
     {
@@ -33,14 +53,17 @@ namespace tonkori::routing
         return r;
     }
 
+    /** A bus number that no track takes sends on, and that no send left over from a deleted bus still points to. */
     inline int nextFreeBus (te::Edit& e)
     {
-        for (int n = 0; n < 32; ++n)
-        {
-            bool used = false;
-            for (auto* b : buses (e)) used = used || busNumberOf (*b) == n;
-            if (! used) return n;
-        }
+        std::set<int> used;
+        for (auto* t : te::getAllTracks (e))
+            for (auto* p : t->pluginList)
+            {
+                if (auto* r = dynamic_cast<te::AuxReturnPlugin*> (p)) used.insert (r->busNumber.get());
+                if (auto* s = dynamic_cast<te::AuxSendPlugin*> (p)) used.insert (s->busNumber.get());
+            }
+        for (int n = 0; n < 1024; ++n) if (used.count (n) == 0) return n;
         return -1;
     }
 
@@ -55,30 +78,68 @@ namespace tonkori::routing
         return nullptr;
     }
 
-    /** The tracks `x`'s sound goes into directly: its output, the buses it sends to, a routing folder it plays into,
-        the tracks whose plug-ins listen to it on a side-chain, and the tracks that record it. */
-    inline juce::Array<te::Track*> goesInto (te::Track& x)
+    /** The whole session's routing, read once: what comes straight into each track by an output, by a send, as a member
+        of a routing folder, on a plug-in's side-chain, or because the track records it. Asking it about every track of a
+        large session costs one reading. */
+    struct Graph
     {
-        juce::Array<te::Track*> r;
-        auto& e = x.edit;
-        if (auto* at = dynamic_cast<te::AudioTrack*> (&x))
-            if (auto* d = at->getOutput().getDestinationTrack()) r.addIfNotAlreadyThere (d);
-        if (auto* ft = dynamic_cast<te::FolderTrack*> (&x))
-            if (auto* o = ft->getOutput()) if (auto* d = o->getDestinationTrack()) r.addIfNotAlreadyThere (d);
-        if (auto* parent = x.getParentFolderTrack(); parent != nullptr && parent->isSubmixFolder()) r.addIfNotAlreadyThere (parent);
-        for (auto* p : x.pluginList)
-            if (auto* s = dynamic_cast<te::AuxSendPlugin*> (p))
-                for (auto* b : buses (e))
-                    if (busNumberOf (*b) == s->busNumber.get()) r.addIfNotAlreadyThere (b);
-        for (auto* t : te::getAllTracks (e))
+        /** recordings: whether a track that records another counts as one it goes into (for loops, yes; for what a render needs, no). */
+        explicit Graph (te::Edit& e, bool recordings = true)
         {
-            if (t == &x) continue;
-            for (auto* p : t->pluginList)
-                if (p->getSidechainSourceID() == x.itemID) r.addIfNotAlreadyThere (t);
-            if (auto* at = dynamic_cast<te::AudioTrack*> (t))
-                for (auto* in : e.getEditInputDevices().getDevicesForTargetTrack (*at))
-                    if (recordedFrom (e, in->getInputDevice()) == &x) r.addIfNotAlreadyThere (t);
+            const auto all = te::getAllTracks (e);
+            std::map<int, std::vector<te::Track*>> takes;                       // who takes the sends to a bus number
+            std::map<te::EditItemID, te::Track*> byID;
+            for (auto* t : all) { byID[t->itemID] = t; if (receives (*t)) takes[busNumberOf (*t)].push_back (t); }
+            auto into = [this] (te::Track* a, te::Track* b) { if (a != nullptr && b != nullptr && a != b) from[b].push_back (a); };
+            for (auto* t : all)
+            {
+                if (auto* at = dynamic_cast<te::AudioTrack*> (t)) into (t, at->getOutput().getDestinationTrack());
+                if (auto* ft = dynamic_cast<te::FolderTrack*> (t)) if (auto* o = ft->getOutput()) into (t, o->getDestinationTrack());
+                if (auto* parent = t->getParentFolderTrack(); parent != nullptr && parent->isSubmixFolder()) into (t, parent);
+                for (auto* p : t->pluginList)
+                {
+                    if (auto* s = dynamic_cast<te::AuxSendPlugin*> (p))
+                        if (const auto i = takes.find (s->busNumber.get()); i != takes.end()) for (auto* b : i->second) into (t, b);
+                    if (const auto id = p->getSidechainSourceID(); id.isValid()) if (const auto i = byID.find (id); i != byID.end()) into (i->second, t);
+                }
+            }
+            if (recordings) for (auto* in : e.getAllInputDevices())
+                for (const auto& id : in->getTargets())
+                    if (auto* source = recordedFrom (e, in->getInputDevice())) if (const auto i = byID.find (id); i != byID.end()) into (source, i->second);
         }
+
+        /** Every track whose sound reaches t by any path, t itself included. */
+        std::set<te::Track*> reaching (te::Track& t) const
+        {
+            std::set<te::Track*> seen { &t };
+            std::vector<te::Track*> todo { &t };
+            while (! todo.empty())
+            {
+                auto* x = todo.back(); todo.pop_back();
+                if (const auto i = from.find (x); i != from.end()) for (auto* f : i->second) if (seen.insert (f).second) todo.push_back (f);
+            }
+            return seen;
+        }
+
+        std::map<te::Track*, std::vector<te::Track*>> from;
+    };
+
+    /** The tracks that any other plays or sends into. */
+    inline std::set<te::Track*> fedTracks (te::Edit& e)
+    {
+        std::set<te::Track*> r;
+        std::map<int, std::vector<te::Track*>> takes;
+        std::set<int> sent;
+        for (auto* t : te::getAudioTracks (e))
+        {
+            if (auto* d = t->getOutput().getDestinationTrack()) r.insert (d);
+            for (auto* p : t->pluginList)
+            {
+                if (auto* s = dynamic_cast<te::AuxSendPlugin*> (p); s != nullptr && s->isEnabled()) sent.insert (s->busNumber.get());
+                else if (auto* x = dynamic_cast<te::AuxReturnPlugin*> (p)) takes[x->busNumber.get()].push_back (t);
+            }
+        }
+        for (auto& [n, tracks] : takes) if (sent.count (n) > 0) r.insert (tracks.begin(), tracks.end());
         return r;
     }
 
@@ -86,24 +147,30 @@ namespace tonkori::routing
         a send, a side-chain, a recording - would then make a loop: a track that hears itself. */
     inline bool feeds (te::Track& from, te::Track& to)
     {
-        if (&from == &to) return true;
-        juce::Array<te::Track*> seen { &from }, todo { &from };
-        while (! todo.isEmpty())
-        {
-            auto* x = todo.removeAndReturn (todo.size() - 1);
-            for (auto* n : goesInto (*x))
-            {
-                if (n == &to) return true;
-                if (! seen.contains (n)) { seen.add (n); todo.add (n); }
-            }
-        }
-        return false;
+        return &from == &to || Graph (from.edit).reaching (to).count (&from) > 0;
     }
 
     inline te::AudioTrack* busTrack (te::Edit& e, int bus)
     {
-        for (auto* b : buses (e)) if (busNumberOf (*b) == bus) return b;
+        for (auto* b : receivers (e)) if (busNumberOf (*b) == bus) return b;
         return nullptr;
+    }
+
+    /** From now on sends can come to this track. Its bus number (as before, when they could already), or -1 when its chain is full. */
+    inline int makeReceive (te::AudioTrack& t)
+    {
+        if (auto* r = returnOf (t)) return r->busNumber.get();
+        auto& e = t.edit;
+        const int n = nextFreeBus (e);
+        if (n < 0 || ! t.pluginList.canInsertPlugin()) return -1;
+        auto p = e.getPluginCache().createNewPlugin (te::AuxReturnPlugin::xmlTypeName, {});
+        auto* r = dynamic_cast<te::AuxReturnPlugin*> (p.get());
+        if (r == nullptr) return -1;
+        r->busNumber = n;
+        t.state.setProperty (asTrackProp, true, &e.getUndoManager());
+        e.setAuxBusName (n, t.getName());
+        t.pluginList.insertPlugin (p, 0, nullptr);
+        return returnOf (t) != nullptr ? n : -1;
     }
 
     /** Where the track's own fader is: the last VolumeAndPan (as the engine's getVolumePlugin). A VCA's gain stage
@@ -192,6 +259,39 @@ namespace tonkori::routing
         return s;
     }
 
+    /** A send to any track, which takes sends from then on. Nothing when it would close a loop, or a chain is full. */
+    inline te::AuxSendPlugin* sendTo (te::Track& from, te::AudioTrack& to, bool preFader = false, float gainDb = 0.0f)
+    {
+        if (feeds (to, from) || ! from.pluginList.canInsertPlugin()) return nullptr;
+        const int n = makeReceive (to);
+        return n >= 0 ? addSend (from, n, preFader, gainDb) : nullptr;
+    }
+
+    /** No sends come to it from now on: its return leaves the chain. */
+    inline void stopReceiving (te::Track& t)
+    {
+        if (te::Plugin::Ptr r = returnOf (t)) r->removeFromParent();
+        t.state.removeProperty (asTrackProp, &t.edit.getUndoManager());
+    }
+
+    /** A track that was made to take sends, and that none come to any more, has no return left in its chain. (A bus keeps its own.) */
+    inline void tidy (te::Edit& e)
+    {
+        std::set<int> used;
+        for (auto* t : te::getAllTracks (e)) for (auto* p : t->pluginList) if (auto* s = dynamic_cast<te::AuxSendPlugin*> (p)) used.insert (s->busNumber.get());
+        for (auto* t : receivers (e))
+            if (! isBus (*t) && used.count (busNumberOf (*t)) == 0) stopReceiving (*t);
+    }
+
+    /** Shown in the row of buses, or as the track it is. (A track shown as a bus takes sends.) */
+    inline bool showAsBus (te::AudioTrack& t, bool asBus)
+    {
+        if (asBus && makeReceive (t) < 0) return false;
+        if (asBus) t.state.removeProperty (asTrackProp, &t.edit.getUndoManager());
+        else if (receives (t)) t.state.setProperty (asTrackProp, true, &t.edit.getUndoManager());
+        return true;
+    }
+
     inline void setPreFader (te::Track& t, te::AuxSendPlugin& s, bool pre)
     {
         te::Plugin::Ptr keep (&s);
@@ -202,22 +302,71 @@ namespace tonkori::routing
         juce::ignoreUnused (keep);
     }
 
+    /** The engine calls a send by a name it keeps for each bus number. This keeps it the name the track has now, while the
+        session is open, whoever renames it: the header, the strip, the Inspector, a surface, a script or Undo. */
+    class BusNames : private juce::ValueTree::Listener
+    {
+    public:
+        explicit BusNames (te::Edit& e) : edit (e), state (e.state)
+        {
+            // (names put right on opening are not a change to the session)
+            const bool changed = e.hasChangedSinceSaved();
+            for (auto* t : receivers (e)) keep (*t);
+            if (! changed) e.resetChangedStatus();
+            state.addListener (this);
+        }
+        ~BusNames() override { state.removeListener (this); }
+
+    private:
+        te::Edit& edit;
+        juce::ValueTree state;
+
+        void keep (te::AudioTrack& t) { if (const int n = busNumberOf (t); n >= 0) edit.setAuxBusName (n, t.getName()); }
+        void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& p) override
+        {
+            if (p == te::IDs::name && te::TrackList::isTrack (v))
+                if (auto* t = te::findAudioTrackForID (edit, te::EditItemID::fromID (v))) keep (*t);
+        }
+        JUCE_DECLARE_NON_COPYABLE (BusNames)
+    };
+
     //==============================================================================
-    /** Output destinations: "Master", every bus track, and every hardware output. */
+    /** A track others can play into: any but a folder that is a group, a VCA, and what the app keeps for itself. */
+    inline bool canTakeOutputs (te::AudioTrack& t)
+    {
+        return ! (bool) t.state.getProperty ("tkSketch", false) && ! (bool) t.state.getProperty ("tkGroupTrack", false)
+            && ! (bool) t.state.getProperty ("tkVca", false) && ! (bool) t.state.getProperty ("tkListenBus", false);
+    }
+
+    /** Output destinations: "Master", every bus, every other track, and every hardware output. */
     struct Destination { juce::String label; te::AudioTrack* track = nullptr; juce::String device; bool master = false; };
 
     inline std::vector<Destination> destinationsFor (te::AudioTrack& t)
     {
         std::vector<Destination> r;
         r.push_back ({ "Master", nullptr, {}, true });
-        for (auto* b : buses (t.edit))
-            if (! feeds (*b, t))                  // not itself, nor a bus whose sound already reaches it (a loop)
-                r.push_back ({ b->getName(), b, {}, false });
+        const auto loops = Graph (t.edit).reaching (t);          // itself, and those whose sound already reaches it (a loop)
+        for (const bool wantBuses : { true, false })
+            for (auto* o : te::getAudioTracks (t.edit))
+                if (isBus (*o) == wantBuses && (wantBuses || canTakeOutputs (*o)) && loops.count (o) == 0)
+                    r.push_back ({ o->getName(), o, {}, false });
 
         auto& dm = t.edit.engine.getDeviceManager();
         for (int i = 0; i < dm.getNumWaveOutDevices(); ++i)
             if (auto* d = dm.getWaveOutDevice (i); d != nullptr && d->isEnabled())
                 r.push_back ({ "Out: " + d->getName(), nullptr, d->getDeviceID(), false });
+        return r;
+    }
+
+    /** The tracks, buses and groups that play to the master. Everything else is heard through one of these, so rendered one by
+        one, each with what goes into it (engine/Power.h, WithFeeders), they add up to the mix. */
+    inline juce::Array<te::AudioTrack*> playingToTheMaster (te::Edit& e)
+    {
+        juce::Array<te::AudioTrack*> r;
+        for (auto* t : te::getAudioTracks (e))
+            if ((canTakeOutputs (*t) || (bool) t->state.getProperty ("tkGroupTrack", false)) && ! (bool) t->state.getProperty ("tkBasicFolder", false)
+                && t->getOutput().getDestinationTrack() == nullptr && t->getOutput().usesDefaultAudioOut())
+                r.add (t);
         return r;
     }
 

@@ -123,6 +123,10 @@ Each clip gets a new file and keeps its place, fades and gain. **Run it in a pro
 
 The original stays in the Clip List. Use it to free the CPU from a heavy plug-in, or to put an effect on one word.
 
+### {{Clip > Spectral Editor...}}
+
+The clip's sound as a picture, time across and pitch upwards, to turn down or heal one part of it. See [Spectral editing](#spectral).
+
 ### {{Clip > Revert to Unprocessed}}
 
 Makes the selected clips play what they played before their last process. Use it again to go back one process further.

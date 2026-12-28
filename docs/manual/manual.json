@@ -148,10 +148,16 @@
      ]
     },
     {
+     "id": "spectral",
+     "file": "30-spectral.md",
+     "title": "Spectral editing",
+     "lead": "A sound taken hold of by its pitch and its place in time: turned down, or healed."
+    },
+    {
      "id": "tracks",
      "file": "06-tracks.md",
      "title": "Tracks, groups and folders",
-     "lead": "One kind of track, grouped, foldered, linked, pinned, frozen and committed.",
+     "lead": "One kind of track, any of them into any other, grouped, foldered, linked, pinned, frozen and committed.",
      "from": [
       "Reaper",
       "Pro Tools"
@@ -414,6 +420,12 @@
      "file": "22-interchange.md",
      "title": "AAF, OMF and timecode",
      "lead": "Sessions exchanged with picture editors and other DAWs, and a transport that chases timecode."
+    },
+    {
+     "id": "shared",
+     "file": "31-shared.md",
+     "title": "Shared projects",
+     "lead": "The stems of one song from several people, each in its maker's name, in a private repository of yours."
     },
     {
      "id": "export",

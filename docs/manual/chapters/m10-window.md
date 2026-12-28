@@ -184,6 +184,13 @@ Your library folder, one folder at a time, or every file under it whose name has
 | Insert | Places it at the insert marker on the selected track. Double-click does the same. A clip group, a track preset or a mixer preset is put where it belongs |
 | Reveal | Shows it in the Finder |
 
+### {{Window > Routing}}
+
+Which track goes where, on one sheet: outputs and sends, made and changed with a click. See [The Routing window](#tracks).
+
+### {{Window > Shared Project}}
+
+The stems of a song that several people make, each in its maker's name. See [Shared projects](#shared).
 
 ### {{Window > Clip Launcher}}
 

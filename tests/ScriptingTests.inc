@@ -11,6 +11,26 @@
 
 namespace scripttest
 {
+    /** For a moment, the machine is where the date is another than Greenwich's: 13 hours ahead of it from 11:00 there, 12 behind before. */
+    struct Elsewhere
+    {
+       #if ! JUCE_WINDOWS
+        Elsewhere()
+        {
+            if (auto* z = std::getenv ("TZ")) had = juce::String (z);
+            const auto hour = (juce::Time::currentTimeMillis() / 3600000) % 24;
+            ::setenv ("TZ", hour >= 11 ? "TKA-13" : "TKB+12", 1);
+            ::tzset();
+        }
+        ~Elsewhere()
+        {
+            if (had) ::setenv ("TZ", had->toRawUTF8(), 1); else ::unsetenv ("TZ");
+            ::tzset();
+        }
+        std::optional<juce::String> had;
+       #endif
+    };
+
     namespace sc = tonkori::script;
 
     inline double nowMs() { return juce::Time::getMillisecondCounterHiRes(); }
@@ -564,6 +584,8 @@ namespace scripttest
             const auto names = rig.trackNames();
             check (vs.wasOk() && te::getAudioTracks (*e).size() == before + 5 && names.contains ("Vocal Bus") && names.contains ("Harmony 2"),
                    "Extensions: Session Tools > Add a Vocal Track Set adds four tracks and their bus" + (vs.failed() ? ": " + vs.getErrorMessage() : juce::String()));
+            // in a time zone where the date is not Greenwich's at this hour (from 7 in the evening in Ontario, it isn't)
+            const Elsewhere elsewhere;
             const auto bd = runAndWait (s, "ext.studio.tonkori.session-tools.bounceDated");
             const auto today = juce::Time::getCurrentTime().formatted ("%Y-%m-%d");
             check (bd.wasOk() && rig.exports().getChildFile ("Mix " + today + ".wav").existsAsFile(), "Extensions: Session Tools > Bounce the Mix with Today's Date writes Mix " + today + ".wav"

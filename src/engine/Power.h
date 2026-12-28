@@ -154,7 +154,7 @@ namespace tonkori::power
         for (int k = 0; k < todo.size(); ++k)
         {
             auto* into = todo[k];
-            const int bus = routing::isBus (*into) ? routing::busNumberOf (*into) : -1;
+            const int bus = routing::busNumberOf (*into);                    // (-1: no sends come to it)
             for (auto* f : all)
             {
                 if (f == &t || f == into || result.contains (f)) continue;
@@ -168,6 +168,37 @@ namespace tonkori::power
         }
         return result;
     }
+
+    /** While it lives, whatever plays, sends or keys into some tracks is part of a render of them and is heard only through them:
+        a stem, a commit or a measurement of a track that others go into is what comes out of that track. (The tracks'
+        own outputs need nothing: a track rendered without the one it plays into is heard by itself, engine patch 0041.) */
+    struct WithFeeders
+    {
+        explicit WithFeeders (juce::Array<te::Track*>& tracks)
+        {
+            std::set<te::Track*> in (tracks.begin(), tracks.end()), own (in);
+            if (own.empty() || *own.begin() == nullptr) return;
+            const routing::Graph graph ((*own.begin())->edit, false);
+            for (auto* t : own)
+                for (auto* f : graph.reaching (*t))
+                    if (auto* at = dynamic_cast<te::AudioTrack*> (f); at != nullptr && in.insert (at).second) { tracks.add (at); feeders.add (at); }
+            for (auto* f : feeders)
+            {
+                auto* dest = f->getOutput().getDestinationTrack();
+                if (dest != nullptr && in.count (dest) > 0) continue;
+                auto setting = f->state.getChildWithName (te::IDs::OUTPUTDEVICES).getChildWithName (te::IDs::DEVICE);
+                if (! setting.isValid()) continue;
+                kept.push_back ({ setting, setting.getProperty (te::IDs::name) });
+                setting.setProperty (te::IDs::name, "(none)", nullptr);
+            }
+        }
+        ~WithFeeders() { for (auto& k : kept) k.first.setProperty (te::IDs::name, k.second, nullptr); }
+
+        juce::Array<te::AudioTrack*> feeders;
+    private:
+        std::vector<std::pair<juce::ValueTree, juce::var>> kept;
+        JUCE_DECLARE_NON_COPYABLE (WithFeeders)
+    };
 
     namespace detail
     {
@@ -198,8 +229,8 @@ namespace tonkori::power
     {
         const auto feeders = feedersOf (bus);
         juce::Array<int> buses;                                              // the buses this one's sound comes through
-        if (routing::isBus (bus)) buses.add (routing::busNumberOf (bus));
-        for (auto* f : feeders) if (routing::isBus (*f)) buses.add (routing::busNumberOf (*f));
+        if (routing::receives (bus)) buses.add (routing::busNumberOf (bus));
+        for (auto* f : feeders) if (routing::receives (*f)) buses.add (routing::busNumberOf (*f));
 
         juce::StringArray lines;
         for (auto* f : feeders)
@@ -346,7 +377,7 @@ namespace tonkori::power
 
         // A bus is frozen with what feeds it (64.3): those tracks are rendered with it, heard only through it, and
         // what it plays then comes from its file (engine patch 0036).
-        out.bus = routing::isBus (t);
+        out.bus = routing::isBus (t) || ! feedersOf (t).isEmpty();             // (any track that others play into)
         const auto feeders = out.bus ? feedersOf (t) : juce::Array<te::AudioTrack*>();
         if (! detail::hasSomethingToRender (t, feeders))
         {
@@ -592,9 +623,16 @@ namespace tonkori::power
         void checkBuses()
         {
             if (freezingNow()) return;
+            std::optional<std::set<te::Track*>> fed;             // the tracks that something plays or sends into, read when it matters
             for (auto* t : te::getAudioTracks (edit))
             {
-                if (! isFrozen (*t) || ! routing::isBus (*t)) continue;
+                if (! isFrozen (*t)) continue;
+                if (! routing::isBus (*t) && ! t->state.hasProperty (freezeWithProp))
+                {
+                    // frozen by itself: if something plays into it now, its file doesn't hold that
+                    if (! fed) fed = routing::fedTracks (edit);
+                    if (fed->count (t) == 0) continue;
+                }
                 const te::AudioTrack::Ptr bus (t);
                 auto& base = detail::busBaselines()[detail::keyOf (*t)];
                 const auto now = busFingerprint (*t);

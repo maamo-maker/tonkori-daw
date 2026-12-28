@@ -24,7 +24,7 @@ namespace tonkori::llm::exam
 
         /** On the message thread, before the engine goes or its window does: nothing more is done in a session, and whoever waits
             for that is let go. */
-        void close() { *closed = true; edit = nullptr; }
+        void close() { if (planning) { ai::daw::endPlan(); planning = false; } *closed = true; edit = nullptr; }      // (a plan it is in the middle of ends with it)
 
         /** What the sitting is given: every call runs on the message thread and waits for it. */
         Desk desk()
@@ -44,8 +44,8 @@ namespace tonkori::llm::exam
             d.open = [this] (const juce::String& name) { juce::String why; onMessageThread ([&] { why = open (name); }); return why; };
             d.now = [this] { juce::var v; onMessageThread ([&] { v = snapshot(); }); return v; };
             d.run = [this] (const ai::Tool& t, const juce::var& in, juce::String& error) { juce::var v; onMessageThread ([&] { v = t.run (in, error); }); return v; };
-            d.describe = [this] (const juce::StringArray& plan) { onMessageThread ([&] { if (edit != nullptr) ai::daw::beginPlan (*edit, plan); }); };
-            d.end = [] { ai::daw::endPlan(); };
+            d.describe = [this] (const juce::StringArray& plan) { onMessageThread ([&] { if (edit != nullptr) { ai::daw::beginPlan (*edit, plan); planning = true; } }); };
+            d.end = [this] { onMessageThread ([this] { ai::daw::endPlan(); planning = false; }); };
             return d;
         }
 
@@ -158,6 +158,7 @@ namespace tonkori::llm::exam
         int made = 0;
 
         std::shared_ptr<std::atomic<bool>> closed = std::make_shared<std::atomic<bool>> (false);
+        bool planning = false;                                       // message thread only
 
         /** Closed is only ever set on the message thread, so what is waiting there either ran before it or does not run at all:
             whoever stopped waiting leaves nothing behind that could still be used. */

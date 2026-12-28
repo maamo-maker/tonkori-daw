@@ -1,0 +1,184 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+index b562760..bd46223 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+@@ -1414,12 +1414,18 @@ std::unique_ptr<tracktion::graph::Node> createNodeForPlugin (Plugin& plugin, con
+     // so the plugin receives the right number of channels. This must happen before the
+     // sidechain input is summed in: sidechain wires assume two track channels, and a
+     // conversion applied after the sum would squash the sidechain channels back down
+-    if (incomingChannels < pluginInputChannels
++    // Tonkori (patch 0042): and a mono clip on the track of a stereo instrument, which is heard beside it (PluginNode),
++    // is heard on both sides
++    const bool instrumentWithNoAudioIn = plugin.isSynth() && plugin.takesMidiInput() && ! plugin.takesAudioInput()
++                                            && busses.inputs.empty() && ! busses.outputs.empty();
++    const int channelsWanted = instrumentWithNoAudioIn ? busses.outputs.front().getNumChannels() : pluginInputChannels;
++
++    if (incomingChannels < channelsWanted
+         && incomingChannels > 0
+-        && pluginInputChannels > 0)
++        && channelsWanted > 0)
+     {
+         node = tracktion::graph::makeNode<ChannelRemappingNode> (std::move (node),
+-                                                                 ChannelMap::conversion (incomingChannels, pluginInputChannels));
++                                                                 ChannelMap::conversion (incomingChannels, channelsWanted));
+     }
+ 
+     node = createSidechainInputNodeForPlugin (plugin, std::move (node));
+@@ -1672,6 +1678,28 @@ std::unique_ptr<tracktion::graph::Node> createTrackCompNode (AudioTrack& at, std
+     return node;
+ }
+ 
++/** Tonkori (patch 0042): the sum of what is on a track and what comes into it. Nodes are summed channel by channel, so a mono
++    clip under something in stereo came out on the left alone; it is heard on both sides, as it is by itself. */
++std::unique_ptr<Node> createSumOfTrackInputs (std::vector<std::unique_ptr<Node>> nodes)
++{
++    bool anyStereo = false;
++
++    for (auto& n : nodes)
++        anyStereo = anyStereo || n->getNodeProperties().numberOfChannels > 1;
++
++    auto sumNode = std::make_unique<SummingNode>();
++
++    for (auto& n : nodes)
++    {
++        if (anyStereo && n->getNodeProperties().numberOfChannels == 1)
++            n = makeNode<ChannelRemappingNode> (std::move (n), ChannelMap::conversion (1, 2));
++
++        sumNode->addInput (std::move (n));
++    }
++
++    return sumNode;
++}
++
+ std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at, const CreateNodeParams& params)
+ {
+     CRASH_TRACER
+@@ -1756,10 +1784,10 @@ std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at,
+     {
+         if (node)
+         {
+-            auto sumNode = std::make_unique<SummingNode>();
+-            sumNode->addInput (std::move (node));
+-            sumNode->addInput (std::move (liveInputNode));
+-            node = std::move (sumNode);
++            std::vector<std::unique_ptr<Node>> both;
++            both.push_back (std::move (node));
++            both.push_back (std::move (liveInputNode));
++            node = createSumOfTrackInputs (std::move (both));              // Tonkori (patch 0042)
+         }
+         else
+         {
+@@ -1769,16 +1797,16 @@ std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at,
+ 
+     if (! inputTracks.isEmpty())
+     {
+-        auto sumNode = std::make_unique<SummingNode>();
++        std::vector<std::unique_ptr<Node>> all;
+ 
+         if (node)
+-            sumNode->addInput (std::move (node));
++            all.push_back (std::move (node));
+ 
+         for (auto inputTrack : inputTracks)
+             if (auto n = createNodeForTrack (*inputTrack, params))
+-                sumNode->addInput (std::move (n));
++                all.push_back (std::move (n));
+ 
+-        node = std::move (sumNode);
++        node = createSumOfTrackInputs (std::move (all));                   // Tonkori (patch 0042)
+     }
+ 
+     // Tonkori: recorded from Pre FX, the track sends its sound to the recording here, before its plug-ins
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_PluginNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_PluginNode.cpp
+index f4c4c2e..fed1642 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_PluginNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_PluginNode.cpp
+@@ -136,6 +136,23 @@ void PluginNode::prepareToPlay (const tracktion::graph::PlaybackInitialisationIn
+         }
+     }
+ 
++    // Tonkori (patch 0042): an instrument writes its own sound over whatever audio is on its track, so a track with an
++    // instrument couldn't hold an audio clip, or have another track play into it. One that takes no audio is now given
++    // none, and is heard beside it, in time with it.
++    if (const auto inputProps = input->getNodeProperties(); inputProps.hasAudio && inputProps.numberOfChannels > 0)
++    {
++        auto external = dynamic_cast<ExternalPlugin*> (plugin.get());
++        audioGoesBeside = plugin->isSynth() && plugin->takesMidiInput() && ! plugin->takesAudioInput()
++                            && (external == nullptr || external->desc.numInputChannels == 0 || plugin->getBusses().inputs.empty());
++    }
++
++    if (audioGoesBeside && ! latencyProcessor)
++    {
++        beside = std::make_unique<tracktion::graph::LatencyProcessor>();
++        beside->setLatencyNumSamples (std::max (0, latencyNumSamples));
++        beside->prepareToPlay (info.sampleRate, info.blockSize, props.numberOfChannels);
++    }
++
+     isPrepared = true;
+ 
+     if (info.enableNodeMemorySharing && input->numOutputNodes == 1 && input->canShareOutputBuffer())
+@@ -184,12 +201,20 @@ void PluginNode::process (ProcessContext& pc)
+         latencyProcessor->writeMIDI (inputBuffers.midi);
+     }
+ 
++    const bool besideIt = audioGoesBeside && numInputChannelsToCopy > 0 && plugin->isEnabled();     // Tonkori (patch 0042)
++
++    if (beside && numInputChannelsToCopy > 0)
++        beside->writeAudio (inputAudioBlock.getFirstChannels (numInputChannelsToCopy));
++
+     // Copy the inputs to the outputs, then process using the
+     // output buffers as that will be the correct size
+     if (numInputChannelsToCopy > 0)
+         tracktion::graph::copyIfNotAliased (outputAudioView.getFirstChannels (numInputChannelsToCopy),
+                                             inputAudioBlock.getFirstChannels (numInputChannelsToCopy));
+ 
++    if (besideIt)
++        outputAudioView.clear();
++
+     // Init block
+     auto subBlockSize = subBlockSizeToUse < 0 ? blockNumSamples
+                                               : (choc::buffer::FrameCount) subBlockSizeToUse;
+@@ -307,7 +332,12 @@ void PluginNode::process (ProcessContext& pc)
+         if (plugin->isEnabled())
+         {
+             auto numSamples = (int) blockNumSamples;
+-            latencyProcessor->clearAudio (numSamples);
++
++            if (besideIt)                                                       // Tonkori (patch 0042)
++                latencyProcessor->readAudioAdding (outputAudioView);
++            else
++                latencyProcessor->clearAudio (numSamples);
++
+             latencyProcessor->clearMIDI (numSamples);
+         }
+         else
+@@ -322,6 +352,14 @@ void PluginNode::process (ProcessContext& pc)
+         }
+     }
+ 
++    if (beside && numInputChannelsToCopy > 0)                                   // Tonkori (patch 0042)
++    {
++        if (besideIt)
++            beside->readAudioAdding (outputAudioView);
++        else
++            beside->clearAudio ((int) blockNumSamples);
++    }
++
+    #if TRACKTION_SANITISE_PLUGIN_OUTPUT
+     // Some plugins flake and add NaNs so zero these out to avoid killing all the audio downstream
+     sanitise (outputAudioView);
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_PluginNode.h b/modules/tracktion_engine/playback/graph/tracktion_PluginNode.h
+index 7c32f32..fec321b 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_PluginNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_PluginNode.h
+@@ -74,6 +74,10 @@ private:
+     TimeDuration automationAdjustmentTime;
+ 
+     std::shared_ptr<tracktion::graph::LatencyProcessor> latencyProcessor;
++
++    // Tonkori (patch 0042): the audio on an instrument's track, heard beside the instrument (which would replace it)
++    bool audioGoesBeside = false;
++    std::unique_ptr<tracktion::graph::LatencyProcessor> beside;       // when there is no latencyProcessor to read it from
+     std::optional<NodeProperties> cachedNodeProperties;
+     bool isPrepared = false, canUseSourceBuffers = false;
+ 

@@ -97,19 +97,21 @@ namespace tonkori::ai
             if (auto* c = clipAt (e, track, clip, error)) return "\"" + c->getName() + "\" on " + channelName (e, track);
             return "clip " + juce::String (clip) + " on " + channelName (e, track);
         }
-        /** A bus by its name, or by its number among the buses (from 1). */
+        /** A bus by its name, or by its number among the buses (from 1); or any other track by its name. */
         inline te::AudioTrack* busNamed (te::Edit& e, const juce::var& which)
         {
             auto all = tonkori::routing::buses (e);
             const auto text = which.toString().trim();
             for (auto* b : all) if (b->getName().equalsIgnoreCase (text)) return b;
             const int n = text.getIntValue();
-            return text.containsOnly ("0123456789") && juce::isPositiveAndBelow (n - 1, all.size()) ? all[n - 1] : nullptr;
+            if (text.containsOnly ("0123456789") && juce::isPositiveAndBelow (n - 1, all.size())) return all[n - 1];
+            for (auto* t : te::getAudioTracks (e)) if (text.isNotEmpty() && t->getName().equalsIgnoreCase (text) && tonkori::routing::canTakeOutputs (*t)) return t;
+            return nullptr;
         }
         inline juce::var sendList (te::AudioTrack& t)
         {
             juce::Array<juce::var> out;
-            for (auto* b : tonkori::routing::buses (t.edit))
+            for (auto* b : tonkori::routing::receivers (t.edit))
                 if (auto* s = tonkori::routing::findSend (t, tonkori::routing::busNumberOf (*b)))
                     out.add (object ({ { "bus", b->getName() }, { "level_db", round2 (s->getGainDb()) }, { "on", s->isEnabled() } }));
             return juce::var (out);
@@ -149,13 +151,17 @@ namespace tonkori::ai
         /** True while an approved plan's changes run: they share the one Undo step beginPlan began. */
         inline std::atomic<bool>& planFlag() { static std::atomic<bool> open { false }; return open; }
         inline bool planOpen() { return planFlag().load(); }
-        /** One Undo step for all the changes of a plan the person approved as one ("Assistant: 3 changes"). */
+        /** Held while a plan runs: the engine begins a new step by itself a third of a second after a change, and a plan with something
+            slow in it came apart (one Undo took back its last changes only). */
+        inline std::unique_ptr<te::Edit::UndoTransactionInhibitor>& planStep() { static std::unique_ptr<te::Edit::UndoTransactionInhibitor> held; return held; }
+        /** One Undo step for all the changes of a plan the person approved as one ("Assistant: 3 changes"). Both on the message thread. */
         inline void beginPlan (te::Edit& e, const juce::StringArray& plan)
         {
             e.getUndoManager().beginNewTransaction ("Assistant: " + (plan.size() == 1 ? plan[0] : juce::String (plan.size()) + " changes"));
+            planStep() = std::make_unique<te::Edit::UndoTransactionInhibitor> (e);
             planFlag() = true;
         }
-        inline void endPlan() { planFlag() = false; }
+        inline void endPlan() { planFlag() = false; planStep().reset(); }
 
         /** Ask Claude about this: what is meant, by the numbers the tools use. */
         inline juce::String aboutTrack (te::Edit& e, te::Track& t)
@@ -305,6 +311,8 @@ namespace tonkori::ai
     inline juce::File renderDirect (te::Edit& e, te::TimeRange range, juce::Array<te::Track*> tracks, const juce::File& dest)
     {
         te::Renderer::Parameters p (e);
+        for (auto* t : tracks) p.tracksByThemselves.add (t->itemID);       // measured though muted (engine patch 0041)
+        const tonkori::power::WithFeeders through (tracks);
         p.tracksToDo = te::toBitSet (tracks);
         p.destFile = dest;
         p.audioFormat = e.engine.getAudioFileFormatManager().getWavFormat();
@@ -626,7 +634,7 @@ namespace tonkori::ai
              },
              [] (te::Edit&, const juce::var& in) { return juce::String ((bool) in.getProperty ("bus", false) ? "Add a bus" : "Add a track") + " called \"" + in["name"].toString() + "\""; });
 
-        add ("set_send", "Send a track to a bus at a level, or change the level of the send it has. The bus is one of the session's buses (session_overview marks them is_bus), by name or by its number among the buses.",
+        add ("set_send", "Send a track to a bus at a level, or change the level of the send it has. The bus is one of the session's buses (session_overview marks them is_bus), by name or by its number among the buses; or any other track, by name.",
              Kind::changes, { { "track", "integer", "Track number from 1", true }, { "bus", "string", "The bus's name, or its number among the buses from 1", true },
                               { "level_db", "number", "Send level, -60 to 12 dB", true }, { "pre_fader", "boolean", "For a new send: before the fader (true) or after it (false, the default)" } },
              [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
@@ -642,8 +650,9 @@ namespace tonkori::ai
                      return {};
                  }
                  if (bus == t) { error = "A bus cannot be sent to itself."; return {}; }
+                 if (tonkori::routing::feeds (*bus, *t)) { error = bus->getName() + " already reaches " + t->getName() + ", so this send would be a loop."; return {}; }
                  const float level = (float) juce::jlimit (-60.0, 12.0, (double) in["level_db"]);
-                 auto* send = tonkori::routing::addSend (*t, tonkori::routing::busNumberOf (*bus), (bool) in.getProperty ("pre_fader", false), level);
+                 auto* send = tonkori::routing::sendTo (*t, *bus, (bool) in.getProperty ("pre_fader", false), level);
                  if (send == nullptr) { error = t->getName() + " has no room for a send: its chain is full."; return {}; }
                  if (std::abs (send->getGainDb() - level) > 0.005f)
                      if (auto gain = send->getAutomatableParameterByID ("send level")) daw::setParam (e, gain, gain->getValueRange().clipValue (te::decibelsToVolumeFaderPosition (level)));
@@ -837,7 +846,7 @@ namespace tonkori::ai
                                   { "clips_on_track", t->getClips().size() }, { "clips", juce::var (clips) }, { "automated", daw::automatedList (*t) } });
              });
 
-        add ("routing", "Where every track goes: its output (Master, a bus, or a hardware output), the folder it is in, and its sends; and the outputs a track can be given with set_output.",
+        add ("routing", "Where every track goes: its output (Master, a bus, another track, or a hardware output), the folder it is in, and its sends; and the outputs a track can be given with set_output (any other track too, by its name).",
              Kind::reads, {},
              [] (te::Edit& e, const juce::var&, juce::String&) -> juce::var
              {
@@ -858,8 +867,8 @@ namespace tonkori::ai
                  return object ({ { "tracks", juce::var (tracks) }, { "destinations", juce::var (destinations) } });
              });
 
-        add ("set_output", "Send a track's output somewhere else: Master, a bus by its name (routing lists them), or a hardware output (\"Out: \" and its name).",
-             Kind::changes, { { "track", "integer", "Track number from 1", true }, { "to", "string", "Master, a bus's name, or a hardware output", true } },
+        add ("set_output", "Send a track's output somewhere else: Master, a bus or any other track by its name (routing lists them), or a hardware output (\"Out: \" and its name).",
+             Kind::changes, { { "track", "integer", "Track number from 1", true }, { "to", "string", "Master, a bus's or a track's name, or a hardware output", true } },
              [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
              {
                  auto* t = daw::trackAt (e, (int) in["track"]);
@@ -868,14 +877,14 @@ namespace tonkori::ai
                  juce::StringArray labels;
                  for (auto& d : tonkori::routing::destinationsFor (*t))
                  {
-                     labels.add (d.label);
+                     if (d.track == nullptr || tonkori::routing::isBus (*d.track)) labels.add (d.label);
                      if (d.label.equalsIgnoreCase (wanted) || d.label.equalsIgnoreCase ("Out: " + wanted))
                      {
                          tonkori::routing::setDestination (*t, d);
                          return object ({ { "track", t->getName() }, { "output", tonkori::routing::currentDestination (*t) } });
                      }
                  }
-                 error = "There is no output called " + wanted + ". " + t->getName() + " can go to: " + labels.joinIntoString (", ") + ".";
+                 error = "There is no output called " + wanted + ". " + t->getName() + " can go to: " + labels.joinIntoString (", ") + ", or another track that does not reach it already.";
                  return {};
              },
              [] (te::Edit& e, const juce::var& in)

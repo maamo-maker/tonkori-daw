@@ -489,6 +489,7 @@ public:
     }
 
     te::AudioTrack* getTrack() const { return track.get(); }
+    bool isShownAsBus() const        { return isBus; }
 
     void paint (juce::Graphics& g) override
     {
@@ -560,7 +561,7 @@ public:
         {
             g.setColour (colours::textDim);
             g.setFont (font (10.5f));
-            g.drawText ("Bus " + juce::String (tonkori::routing::busNumberOf (*track) + 1) + " return", 12, 27, getWidth() - 60, 16, juce::Justification::left);
+            g.drawText ("Bus " + juce::String (tonkori::routing::busNumberOf (*track) + 1), 12, 27, getWidth() - 60, 16, juce::Justification::left);
         }
         if (isVca && track)
         {
@@ -1033,7 +1034,7 @@ private:
             m.addItem (11, isGroup ? (tonkori::groups::isFolded (*track) ? "Unfold " + kind : "Fold " + kind)
                                    : juce::String ("Fold the folder or group it is in"));
         }
-        if (track && ! isGroup && ! isBus)
+        if (track && ! isGroup && ! isVca)
         {
             if (tonkori::session::isMidiTrack (*track)) vs.addCommands (m, { "Capture MIDI", "Insert MIDI Clip" });
             else
@@ -1055,6 +1056,7 @@ private:
             m.addItem (25, "Hide (it still plays; Window > Track List shows it)");
         }
         m.addItem (12, "Duplicate track...", track != nullptr && ! isGroup);
+        if (track && tonkori::routing::canTakeOutputs (*track)) m.addItem (26, isBus ? "Show as a Track" : "Show as a Bus");
         if (track)
         {
             const auto gs = tonkori::links::groupsOf (*track);
@@ -1179,6 +1181,7 @@ private:
                 repaint();
                 return;
             }
+            if (r == 26) { showAs (vs, *track, ! isBus); return; }          // (this header is made anew after it)
             if (r == 24 || r == 25)
             {
                 vs.edit.getUndoManager().beginNewTransaction (r == 24 ? "Pin track" : "Hide track");
@@ -1539,7 +1542,7 @@ public:
     {
         auto tracks = visibleTracks (vs.edit);
         bool same = tracks.size() == headers.size();
-        for (int i = 0; same && i < tracks.size(); ++i) same = headers[i]->getTrack() == tracks[i];
+        for (int i = 0; same && i < tracks.size(); ++i) same = headers[i]->getTrack() == tracks[i] && headers[i]->isShownAsBus() == tonkori::routing::isBus (*tracks[i]);
 
         if (! same)
         {
@@ -5039,6 +5042,7 @@ private:
                                                                   "Show Field Recorder Matches", "Choose Field Recordings Folder..." }));
             }
             m.addSeparator();
+            if (ac) vs.addCommands (m, { "Spectral Editor..." });
             vs.addCommands (m, { "Consolidate", "Export Selected Clips as Files..." });
             if (ac) vs.addCommands (m, { "Separate Stems...", "Remove Silence..." });
             m.addSeparator();

@@ -1,0 +1,17 @@
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
+index 9e37688..34e74fe 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
+@@ -203,7 +203,11 @@ std::unique_ptr<NodeGraph> LockFreeMultiThreadedNodePlayer::prepareToPlay (std::
+                                                                            bool useCurrentAudioBufferPool,
+                                                                            bool disableLatencyCompensation)
+ {
+-    createThreads();
++    // Tonkori (patch 0044): only for the first graph, or the first after clearNode(), which makes its threads itself. This took the
++    // lock that process() tries, though the threads were all there, each time the session was built again as it played;
++    // a block that came at that moment was left out whole, cut off in mid-wave
++    if (lastGraphPosted == nullptr)
++        createThreads();
+ 
+     sampleRate.store (sampleRateToUse, std::memory_order_release);
+     blockSize.store (blockSizeToUse, std::memory_order_release);;

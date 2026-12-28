@@ -61,6 +61,7 @@ namespace tonkori::spotcompute
     {
         te::Renderer::Parameters p (e);
         p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { &t });
+        p.tracksByThemselves.add (t.itemID);           // muted or not (engine patch 0041)
         p.destFile = scratch;
         p.audioFormat = e.engine.getAudioFileFormatManager().getWavFormat();
         p.bitDepth = 32;

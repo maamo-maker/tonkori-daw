@@ -1,0 +1,120 @@
+diff --git a/modules/tracktion_engine/model/export/tracktion_Renderer.cpp b/modules/tracktion_engine/model/export/tracktion_Renderer.cpp
+index 4b51072..54640c3 100644
+--- a/modules/tracktion_engine/model/export/tracktion_Renderer.cpp
++++ b/modules/tracktion_engine/model/export/tracktion_Renderer.cpp
+@@ -35,6 +35,7 @@ namespace render_utils
+         cnp.includeBypassedPlugins = false;
+         cnp.allowClipSlots = r.edit->engine.getEngineBehaviour().areClipSlotsEnabled();
+         cnp.tracksToProcessWhileMuted = r.tracksToProcessWhileMuted;
++        cnp.tracksByThemselves = r.tracksByThemselves;                       // Tonkori (patch 0041)
+ 
+         std::unique_ptr<tracktion::graph::Node> node;
+         callBlocking ([&r, &node, &cnp]
+@@ -144,6 +145,7 @@ Renderer::RenderTask::RenderTask (const juce::String& taskDescription,
+     cnp.includeBypassedPlugins = false;
+     cnp.allowClipSlots = r.edit->engine.getEngineBehaviour().areClipSlotsEnabled();
+     cnp.tracksToProcessWhileMuted = r.tracksToProcessWhileMuted;
++    cnp.tracksByThemselves = r.tracksByThemselves;                           // Tonkori (patch 0041)
+ 
+     callBlocking ([this, &r, &cnp]
+                   {
+diff --git a/modules/tracktion_engine/model/export/tracktion_Renderer.h b/modules/tracktion_engine/model/export/tracktion_Renderer.h
+index c0f19c1..e6f887a 100644
+--- a/modules/tracktion_engine/model/export/tracktion_Renderer.h
++++ b/modules/tracktion_engine/model/export/tracktion_Renderer.h
+@@ -60,6 +60,11 @@ public:
+         */
+         juce::Array<EditItemID> tracksToProcessWhileMuted;
+ 
++        /** Tonkori (patch 0041): tracks rendered for what is on them (clips made one, exported, measured, committed), not for
++            what is heard in the mix. They sound though they are muted, under another's solo, or play into one that is
++            muted. Any other track in the render then sounds unless it is muted itself; solo is left out of it. */
++        juce::Array<EditItemID> tracksByThemselves;
++
+         juce::File destFile;                                    ///< The destination file to write to, must be writable
+         juce::AudioFormat* audioFormat = nullptr;               ///< The AudioFormat to use, can be nullptr if createMidiFile is true
+ 
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+index 20d1678..b562760 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+@@ -1686,6 +1686,13 @@ std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at,
+     auto clipsMuteState = std::make_unique<TrackMuteState> (at, true, processMidiWhenMuted);
+     auto trackMuteState = std::make_unique<TrackMuteState> (at, false, processMidiWhenMuted);
+ 
++    if (params.forRendering && ! params.tracksByThemselves.isEmpty())      // Tonkori (patch 0041)
++    {
++        const bool evenIfMuted = params.tracksByThemselves.contains (at.itemID);
++        clipsMuteState->setPlaysByItself (evenIfMuted);
++        trackMuteState->setPlaysByItself (evenIfMuted);
++    }
++
+     if (params.tracksToProcessWhileMuted.contains (at.itemID))
+     {
+         clipsMuteState->setKeepProcessingWhileMuted();
+@@ -2316,7 +2323,13 @@ std::unique_ptr<tracktion::graph::Node> createNodeForEdit (Edit& edit, const Cre
+         // Skip submix children (they're built by their parent) and tracks with no TrackOutput
+         if (auto output = getTrackOutput (*t))
+         {
+-            if (output->getDestinationTrack() != nullptr)
++            // Tonkori (patch 0041): a track rendered without the one it plays into is heard by itself. It was left out, and
++            // a stem, a commit, an exported or consolidated clip of a track that plays into a bus or a group came out silent.
++            const bool heardByItself = params.forRendering && params.allowedTracks != nullptr
++                                        && output->getDestinationTrack() != nullptr
++                                        && ! params.allowedTracks->contains (output->getDestinationTrack());
++
++            if (output->getDestinationTrack() != nullptr && ! heardByItself)
+             {
+                 // Tonkori (patch 0036): one that plays into a frozen track still runs for its sends, unheard
+                 if (runsIntoAFrozenTrack (*t, params))
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.h b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.h
+index b4dfda7..1d2029d 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.h
+@@ -32,6 +32,7 @@ struct CreateNodeParams
+     bool includeBypassedPlugins = true;                 /**< If false, bypassed plugins will be completely ommited from the graph. */
+     bool implicitlyIncludeSubmixChildTracks = true;     /**< If true, child track in submixes will be included regardless of the allowedTracks param. Only relevent when forRendering is also true. */
+     juce::Array<EditItemID> tracksToProcessWhileMuted = {};  /**< Tracks whose contents keep processing while the track is muted, so they can feed sidechains, aux buses and racks without being heard. Used by stem renders. @see Renderer::Parameters::tracksToProcessWhileMuted */
++    juce::Array<EditItemID> tracksByThemselves = {};        /**< Tonkori (patch 0041): tracks rendered for what is on them, whatever mute and solo say. @see Renderer::Parameters::tracksByThemselves */
+     bool allowClipSlots = true;                         /**< If true, track's clip slots will be included, set to false to disable these (which will use a slightly more efficient Node). */
+     bool readAheadTimeStretchNodes = false;             /**< TEMPORARY: If true, real-time time-stretch Nodes will use a larger buffer and background thread to reduce audio CPU use. */
+ 
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.cpp
+index 8a6294a..5b8e32d 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.cpp
+@@ -57,6 +57,9 @@ bool TrackMuteState::shouldTrackMidiBeProcessed() const
+ 
+ bool TrackMuteState::isBeingPlayed() const
+ {
++    if (byItself != ByItself::no)                                          // Tonkori (patch 0041)
++        return byItself == ByItself::always || track == nullptr || ! track->isMuted (false);
++
+     bool playing = track != nullptr ? track->shouldBePlayed() : ! edit.areAnyTracksSolo();
+ 
+     if (! playing)
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.h b/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.h
+index e239a2c..76fde4a 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.h
+@@ -35,6 +35,11 @@ public:
+     */
+     void setKeepProcessingWhileMuted()          { callInputWhileMuted = true; }
+ 
++    /** Tonkori (patch 0041): for a render of what is on some tracks. Those sound whatever mute and solo say, and what
++        goes into them sounds unless it is muted itself. @see CreateNodeParams::tracksByThemselves
++    */
++    void setPlaysByItself (bool evenIfMuted)    { byItself = evenIfMuted ? ByItself::always : ByItself::unlessMuted; wasBeingPlayedFlag = isBeingPlayed(); }
++
+     //==============================================================================
+     /** Returns true if the track's mix bus should be audible. */
+     bool shouldTrackBeAudible() const;
+@@ -64,6 +69,8 @@ private:
+     std::atomic<bool> wasJustMutedFlag { false }, wasJustUnMutedFlag { false };
+ 
+     bool callInputWhileMuted = false;
++    enum class ByItself { no, unlessMuted, always };
++    ByItself byItself = ByItself::no;                                      // Tonkori (patch 0041)
+     bool processMidiWhileMuted = false;
+     juce::Array<InputDeviceInstance*> inputDevicesToMuteFor;
+ 
