@@ -1,4 +1,6 @@
 #include "Video.h"
+#include "../engine/SpeakerOrder.h"
+#include "../model/ChannelNames.h"
 
 extern "C"
 {
@@ -183,6 +185,7 @@ namespace tonkori::video
                 a.channels = s->codecpar->ch_layout.nb_channels;
                 a.sampleRate = s->codecpar->sample_rate;
                 a.codec = avcodec_get_name (s->codecpar->codec_id);
+                a.names = speakers::orderOf (s->codecpar->ch_layout).names;
                 if (auto* l = av_dict_get (s->metadata, "language", nullptr, 0)) a.language = l->value;
                 info.audio.push_back (a);
             }
@@ -272,10 +275,9 @@ namespace tonkori::video
         const int inRate = dec->sample_rate;
         const int outRate = targetRate > 0 ? (int) targetRate : inRate;
 
-        SwrContext* swr = nullptr;
-        AVChannelLayout outLayout;
-        av_channel_layout_default (&outLayout, nch);
-        swr_alloc_set_opts2 (&swr, &outLayout, AV_SAMPLE_FMT_FLTP, outRate, &dec->ch_layout, dec->sample_fmt, inRate, 0, nullptr);
+        // every channel as it is in the movie, put in the order of a bed and named
+        const auto order = speakers::orderOf (dec->ch_layout);
+        SwrContext* swr = speakers::channelsUntouched (nch, dec->sample_fmt, inRate, AV_SAMPLE_FMT_FLTP, outRate);
         av_opt_set_int (swr, "filter_size", 128, 0);
         av_opt_set_int (swr, "phase_shift", 12, 0);
         av_opt_set_double (swr, "cutoff", 0.98, 0);
@@ -317,7 +319,7 @@ namespace tonkori::video
             const int cap = swr_get_out_samples (swr, inSamples);
             if (cap > buf.getNumSamples()) buf.setSize (nch, cap, false, false, true);
             uint8_t* outPtrs[64] = {};
-            for (int ch = 0; ch < nch && ch < 64; ++ch) outPtrs[ch] = (uint8_t*) buf.getWritePointer (ch);
+            order.place (outPtrs, buf);
             int got = swr_convert (swr, outPtrs, buf.getNumSamples(), in, inSamples);
             if (got <= 0) return;
             int startAt = 0;
@@ -345,6 +347,7 @@ namespace tonkori::video
         }
         writeConverted (nullptr, 0);        // drain the resampler
         writer.reset();
+        if (nch > 1) channelnames::write (wavOut, order.names, order.known);
         return true;
     }
 

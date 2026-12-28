@@ -186,9 +186,13 @@ Puts a picture on the video track. The dialog shows the file's size, rate and co
 | Field | Choices |
 |---|---|
 | Where | At session start (0), or at the insert marker |
-| Audio | Picture only, or picture and its audio. Each audio stream becomes a WAV at the session's rate on a track of its own |
+| Sound | Picture only; one track for each stream; left and right in stereo with the other channels in mono; or a mono track for each channel |
 
-Cancelling the audio extraction keeps the picture. The session has one main picture: importing another replaces it. For more, see {{Window > Video Tracks}} and [Video](#video).
+Each stream becomes one WAV at the session's rate, with every channel as it is in the movie. The tracks play their channels of that file. A movie with more than two channels, 5.1 for example, is set to left and right in stereo and the others in mono: "L R", "C", "LFE", "Ls", "Rs". Each is panned to its own side at the level it has in the movie. C and LFE play from both sides, 3 dB lower in each.
+
+A 5.1 stream on one track keeps its six channels, but a stereo output plays only the first two. To hear them all, split the clip with {{Clip > Split Channels}}, or make the track a bed.
+
+Channels the movie does not name go by number. The picture and its tracks are one undo step. Cancelling the audio extraction keeps the picture. The session has one main picture: importing another replaces it. For more, see {{Window > Video Tracks}} and [Video](#video).
 
 ### {{File > Import > Import Tracks from Session...}}
 

@@ -6,7 +6,9 @@ Picture lives on tracks of its own, above the audio. The transport, the timecode
 
 {{File > Import > Import Video...}} [[Opt Cmd O]] takes MOV, MP4, M4V, MXF, AVI, MKV and WebM, in ProRes, DNxHD and DNxHR, H.264, HEVC, MPEG-2, DV, Motion JPEG and others.
 
-The video gets its own track with thumbnails, above the audio tracks. Its audio can come in as a clip.
+The video gets its own track with thumbnails, above the audio tracks. Its sound can come in on one track, or with its channels on tracks of their own. A 5.1 movie gives you "L R" in stereo, and "C", "LFE", "Ls" and "Rs" in mono.
+
+A clip already in the session is split the same way with {{Clip > Split Channels}}.
 
 ## Watching
 

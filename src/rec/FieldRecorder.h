@@ -111,6 +111,7 @@ namespace tonkori::rec::field
         juce::int64 timeReference = -1;          // samples since midnight (bext, else iXML); -1 when it has none
         juce::String scene, take, tape, shootDate, project, description;
         juce::StringArray channelNames;          // one per channel: the recorder's name, else "Channel n"
+        juce::uint32 speakerMask = 0;            // the format chunk's speaker positions (WAVE_FORMAT_EXTENSIBLE), 0 when it gives none
 
         bool hasTimecode() const noexcept        { return timeReference >= 0 && rate > 0; }
         double startSeconds() const noexcept     { return (double) timeReference / rate; }
@@ -180,6 +181,8 @@ namespace tonkori::rec::field
                     r.rate = (double) detail::le32 (d + 4);
                     blockAlign = d[12] | (d[13] << 8);
                     bitsPerSample = d[14] | (d[15] << 8);
+                    uint8_t e[24];
+                    if ((d[0] | (d[1] << 8)) == 0xfffe && size >= 40 && in.read (e, 24) == 24) r.speakerMask = detail::le32 (e + 4);
                 }
             }
             else if (id == "data")
