@@ -256,6 +256,31 @@ namespace aifollow
             const auto undone = faders();
             check (atNine && atZero && ! ai::daw::planOpen(),
                    "One Undo per plan: three faders set by one plan (" + after + ") come back together with one Undo (" + undone + ")");
+
+            // and when the plan takes its time: the engine begins a new step by itself a third of a second after a change
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+            ai::daw::beginPlan (*edit, { "Track 1 fader", "Track 2 fader", "Track 3 fader" });
+            for (int t = 1; t <= 3; ++t)
+            {
+                for (auto& tool : tools) if (tool.name == "set_track") tool.run (juce::JSON::parse ("{\"track\":" + juce::String (t) + ",\"fader_db\":-6}"), e);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+            }
+            ai::daw::endPlan();
+            const bool atSix = allAt (-6.0f);
+            edit->getUndoManager().undo();
+            const auto slowly = faders();
+            check (atSix && allAt (0.0f), "One Undo per plan: and so do three set more than half a second apart (" + slowly + ")");
+
+            // what he does after it is a step of its own
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+            auto& um = edit->getUndoManager();
+            auto one = te::getAudioTracks (*edit)[0]->state, two = te::getAudioTracks (*edit)[1]->state;
+            one.setProperty ("tkAfterPlan", 1, &um);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+            two.setProperty ("tkAfterPlan", 1, &um);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+            um.undo();
+            check (one.hasProperty ("tkAfterPlan") && ! two.hasProperty ("tkAfterPlan"), "One Undo per plan: after it, each change is a step of its own again");
         }
 
         // ===== the cost, and the owner's daily cap

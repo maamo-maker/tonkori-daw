@@ -276,6 +276,7 @@ namespace tonkori::ui
             input.removeKeyListener (&talkKeys);
             removeKeyListener (&talkKeys);
             link->gone = true; link->stop = true;
+            if (link->planning) { link->planning = false; if (link->endPlan) link->endPlan(); }        // closed in the middle of a plan: its Undo step ends here
             link->decided.signal();
         }
 
@@ -579,6 +580,7 @@ namespace tonkori::ui
             juce::PropertiesFile* props = nullptr;                        // the app's: it outlives every window
             std::function<void (const juce::StringArray&)> beginPlan;
             std::function<void()> endPlan;
+            bool planning = false;                                        // a plan's changes are being made; message thread only
             ai::Usage used;                                               // this conversation's tokens, under the lock
             double usedUsd = 0.0;
             std::unique_ptr<ai::Conversation> talk;
@@ -729,12 +731,12 @@ namespace tonkori::ui
             {
                 auto l = w.lock();
                 if (l == nullptr || l->gone) return;
-                juce::WaitableEvent done;
-                juce::MessageManager::callAsync ([w, f, &done] { if (auto l2 = w.lock()) f (*l2); done.signal(); });
-                while (! done.wait (100)) if (l->gone) return;
+                auto done = std::make_shared<juce::WaitableEvent>();            // (shared: when the window goes, this stops waiting before the message has run)
+                juce::MessageManager::callAsync ([w, f, done] { if (auto l2 = w.lock(); l2 != nullptr && ! l2->gone) f (*l2); done->signal(); });
+                while (! done->wait (100)) if (l->gone) return;
             };
-            ch.beginChanges = [onMessageThread] (const juce::StringArray& plan) { onMessageThread ([plan] (Link& l) { if (l.beginPlan) l.beginPlan (plan); }); };
-            ch.endChanges = [onMessageThread] { onMessageThread ([] (Link& l) { if (l.endPlan) l.endPlan(); }); };
+            ch.beginChanges = [onMessageThread] (const juce::StringArray& plan) { onMessageThread ([plan] (Link& l) { if (l.beginPlan) { l.beginPlan (plan); l.planning = true; } }); };
+            ch.endChanges = [onMessageThread] { onMessageThread ([] (Link& l) { l.planning = false; if (l.endPlan) l.endPlan(); }); };
             ch.log = [w] (const juce::String& line)
             {
                 juce::MessageManager::callAsync ([w, line] { if (auto l = w.lock()) if (auto* p = l->panel.getComponent()) p->logLine (line); });

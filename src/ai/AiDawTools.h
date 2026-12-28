@@ -151,13 +151,17 @@ namespace tonkori::ai
         /** True while an approved plan's changes run: they share the one Undo step beginPlan began. */
         inline std::atomic<bool>& planFlag() { static std::atomic<bool> open { false }; return open; }
         inline bool planOpen() { return planFlag().load(); }
-        /** One Undo step for all the changes of a plan the person approved as one ("Assistant: 3 changes"). */
+        /** Held while a plan runs: the engine begins a new step by itself a third of a second after a change, and a plan with something
+            slow in it came apart (one Undo took back its last changes only). */
+        inline std::unique_ptr<te::Edit::UndoTransactionInhibitor>& planStep() { static std::unique_ptr<te::Edit::UndoTransactionInhibitor> held; return held; }
+        /** One Undo step for all the changes of a plan the person approved as one ("Assistant: 3 changes"). Both on the message thread. */
         inline void beginPlan (te::Edit& e, const juce::StringArray& plan)
         {
             e.getUndoManager().beginNewTransaction ("Assistant: " + (plan.size() == 1 ? plan[0] : juce::String (plan.size()) + " changes"));
+            planStep() = std::make_unique<te::Edit::UndoTransactionInhibitor> (e);
             planFlag() = true;
         }
-        inline void endPlan() { planFlag() = false; }
+        inline void endPlan() { planFlag() = false; planStep().reset(); }
 
         /** Ask Claude about this: what is meant, by the numbers the tools use. */
         inline juce::String aboutTrack (te::Edit& e, te::Track& t)
