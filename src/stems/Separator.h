@@ -5,6 +5,10 @@
 #else
  #include <juce_audio_basics/juce_audio_basics.h>
 #endif
+#include <atomic>
+#include <functional>
+#include <map>
+#include <memory>
 
 /*  Stem separation with Demucs v4 (Meta AI, MIT), run by demucs.cpp (MIT) on Eigen (MPL-2.0).
 
@@ -16,6 +20,11 @@
     The models run at 44.1 kHz stereo (Demucs's own rate); other rates are converted there and back with the
     140 dB resampler. The audio is cut into chunks that run on all cores, joined with crossfades; a cancel
     is heard at each of the model's layers, so it stops within a moment.
+
+    A clip of any length takes the same memory: its audio is read from its source into a working file, each chunk's
+    stems are joined and handed on in order, and no chunk is begun that the join is not near. What memory there is, is the
+    models' own: a chunk takes about 1.9 GB inside a model, so the number of workers decides it (StemPlan.h fits that to
+    the Mac).
 
     The weights are not in the app: Settings fetches them once (about 390 MB for Best) into
     ~/Library/Application Support/Tonkori DAW/Models/Demucs, each checked against its SHA-256. */
@@ -54,8 +63,50 @@ namespace tonkori::stems
 
     juce::StringArray stemNames (Quality);
 
-    /** Separates stereo (or mono, used as both sides) audio. `progress` gets 0..1 and returns false to cancel.
-        Safe to call from a background thread; uses up to `threads` worker threads (0 = all cores, at most 8). */
+    /** One of the networks: stereo at 44.1 kHz in, its sources out (2 channels each, as long as the input). */
+    struct Model
+    {
+        virtual ~Model() = default;
+        /** Called from several threads at once. False if `stop` was heard; it asks for that often. */
+        virtual bool run (const juce::AudioBuffer<float>& in, std::vector<juce::AudioBuffer<float>>& sources, const std::atomic<bool>& stop) const = 0;
+    };
+
+    /** Makes the network of a weight file (none, and why, if it cannot). The self-tests give their own, which need no
+        weights: an empty one means Demucs. */
+    using ModelMaker = std::function<std::shared_ptr<Model> (const ModelFile&, juce::String& error)>;
+
+    /** A separation of any length. The audio is read forwards from `read`; each stem is handed to `write` in order, at the
+        input's rate and exactly as long as it (stems of one model together, then the next model's). */
+    struct StreamJob
+    {
+        juce::int64 length = 0;
+        double sampleRate = 44100.0;
+        std::function<bool (juce::int64 start, int n, float* left, float* right)> read;
+        std::function<bool (int stem, const float* left, const float* right, int n)> write;
+        juce::File work;                                // a folder for the working file (44.1 kHz stereo)
+        int threads = 0;                                // 0 = all cores, at most 8
+        std::function<bool (double)> progress;          // 0...1; false cancels
+        ModelMaker model;
+    };
+
+    struct StreamResult
+    {
+        juce::String error;
+        bool cancelled = false;
+        double seconds = 0;
+    };
+
+    StreamResult separate (const StreamJob&, Quality, const juce::File& folder);
+
+    /** Into how many chunks so much audio is cut: no more workers than that run. */
+    int chunksIn (double seconds, int threads);
+
+    /** The same for audio in memory: short clips (a plug-in's own, a test's). `progress` gets 0..1 and returns false to
+        cancel. Safe to call from a background thread; uses up to `threads` worker threads (0 = all cores, at most 8). */
     Result separate (const juce::AudioBuffer<float>& audio, double sampleRate, Quality, const juce::File& folder,
                      std::function<bool (double)> progress = {}, int threads = 0);
+
+    /** What a chunk takes inside a model with its audio waiting to be joined, and a model's weights, in bytes: measured with
+        the real models (28 Dec 2026: 1.7 to 1.8 GB and 110 to 166 MB). */
+    constexpr juce::int64 bytesPerWorker = 2000LL * 1024 * 1024, bytesPerModel = 170LL * 1024 * 1024;
 }

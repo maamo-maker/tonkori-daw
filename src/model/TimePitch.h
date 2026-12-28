@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "util/ReadWhole.h"
 #include <rubberband/rubberband/RubberBandStretcher.h>
 
 namespace te = tracktion;
@@ -148,9 +149,10 @@ namespace tonkori::timepitch
         if (p.dest.existsAsFile()) return true;
         std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (p.original));
         if (r == nullptr) return false;
-        juce::AudioBuffer<float> in ((int) r->numChannels, (int) r->lengthInSamples);
-        r->read (&in, 0, in.getNumSamples(), 0, true, true);
+        auto in = tonkori::readWhole (*r, [&] (double) { return ! progress || progress (0.0); });
+        if (in.getNumSamples() == 0) return false;
         auto out = render (in, r->sampleRate, p.settings, progress);
+        in.setSize (0, 0);
         if (out.getNumSamples() == 0) return false;
         p.dest.getParentDirectory().createDirectory();
         auto tmp = p.dest.getSiblingFile (p.dest.getFileNameWithoutExtension() + ".partial");

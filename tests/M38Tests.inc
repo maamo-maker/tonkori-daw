@@ -213,20 +213,18 @@ namespace stemcanceltest
         // Build 70: samples that are not numbers in the clip make stems that are not numbers, which would wreck the mix
         // and write noise as MIDI: nothing is separated, and the reason is said (this needs no model)
         {
-            st::ClipStereo c;
-            c.audio.setSize (2, 4800);
-            c.audio.clear();
-            c.audio.setSample (0, 100, std::numeric_limits<float>::quiet_NaN());
-            c.audio.setSample (1, 200, std::numeric_limits<float>::infinity());
-            c.forMidi.sampleRate = 48000.0;
+            juce::AudioBuffer<float> audio (2, 4800);
+            audio.clear();
+            audio.setSample (0, 100, std::numeric_limits<float>::quiet_NaN());
+            audio.setSample (1, 200, std::numeric_limits<float>::infinity());
             st::SeparateOptions o;
             o.toMidi = true;
-            const auto s = st::separateClip (c, o, st::modelFolder(), {});
-            check (s.error.contains ("2 samples that are not numbers") && s.audio.empty() && s.midi.empty(),
+            const auto s = st::separateClip (tonkori::a2m::ClipStream::of (audio, 48000.0), o, st::modelFolder(), juce::File::getSpecialLocation (juce::File::tempDirectory), {});
+            check (s.error.contains ("2 samples that are not numbers") && s.files.empty() && s.midi.empty(),
                    "Separate Stems: a clip with samples that are not numbers is not separated, and says why (" + s.error + ")");
             juce::AudioBuffer<float> fine (2, 64);
             fine.clear();
-            check (st::nonFinite (fine) == 0 && st::nonFinite (c.audio) == 2, "Separate Stems: samples that are not numbers are counted");
+            check (st::nonFinite (fine) == 0 && st::nonFinite (audio) == 2, "Separate Stems: samples that are not numbers are counted");
         }
         if (! st::modelsPresent (st::Quality::fast))
         {

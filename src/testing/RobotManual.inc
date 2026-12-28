@@ -81,8 +81,8 @@
         auto name = safeName (top->getName());
         if (name.isEmpty()) name = "untitled";
         if (auto* aw = dynamic_cast<juce::AlertWindow*> (top)) name << "-" << juce::String (aw->getNumChildComponents());
-        if (dialogsShot.contains (name)) return;
-        dialogsShot.add (name);
+        if (dialogsShot.contains (name + dialogTone)) return;
+        dialogsShot.add (name + dialogTone);
         shoot (top, "dialog-" + name + (dialogTone.isNotEmpty() ? "-" + dialogTone : juce::String()));
     }
 

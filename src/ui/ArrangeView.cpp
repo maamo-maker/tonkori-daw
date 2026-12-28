@@ -182,9 +182,10 @@ inline void runWarp (te::AudioClipBase& clip, std::function<void()> done = {})
     {
         Job (tonkori::tempo::WarpPlan pl, juce::AudioFormatManager& f, te::Clip* c, std::function<void()> d)
             : ProgressWindow ("Warping...", true, false), plan (std::move (pl)), fm (f), clip (c), done (std::move (d)) {}
-        void run() override { ok = tonkori::tempo::renderWarpFile (plan, fm); }
+        void run() override { ok = tonkori::tempo::renderWarpFile (plan, fm, [this] (double v) { setProgress (v); return ! threadShouldExit(); }); }
         void threadComplete (bool) override
         {
+            stoppedForMemory();                        // said there; the clip then plays the audio it had
             if (auto* ac = dynamic_cast<te::AudioClipBase*> (clip.get()); ac != nullptr && ok) tonkori::tempo::finishWarp (*ac, plan);
             if (done) done();
             delete this;
@@ -197,7 +198,7 @@ inline void runWarp (te::AudioClipBase& clip, std::function<void()> done = {})
     };
     auto plan = tonkori::tempo::planWarp (clip);
     if (plan.identity || plan.dest.existsAsFile()) { tonkori::tempo::finishWarp (clip, plan); if (done) done(); return; }
-    (new Job (plan, clip.edit.engine.getAudioFileFormatManager().readFormatManager, &clip, done))->launchThread();
+    (new Job (plan, clip.edit.engine.getAudioFileFormatManager().readFormatManager, &clip, done))->launch();
 }
 
 /** The clip menu's warp actions, also reached from the Inspector: 61 follow session tempo, 62 markers at

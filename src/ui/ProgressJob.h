@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "util/MemoryGuard.h"
 
 namespace tonkori
 {
@@ -74,19 +75,45 @@ namespace tonkori
         /** Any thread: reaches the window on the message thread. */
         void setProgress (double p) noexcept { relay.report (p); }
 
+        /** Starts a job that ends by itself in threadComplete, with its memory watched as runCancellable watches it. (Never
+            launchThread itself.) */
+        void launch()
+        {
+            guard = std::make_unique<memory::Guard> ([this] { signalThreadShouldExit(); });
+            launchThread();
+        }
+
+        /** For threadComplete: true when the job was stopped because it took too much memory; the reason is then said. */
+        bool stoppedForMemory()
+        {
+            const bool stopped = guard != nullptr && guard->finish() > 0;
+            if (stopped) memory::say() (guard->words (getAlertWindow() != nullptr ? getAlertWindow()->getName() : juce::String ("The job")));
+            guard = nullptr;
+            return stopped;
+        }
+
     private:
+        std::unique_ptr<memory::Guard> guard;
         ProgressRelay relay { [this] (double p) { juce::ThreadWithProgressWindow::setProgress (p); } };
     };
 
     /** Runs a ThreadWithProgressWindow job and records whether it was cancelled. True if it ran to its end.
         Not started once the app is quitting: after JUCE's quit message the message loop handles nothing, so the job's
         window could never close and its loop would spin for good (a quit, then an export whose file dialog finished
-        just after it, froze the app this way). Such a job counts as cancelled. */
+        just after it, froze the app this way). Such a job counts as cancelled.
+        A job that takes too much of the Mac's memory is stopped the same way, and why is said (util/MemoryGuard.h): so
+        every job asks threadShouldExit() often. */
     inline bool runCancellable (juce::ThreadWithProgressWindow& job)
     {
         if (appIsQuitting()) { progressCancelledFlag() = true; return false; }
-        JobScope running;
-        const bool finished = job.runThread();
+        const auto title = job.getAlertWindow() != nullptr ? job.getAlertWindow()->getName() : juce::String ("The job");
+        memory::Guard guard ([&job] { job.signalThreadShouldExit(); });
+        bool finished = false;
+        {
+            JobScope running;
+            finished = job.runThread();
+        }
+        if (guard.finish() > 0) { finished = false; memory::say() (guard.words (title)); }
         progressCancelledFlag() = ! finished;
         return finished;
     }

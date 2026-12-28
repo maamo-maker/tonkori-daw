@@ -317,8 +317,23 @@ namespace stembench
         for (auto& n : names) { truth.push_back (readFile (dir.getChildFile (n + " truth.wav"), rate)); est.push_back (readFile (dir.getChildFile (n + " est.wav"), rate)); }
         // the transform alone must give the signal back
         {
-            auto S = tonkori::stems::purify::stft (mix);
-            auto back = tonkori::stems::purify::istft (S, mix.getNumSamples());
+            namespace pu = tonkori::stems::purify;
+            const auto x = pu::Source::of (mix);
+            juce::AudioBuffer<float> back (2, mix.getNumSamples());
+            back.clear();
+            pu::Analyser in (16);
+            pu::Synthesiser out (16);
+            std::vector<pu::Bin> l ((size_t) 16 * pu::bins), r (l);
+            pu::Bin* to[2] = { l.data(), r.data() };
+            for (juce::int64 at = -pu::fftSize; at < mix.getNumSamples(); at += 16 * pu::hop)
+            {
+                in.next (x, 16, to);
+                out.add (to, 16);
+                for (int i = 0; i < 16 * pu::hop; ++i)
+                    if (at + i >= 0 && at + i < mix.getNumSamples())
+                        for (int ch = 0; ch < 2; ++ch) back.setSample (ch, (int) (at + i), out.audio (ch)[i]);
+                out.taken (16);
+            }
             std::cout << "  STFT round trip: SDR " << juce::String (sdr (mix, back), 1) << " dB" << std::endl;
         }
         juce::String header = "  mode         ";

@@ -274,6 +274,7 @@ Right-click an audio clip or track → **Separate Stems...** (also in the Clip a
 - **Fast**: drums, bass, vocals, other (Demucs v4, Meta AI's model). **Best**: drums, bass, vocals, guitar, piano, other, about five times as long (the four fine-tuned models and the six-source one).
 - **Purity** (Off, Light, Standard, Strong): what one stem took from another, cleaned out by how each instrument behaves (drums are hits and noise, bass and voice one pitch at a time). The stems are measured in the stem benchmark; the gain is modest and is reported per stem in the release notes.
 - **Residual**: what is left over. The stems and the Residual add up to the clip exactly.
+- **Any length**: the audio is read, separated, cleaned and written a stretch at a time, so a two-hour film takes the memory a song takes. The dialog shows the memory, disk space and time before you start, offers to work in sections when the disk is short, and Cancel stops within two seconds.
 - **Also convert each stem to MIDI**: drums as drums, bass and voice as a melody, guitar, piano and the rest as harmony, each on a MIDI track under its stem.
 - The models (84 MB for Fast, about 390 MB for Best) are fetched once, the first time they are needed, and each file is checked against its SHA-256 before it is kept. Nothing is sent anywhere.
 

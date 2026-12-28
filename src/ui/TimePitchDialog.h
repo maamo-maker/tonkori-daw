@@ -173,6 +173,7 @@ namespace tonkori::ui
                 }
                 void threadComplete (bool cancelled) override
                 {
+                    cancelled = stoppedForMemory() || cancelled;
                     if (auto* a = dynamic_cast<te::AudioClipBase*> (clip.get()); a != nullptr && ok && ! cancelled) timepitch::finish (*a, plan, previous);
                     else if (plan.dest != plan.original) plan.dest.deleteFile();      // cancelled or failed: the clip is as it was, the half-made file goes
                     if (done) done();
@@ -186,7 +187,7 @@ namespace tonkori::ui
                 bool ok = false;
             };
             auto pl = timepitch::plan (*ac, s);
-            (new Job (pl, ac->edit.engine.getAudioFileFormatManager().readFormatManager, ac, previous, done))->launchThread();
+            (new Job (pl, ac->edit.engine.getAudioFileFormatManager().readFormatManager, ac, previous, done))->launch();
             close();
         }
     };

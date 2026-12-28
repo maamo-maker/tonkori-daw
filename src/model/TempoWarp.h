@@ -3,6 +3,7 @@
 // clips that follow the session tempo, and warp markers (manual, from transients, quantised).
 
 #include <JuceHeader.h>
+#include "util/ReadWhole.h"
 #include "midi/AudioToMidi.h"
 #include <rubberband/rubberband/RubberBandStretcher.h>
 
@@ -219,7 +220,7 @@ namespace tonkori::tempo
     }
 
     /** Offline Rubber Band render of a whole buffer through the markers (pins at both ends). */
-    inline juce::AudioBuffer<float> renderWarp (const juce::AudioBuffer<float>& in, double fs, std::vector<Marker> m)
+    inline juce::AudioBuffer<float> renderWarp (const juce::AudioBuffer<float>& in, double fs, std::vector<Marker> m, const std::function<bool (double)>& progress = {})
     {
         const int len = in.getNumSamples(), nch = juce::jmax (1, in.getNumChannels());
         const double dur = len / fs;
@@ -241,8 +242,14 @@ namespace tonkori::tempo
         }
         rb.setKeyFrameMap (keys);
         std::vector<const float*> ip ((size_t) nch);
-        for (int c = 0; c < nch; ++c) ip[(size_t) c] = in.getReadPointer (juce::jmin (c, in.getNumChannels() - 1));
-        rb.study (ip.data(), (size_t) len, true);
+        constexpr int piece = 16384;
+        for (int fed = 0; fed < len; fed += piece)
+        {
+            const int n = juce::jmin (piece, len - fed);
+            for (int c = 0; c < nch; ++c) ip[(size_t) c] = in.getReadPointer (juce::jmin (c, in.getNumChannels() - 1), fed);
+            rb.study (ip.data(), (size_t) n, fed + n >= len);
+            if (progress && ! progress (0.1 + 0.25 * (fed + n) / len)) return {};
+        }
         juce::AudioBuffer<float> out (nch, outLen + 32768);
         out.clear();
         int pos = 0;
@@ -265,6 +272,7 @@ namespace tonkori::tempo
             fed += want;
             rb.process (ip.data(), (size_t) want, fed >= len);
             drain();
+            if (progress && ! progress (0.35 + 0.65 * fed / len)) return {};
         }
         for (int guard = 0; guard < 2000 && rb.available() >= 0; ++guard) { drain(); if (rb.available() == 0) juce::Thread::sleep (1); }
         out.setSize (nch, outLen, true);
@@ -307,15 +315,17 @@ namespace tonkori::tempo
         return p;
     }
 
-    /** Renders the warped file (safe on a background thread: files only). */
-    inline bool renderWarpFile (const WarpPlan& p, juce::AudioFormatManager& fm)
+    /** Renders the warped file (safe on a background thread: files only). `progress` (0 to 1) may return false to stop it. */
+    inline bool renderWarpFile (const WarpPlan& p, juce::AudioFormatManager& fm, const std::function<bool (double)>& progress = {})
     {
         if (p.identity || p.dest.existsAsFile()) return true;
         std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (p.original));
         if (r == nullptr) return false;
-        juce::AudioBuffer<float> in ((int) r->numChannels, (int) r->lengthInSamples);
-        r->read (&in, 0, in.getNumSamples(), 0, true, true);
-        auto out = renderWarp (in, r->sampleRate, p.markers);
+        auto in = tonkori::readWhole (*r, [&] (double v) { return ! progress || progress (0.1 * v); });
+        if (in.getNumSamples() == 0) return false;
+        auto out = renderWarp (in, r->sampleRate, p.markers, progress);
+        in.setSize (0, 0);
+        if (out.getNumSamples() == 0) return false;
         p.dest.getParentDirectory().createDirectory();
         auto tmp = p.dest.getSiblingFile (p.dest.getFileNameWithoutExtension() + ".partial");
         {
