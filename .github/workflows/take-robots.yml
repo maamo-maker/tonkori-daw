@@ -1,7 +1,8 @@
-name: The picture of the robot that hung
+name: The stems render that took two minutes (macOS)
 
-# Not a release and not a gate: prints, small, the screenshots the robots' watchdog took before it stopped the File menu robot in
-# run 52258938223. Runs on a push to the branch "checks-take".
+# Not a release and not a gate. The File menu robot, over and over, on the app run 486 packaged (and once on run 481's): how long the
+# Tonkori Immersive Stems step takes, and, when it takes more than 25 seconds, what every thread is doing (macOS's sample).
+# Runs on a push to the branch "checks-take".
 
 on:
   push:
@@ -11,20 +12,38 @@ permissions:
   contents: read
   actions: read
 
+concurrency:
+  group: take-robots
+  cancel-in-progress: true
+
 jobs:
-  pictures:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  stems:
+    runs-on: macos-26
+    timeout-minutes: 80
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: robot-screenshots, path: shots, run-id: 52258938223, github-token: "${{ github.token }}" }
+        with: { name: Tonkori-DAW-app-build81-run481, path: a481, run-id: 52187496760, github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@v4
-        with: { name: robot-report, path: report, run-id: 52258938223, github-token: "${{ github.token }}" }
+        with: { name: Tonkori-DAW-app-build81-run486, path: a486, run-id: 52258938223, github-token: "${{ github.token }}" }
+      - run: bash scripts/fetch-fixtures.sh
+        continue-on-error: true
       - run: |
-          ls -la shots | head -60
-          sudo apt-get install -y -q imagemagick >/dev/null
-          for f in fm-240s fm-360s fm-480s fm-hung; do
-            [ -f shots/$f.png ] || continue
-            convert shots/$f.png -resize 1100x -quality 45 $f.jpg
-            echo "BEGIN $f"; base64 -w 200 $f.jpg; echo "END $f"
+          set +e
+          for n in 481 486; do mkdir -p app$n; ditto -x -k a$n/*.zip app$n; done
+          export TONKORI_ROBOT_SETTINGS="$RUNNER_TEMP/robot-settings.xml"
+          END=$((SECONDS + 66*60)); k=0
+          for n in 486 486 481 486 486 481 486 486 486 486; do
+            [ $SECONDS -gt $((END - 480)) ] && break
+            k=$((k+1)); D="$RUNNER_TEMP/r$k"; mkdir -p "$D"; L="$D.log"
+            "app$n/Tonkori DAW.app/Contents/MacOS/Tonkori DAW" --robot filemenu dir="$D" > "$L" 2>&1 &
+            P=$!; sampled=0; began=0
+            for s in $(seq 1 240); do sleep 2; kill -0 $P 2>/dev/null || break
+              if [ $began = 0 ] && grep -q "Immersive Stems: track 1 an object" "$L"; then began=$SECONDS; fi
+              if [ $began != 0 ] && [ $sampled = 0 ] && ! grep -q "PASS  Tonkori Immersive Stems: track 1\|FAIL  Tonkori Immersive Stems: track 1" "$L" && [ $((SECONDS-began)) -gt 25 ]; then
+                sampled=1; echo "=== round $k: slow, sampled"; sample $P 3 -file /tmp/s$k.txt >/dev/null 2>&1; head -400 /tmp/s$k.txt; ps -M $P | head -60; top -l 1 -n 8 -o cpu | tail -12
+              fi
+            done; kill -9 $P 2>/dev/null
+            echo "=== round $k, run $n: $(grep 'robot filemenu done' "$L" | tail -1)"
+            grep "Immersive Stems: track 1\|Immersive Stems: the object" "$L" | cut -c1-120
           done
