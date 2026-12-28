@@ -494,7 +494,7 @@ namespace immersivesoakcosttest
                 playBlocks (*e, 3200, &interpolated);
             }
             tonkori::EngineBehaviour::clipsCopiedAtUnity = true;
-            dm.setCpuLimitBeforeMuting (0.98);                 // the engine's own
+            dm.setCpuLimitBeforeMuting (tonkori::EngineProfile::neverSilenced);        // as the app has it
             long shift = -1;
             if (copied.size() > 1064 && interpolated.size() > 64)
                 for (size_t j = 0; j + 64 <= interpolated.size() && shift < 0; ++j)

@@ -159,12 +159,12 @@ namespace tonkori
             // Tonkori, not the engine, freezes a track again when its chain changes, placing the Freeze Point anew
             // (64.3, engine patch 0037): the engine's own re-render could refuse in its own words
             engine.getPropertyStorage().setProperty (te::SettingID::autoFreeze, false);
-            // The engine silences whole blocks, cut off in mid-wave, while its smoothed load is over 98 %. One busy moment was
-            // enough: a click, or several, in sound that was in time. A late block is the interface's to report; the silence is
-            // kept for a machine that is three times over, where it lets the rest of the app answer
-            engine.getDeviceManager().setCpuLimitBeforeMuting (silencedOver);
+            // The engine silences whole blocks, cut off in mid-wave, while its smoothed load is over 98 %, and takes no input in
+            // them. One busy moment was enough: a click, or several, in sound that was in time. Here no block is left out: a
+            // late one is the interface's to report. (The load it compares is never more than 1)
+            engine.getDeviceManager().setCpuLimitBeforeMuting (neverSilenced);
         }
-        static constexpr double silencedOver = 3.0;                  // times a block's own length, smoothed
+        static constexpr double neverSilenced = 1.0e9;
 
         static bool sums64Bit (te::Engine& engine)
         {

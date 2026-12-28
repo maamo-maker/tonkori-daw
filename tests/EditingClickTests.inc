@@ -61,14 +61,14 @@ namespace editingclicktest
     inline juce::String db (double v) { return juce::String (juce::Decibels::gainToDecibels (v, -200.0), 1) + " dB"; }
     inline void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
 
-    /** Something else on the sound card's thread, that takes its time once. */
+    /** Something else on the sound card's thread, that takes its time. */
     struct Busy : juce::AudioIODeviceCallback
     {
-        std::atomic<int> ms { 0 };
+        std::atomic<int> once { 0 }, every { 0 };                    // ms: in the next block, and in each
         void audioDeviceIOCallbackWithContext (const float* const*, int, float* const* out, int numOut, int n, const juce::AudioIODeviceCallbackContext&) override
         {
             for (int c = 0; c < numOut; ++c) if (out[c] != nullptr) juce::FloatVectorOperations::clear (out[c], n);
-            if (const int m = ms.exchange (0); m > 0) std::this_thread::sleep_for (std::chrono::milliseconds (m));
+            if (const int m = std::max (once.exchange (0), every.load()); m > 0) std::this_thread::sleep_for (std::chrono::milliseconds (m));
         }
         void audioDeviceAboutToStart (juce::AudioIODevice*) override {}
         void audioDeviceStopped() override {}
@@ -143,20 +143,38 @@ namespace editingclicktest
                 card.gap = 0.0;
             }
 
-            // a busy moment: one block takes 60 ms of its 5.3. The next ones are in time, and are heard (the engine silenced them,
-            // cut off in mid-wave, for as long as its smoothed load was over 98 %)
+            // a busy moment: one block takes 60 ms of its 5.3, then one takes 400. The next ones are in time, and are heard. (The
+            // engine silenced them, cut off in mid-wave, for as long as its smoothed load was over 98 %: EngineProfile.h). Then every block takes three
+            // times its own time for a second, and none is left out either
             {
                 Busy busy;
                 auto& adm = engine.getDeviceManager().deviceManager;
                 adm.addAudioCallback (&busy);
                 pump (100);
-                const double load = during ([&] { busy.ms = 60; });
-                pump (300);
-                engine.getDeviceManager().setCpuLimitBeforeMuting (0.98);
-                const double engines = during ([&] { busy.ms = 60; });                    // the engine's own way, for comparison
-                engine.getDeviceManager().setCpuLimitBeforeMuting (tonkori::EngineProfile::silencedOver);
+                juce::StringArray steps;
+                double worst = 0.0;
+                for (const int ms : { 60, 400 })
+                {
+                    const int from = card.written.load();
+                    busy.once = ms;
+                    pump (ms + 500);
+                    const double step = worstStep (card.out, from, card.written.load());
+                    worst = std::max (worst, step);
+                    steps.add (juce::String (ms) + " ms: " + db (step));
+                }
+                {
+                    const int from = card.written.load();
+                    busy.every = 16;
+                    pump (1000);
+                    busy.every = 0;
+                    pump (300);
+                    const double step = worstStep (card.out, from, card.written.load());
+                    worst = std::max (worst, step);
+                    steps.add ("16 ms in each for a second: " + db (step));
+                }
+                check (worst < limit && busy.once == 0, "No click: a busy moment on the sound card's thread silences nothing after it: " + kind + " (the largest step, " + steps.joinIntoString (", ") + ")");
+
                 adm.removeAudioCallback (&busy);
-                check (load < limit && busy.ms == 0, "No click: a busy moment on the sound card's thread silences nothing after it: " + kind + " (the largest step " + db (load) + "; the engine's own way " + db (engines) + ")");
                 pump (300);
             }
 
