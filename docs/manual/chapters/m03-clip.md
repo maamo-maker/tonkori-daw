@@ -261,6 +261,20 @@ Shows or hides the take lanes of the selected tracks. With no track selected, th
 
 Copies the selected take to the main lane, over the time selection, or over its whole length. The main lane gets a short crossfade at each end. This is comping from the keyboard. See [Recording](#recording).
 
+## Split Channels
+
+Puts the channels of a clip on tracks of their own, under the clip's track. Nothing is copied or rendered: each new clip plays its channels of the same file, with the clip's place, fades, gain, speed and pitch. The clip itself stays where it is, muted. One Undo takes it all back.
+
+The new tracks are named by their channels and play to the same output, at the same level, each panned to its side. Plug-ins and sends stay on the clip's own track.
+
+### {{Clip > Split Channels > Split Channels to Tracks, Front Pair in Stereo}}
+
+Left and right stay together on one stereo track. Every other channel gets a mono track: C, LFE, Ls and Rs for a 5.1 clip.
+
+### {{Clip > Split Channels > Split Channels to Mono Tracks}}
+
+Every channel gets a mono track. This one splits a stereo clip into left and right.
+
 ## Field Recorder
 
 For picture sound: the editor cut with a two-track guide, and the location recorder has every microphone. These commands find the full recordings and put them under the guide.

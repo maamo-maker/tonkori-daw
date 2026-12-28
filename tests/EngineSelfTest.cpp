@@ -698,6 +698,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "SharedProjectTests.inc"         // shared projects: stems, each in its maker's name (group 234)
 #include "StretchTimeTests.inc"           // stretched and launched audio is on time (group 233)
 #include "EditingClickTests.inc"         // no click while editing: edits, jumps, stops, late audio (group 236)
+#include "SplitChannelsTests.inc"       // a movie's channels as they are, named, on tracks of their own (group 240)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
 #include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
 #include "ThumbHoldTests.inc"              // Build 71: a clip stays drawn while it is trimmed (group 222)
@@ -722,6 +723,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "FreezeBusTests.inc"            // 64.3: a bus freezes with what feeds it; a changed chain frozen again by Tonkori (group 237)
 #include "UniformTrackTests.inc"          // one kind of track, any routing (group 238; uses the freeze tests' helpers)
 #include "StemsLongTests.inc"             // Separate Stems on clips of any length, and the memory guard of every job (group 241)
+#include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 #include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
 #include "AiWhereTests.inc"               // Claude, Phase 3: the conversation kept with the session, Ask Claude about this (group 212)
@@ -1671,6 +1673,11 @@ int main (int argc, char* argv[])
                 uniformtest::tests (engine, dir);
             }
             if (only.contains ("241")) stemsLongGroup();             // (the full run does it near the start: see there)
+            if (all || only.contains ("239"))
+            {
+                std::cout << "[239] Backups and autosaves: each session lists, goes back to and tidies up its own" << std::endl;
+                backupstest::tests (dir);
+            }
             if (all || only.contains ("210"))
             {
                 std::cout << "[210] Claude's reach: presets, automation, routing, fades, freeze, tempo, markers, one track measured; a short overview at scale; Opus 5.5 by default" << std::endl;
@@ -1692,6 +1699,11 @@ int main (int argc, char* argv[])
                 aivoice::tests (dir);
             }
             if (only.contains ("214")) llmHelperGroup();             // (the full run does it first: see there)
+            if (all || only.contains ("240"))
+            {
+                std::cout << "[240] A movie's channels: none mixed or lost, each named, and split onto tracks of their own" << std::endl;
+                splitchannelstest::tests (engine, dir);
+            }
             if (all || only.contains ("215"))
             {
                 std::cout << "[215] Tonkori LLM answers in Local: any subject, marked when from memory; the folder and the models, a slow drive, the copy, the memory; the session first; Check This Mac" << std::endl;

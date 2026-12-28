@@ -1090,6 +1090,10 @@ private:
     std::unique_ptr<sharedtest::Hub> sharedHub;      // RobotShared.inc: a GitHub of the robot's own
     juce::String sharedSaid;
     juce::String routed;                             // RobotRouting.inc: what went wrong in a step
+    juce::File movie;                                // RobotMovieSound.inc: a 5.1 movie of the robot's own
+    juce::String movieSaid;
+    juce::StringArray movieChoices;
+    int movieDefault = -1;
     juce::File spectralBefore;                       // RobotShared.inc: what the clip played before its spectrum was edited
     double spectralAt = 0.0;
     juce::File current() { return edit() ? tonkori::session::editFile (*edit()) : juce::File(); }
@@ -1237,6 +1241,7 @@ private:
 #include "RobotMusicTools.inc"
 #include "RobotShared.inc"
 #include "RobotRouting.inc"
+#include "RobotMovieSound.inc"
 #include "RobotAdm.inc"
 #include "RobotOwnerFixes.inc"
         S ("Export Selected Clips as Files", [this, clipsDir]
@@ -1574,7 +1579,14 @@ private:
            },
            [this] { return tracks().size() == tracksBefore ? juce::String() : "track count " + juce::String (tracks().size()) + ", saved " + juce::String (tracksBefore); }, 2000);
         S ("Revert to a backup", [this] { if (! runMenuItem (mc.backupsMenu(), {})) log ("  no backup item"); },
-           [this] { return current().getFileName() == "FM Save As.tki" ? juce::String() : "current session is " + current().getFileName(); }, 2000);
+           [this]
+           {
+               if (current().getFileName() != "FM Save As.tki") return "current session is " + current().getFileName();
+               // the version before the AAF came in: its clip sits at an hour. (An autosave made since once counted as
+               // the newest backup, clip and all: every export after it was an hour long, and the robot ran out of time)
+               const double end = edit()->getLength().inSeconds();
+               return end < 600.0 ? juce::String() : "it went back to a version made after the last save: the session is " + juce::String (end, 0) + " s long";
+           }, 2000);
         S ("New Session from AAF (Media Composer, 29.97 drop-frame)", [this]
            {
                invoke (Cmd::save);

@@ -1,4 +1,6 @@
 #include "AudioCodec.h"
+#include "SpeakerOrder.h"
+#include "../model/ChannelNames.h"
 
 extern "C"
 {
@@ -344,10 +346,10 @@ namespace tonkori::codec
         bool ok = false;
         struct Cleanup { std::unique_ptr<juce::AudioFormatWriter>& w; const juce::File& f; bool& ok; ~Cleanup() { if (! ok) { w.reset(); f.deleteFile(); } } } cleanup { w, wavOut, ok };
 
+        // every channel as it is in the file, put in the order of a bed and named
+        const auto order = speakers::orderOf (c->ch_layout);
         Ptr<SwrContext, freeSwr> swr;
-        AVChannelLayout outLayout;
-        av_channel_layout_default (&outLayout, nch);
-        swr_alloc_set_opts2 (&swr.p, &outLayout, AV_SAMPLE_FMT_FLTP, rate, &c->ch_layout, c->sample_fmt, rate, 0, nullptr);
+        swr.p = speakers::channelsUntouched (nch, c->sample_fmt, rate, AV_SAMPLE_FMT_FLTP, rate);
         if (swr.p == nullptr || swr_init (swr.p) < 0) return juce::Result::fail ("Sample format conversion could not start");
 
         Ptr<AVPacket, freePacket> pkt; pkt.p = av_packet_alloc();
@@ -365,7 +367,7 @@ namespace tonkori::codec
                 const int n = frame->nb_samples;
                 if (buf.getNumSamples() < n + 64) buf.setSize (nch, n + 64, false, false, true);
                 uint8_t* outPtr[64] = {};
-                for (int ch = 0; ch < nch; ++ch) outPtr[ch] = reinterpret_cast<uint8_t*> (buf.getWritePointer (ch));
+                order.place (outPtr, buf);
                 const int got = swr_convert (swr.p, outPtr, buf.getNumSamples(), (const uint8_t**) frame->extended_data, n);
                 if (got < 0 || ! w->writeFromAudioSampleBuffer (buf, 0, got)) return false;
                 written += got;
@@ -387,6 +389,19 @@ namespace tonkori::codec
         if (written == 0) return juce::Result::fail (in.getFileName() + " holds no audio");
         ok = true;
         w.reset();
+        if (nch > 1)
+        {
+            auto names = order.names;
+            bool known = order.known;
+            // a recorder's own names (Boom, Lav 1) say more than the speakers do
+            if (rec::field::Recording rec; rec::field::read (in, rec) && rec.channels == nch && ! rec.channelNames.contains (juce::String()))
+            {
+                names.clear();
+                for (int ch : order.from) names.add (rec.channelNames[ch]);
+                known = true;
+            }
+            channelnames::write (wavOut, names, known);
+        }
         return juce::Result::ok();
     }
 }
