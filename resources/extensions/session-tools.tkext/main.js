@@ -36,7 +36,9 @@ function vocalSet () {
 
 // Bounce the Mix with Today's Date.
 function bounceDated () {
-  const today = new Date ().toISOString ().slice (0, 10);
+  const now = new Date ();            // (the date here: toISOString gives the one in Greenwich, which is tomorrow's by the evening)
+  const two = n => String (n).padStart (2, "0");
+  const today = now.getFullYear () + "-" + two (now.getMonth () + 1) + "-" + two (now.getDate ());
   const answer = tonkori.ask ("Bounce the mix", [
     { name: "name", label: "File name", value: "Mix " + today },
     { name: "bits", label: "Word length", value: "24", choices: ["16", "24", "32"] }
