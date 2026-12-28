@@ -1,0 +1,44 @@
+name: The take the transport robot did not find (macOS)
+
+# Not a release and not a gate. The transport robot on apps that earlier runs packaged, one after another on one Mac: run 475 (the
+# last that kept the take of "nothing on the timeline ends the take"), run 479 (the first that did not) and run 485.
+# Runs on a push to the branch "checks-take".
+
+on:
+  push:
+    branches: [checks-take]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: take-robots
+  cancel-in-progress: true
+
+jobs:
+  take:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Tonkori-DAW-app-build81-run475, path: a475, run-id: 52129341077, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: Tonkori-DAW-app-build81-run479, path: a479, run-id: 52150565302, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: Tonkori-DAW-app-build81-run485, path: a485, run-id: 52229978679, github-token: "${{ github.token }}" }
+      - name: The transport robot, three times on each
+        run: |
+          set +e
+          for n in 475 479 485; do mkdir -p app$n; ditto -x -k a$n/*.zip app$n; done
+          for round in 1 2 3; do for n in 475 479 485; do
+            D="$RUNNER_TEMP/t$n-$round"; mkdir -p "$D"
+            "app$n/Tonkori DAW.app/Contents/MacOS/Tonkori DAW" --robot transport dir="$D" > "$D.log" 2>&1 &
+            P=$!; for s in $(seq 1 30); do sleep 5; kill -0 $P 2>/dev/null || break; done; kill -9 $P 2>/dev/null
+            echo "=== run $n, round $round: $(grep -h 'robot transport done' "$D.log" "$D"/*.txt "$D"/*.log 2>/dev/null | tail -1)"
+            grep -h "FAIL  " "$D"/robot-report.txt 2>/dev/null
+            if [ $round = 1 ]; then
+              echo "--- the log around the step"; cat "$D/robot.log" "$D.log" 2>/dev/null | grep -n "Follow: an edit" -A 40 | head -70
+              echo "--- what is in the folder"; find "$D" ~/Music -newer "$D.log" -o -name "*.wav" 2>/dev/null | head -40
+            fi
+          done; done
