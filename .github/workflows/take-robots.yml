@@ -20,16 +20,14 @@ jobs:
   first:
     strategy:
       fail-fast: false
-      max-parallel: 4
       matrix:
         include:
-          - { n: 485, run: 52229978679, k: a }
-          - { n: 486, run: 52258938223, k: a }
-          - { n: 485, run: 52229978679, k: b }
-          - { n: 486, run: 52258938223, k: b }
-          - { n: 485, run: 52229978679, k: c }
-          - { n: 486, run: 52258938223, k: c }
-    name: first robot, run ${{ matrix.n }} ${{ matrix.k }}
+          - { n: 485, run: 52229978679, k: d }
+          - { n: 486, run: 52258938223, k: d }
+          - { n: 487, run: 52271650664, k: d }
+          - { n: 486, run: 52258938223, k: e }
+          - { n: 487, run: 52271650664, k: e }
+    name: sessions of the first robot, run ${{ matrix.n }} ${{ matrix.k }}
     runs-on: macos-26
     timeout-minutes: 25
     steps:
@@ -42,21 +40,22 @@ jobs:
           set +e
           mkdir -p app; ditto -x -k a/*.zip app
           export TONKORI_ROBOT_SETTINGS="$RUNNER_TEMP/robot-settings.xml"
-          D="$RUNNER_TEMP/r"; mkdir -p "$D"; L="$D.log"
+          D="$RUNNER_TEMP/r"; mkdir -p "$D"; L="$D.log"; K="$RUNNER_TEMP/kept"; mkdir -p "$K"
           "app/Tonkori DAW.app/Contents/MacOS/Tonkori DAW" --robot filemenu dir="$D" > "$L" 2>&1 &
-          P=$!; sampled=0; began=0
-          for s in $(seq 1 330); do sleep 2; kill -0 $P 2>/dev/null || break
-            if [ $began = 0 ] && grep -q "Immersive Stems: track 1 an object" "$L"; then began=$SECONDS; echo "=== at the step"; top -l 2 -s 2 -n 12 -o cpu -stats pid,command,cpu,th,state | tail -13; fi
-            if [ $began != 0 ] && [ $sampled = 0 ] && ! grep -q "PASS  Tonkori Immersive Stems: track 1\|FAIL  Tonkori Immersive Stems: track 1" "$L" && [ $((SECONDS-began)) -gt 20 ]; then
-              sampled=1; echo "=== slow, sampled"; sample $P 3 -file /tmp/s.txt >/dev/null 2>&1
-              python3 - <<'PY'
-          import re
-          t=open('/tmp/s.txt').read(); parts=re.split(r'\n(?=    \d+ Thread_)',t)
-          for p in parts[1:]:
-              ls=p.split('\n'); print('\n'.join(l[:200] for l in ls[:1])); print('\n'.join('   '+re.sub(r'^[ +!:|]*','',l)[:170] for l in ls[1:] if 'Tonkori DAW)' in l or 'libsystem' in l)[:1500])
-          PY
-              ps -M $P | awk '$2>0.05 || NR==1'; top -l 2 -s 2 -n 12 -o cpu -stats pid,command,cpu,th,state | tail -13
-            fi
+          P=$!; S=~/Music/"Tonkori DAW/Sessions"; k=0; last=""
+          for s in $(seq 1 1200); do sleep 0.5; kill -0 $P 2>/dev/null || break
+            now=$(stat -f "%m %z %N" "$S"/*.tki 2>/dev/null | sort | tail -1)
+            if [ "$now" != "$last" ]; then last="$now"; k=$((k+1)); cp "$(echo "$now" | cut -d" " -f3-)" "$K/$(printf %03d $k).tki" 2>/dev/null; echo "$(printf %03d $k) $(echo "$now" | sed "s#.*/##") at: $(grep "STEP" "$L" | tail -1 | cut -c1-150)" >> "$K/list.txt"; fi
           done; kill -9 $P 2>/dev/null
           echo "=== run ${{ matrix.n }}${{ matrix.k }}: $(grep 'robot filemenu done' "$L" | tail -1)"
-          grep "Immersive Stems: track 1\|Immersive Stems: the object" "$L" | cut -c1-120
+          grep "Immersive Stems: track 1" "$L" | cut -c1-110
+          python3 - "$K" <<'PY'
+          import re,sys,glob,os
+          k=sys.argv[1]; names=dict((l.split(' ',1)[0],l.strip()) for l in open(k+'/list.txt'))
+          for f in sorted(glob.glob(k+'/*.tki')):
+              t=open(f,errors='replace').read(); far=[]; end=0
+              for m in re.finditer(r'<(\w*CLIP\w*|\w+) name="([^"]*)" start="([-\d.e+]+)"\s+length="([-\d.e+]+)"[^>]*',t):
+                  e=float(m[3])+float(m[4]); end=max(end,e)
+                  if e>600: far.append(f'{m[1]} "{m[2]}" {m[3]} + {m[4]}')
+              print(names.get(os.path.basename(f)[:3],f)[:230],'| ends',round(end,2),'|',len(far),'far:','; '.join(far[:6]))
+          PY
