@@ -1,0 +1,125 @@
+name: Stem models' memory on a Mac (throwaway)
+
+on:
+  push:
+    branches: [checks-stems-memory]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # the check main's protection rule requires: it fails when the build or the engine self-test fails. It packages the
+    # app and attaches it to the run; the robots run on that same app in a job of their own (below), with their own
+    # time, so a compile that the cache cannot help (a header nearly everything includes) still leaves room for both
+    name: stems-memory
+    # macOS 26 (Apple silicon): on 22 Dec macos-15 found no Mac for five tries of main's run 341
+    # ("not acquired by Runner", capacity). The app is still built for macOS 13.0 and later
+    runs-on: macos-26
+    timeout-minutes: 150
+    outputs:
+      tk_build: ${{ steps.num.outputs.tk_build }}
+      tk_name: ${{ steps.num.outputs.tk_name }}
+      zip: ${{ steps.pkg.outputs.zip }}
+      notes: ${{ steps.pkg.outputs.notes }}
+      dsym: ${{ steps.pkg.outputs.dsym }}
+      tag: ${{ steps.pkg.outputs.tag }}
+      title: ${{ steps.pkg.outputs.title }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore pinned engine + JUCE
+        id: deps-cache
+        uses: actions/cache@v4
+        with:
+          path: libs
+          key: deps-${{ hashFiles('deps.lock') }}
+
+      - name: Fetch pinned engine, JUCE and Rubber Band; apply Tonkori patches
+        run: bash scripts/fetch-deps.sh
+
+      - name: Build FFmpeg for video (static, LGPL; cached after the first run)
+        run: bash scripts/build-ffmpeg.sh
+
+      - name: Mac-only compile traps (seconds, before the long build)
+        run: scripts/check-mac-traps.sh
+
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: macos-arm64-release
+          max-size: 2G
+
+      - name: Tonkori LLM's helper, from its cache when nothing it is made of changed
+        uses: actions/cache@v4
+        with:
+          path: |
+            llm-helper/Tonkori LLM
+            llm-helper/licences
+            llm-helper/.stamp
+          key: llm-helper-${{ hashFiles('deps.lock', 'scripts/build-llm-helper.sh', 'src/llm/helper/*') }}
+
+      - name: Build Tonkori LLM's helper (its engine at the pinned commit; a program of its own)
+        run: bash scripts/build-llm-helper.sh
+
+      - name: Tonkori LLM's library reader, from its cache when nothing it is made of changed
+        uses: actions/cache@v4
+        with:
+          path: |
+            library-helper/Tonkori Library
+            library-helper/licences
+            library-helper/.stamp
+          key: library-helper-${{ hashFiles('deps.lock', 'scripts/build-library-helper.sh', 'src/llm/library/helper/*', 'src/llm/library/PlainText.h') }}
+
+      - name: Build the library's reader (at the pinned versions; a program of its own)
+        run: bash scripts/build-library-helper.sh
+
+      - name: Build number (the build this commit's release notes are for, with the run number beside it)
+        id: num
+        run: |
+          B=$(readlink docs/RELEASE-NOTES.md 2>/dev/null | sed -nE 's/^RELEASE-NOTES-BUILD([0-9]+)\.md$/\1/p')
+          [ -n "$B" ] || B=${{ github.run_number }}
+          echo "TK_BUILD=$B" >> "$GITHUB_ENV"
+          echo "TK_NAME=build$B-run${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "tk_build=$B" >> "$GITHUB_OUTPUT"
+          echo "tk_name=build$B-run${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "Build $B, run ${{ github.run_number }}"
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_C_FLAGS=-g" "-DCMAKE_CXX_FLAGS=-g" \
+            "-DTONKORI_BUILD_NUMBER=${TK_BUILD} (run ${{ github.run_number }})" \
+            -DTONKORI_COMMIT=${{ github.sha }}
+          # -g: debug information for the dSYM published with each release, so a crash report's
+          # addresses read as function, file and line (atos -o ... -l <load address>)
+
+      - name: Build
+        run: cmake --build build --config Release --target TonkoriSelfTest -j 4
+
+      - name: Stem model for the self-test and the MIDI robot (the 4-stem weights, checked; cached)
+        id: stem-model
+        uses: actions/cache@v4
+        with:
+          path: ~/tonkori-models
+          key: demucs-4s-72b17c42
+
+      - name: Fetch the stem model if it is not cached
+        continue-on-error: true
+        run: bash scripts/fetch-models.sh stem
+
+      - name: Measure, each in a process of its own
+        run: |
+          export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models" TONKORI_ONLY=241
+          T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
+          say() { grep -aE "^  (PASS|FAIL)" | grep -aE "real models|whole job|FAIL" || true; }
+          for w in 1 2 3; do echo "== 26 s, $w at a time"; TONKORI_STEMS_PART=real TONKORI_STEMS_WORKERS=$w "$T" 2>&1 | say; done
+          echo "== 130 s, 2 at a time"; TONKORI_STEMS_PART=real TONKORI_STEMS_WORKERS=2 TONKORI_STEMS_SECONDS=130 "$T" 2>&1 | say
+          echo "== one after the other in one process"; TONKORI_STEMS_PART=real "$T" 2>&1 | say
+          echo "== the whole job, stand-in models"; TONKORI_STEMS_PART=disk "$T" 2>&1 | say
