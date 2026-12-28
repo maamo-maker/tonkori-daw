@@ -19,26 +19,35 @@ concurrency:
 jobs:
   take:
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: Tonkori-DAW-app-build81-run475, path: a475, run-id: 52129341077, github-token: "${{ github.token }}" }
-      - uses: actions/download-artifact@v4
-        with: { name: Tonkori-DAW-app-build81-run479, path: a479, run-id: 52150565302, github-token: "${{ github.token }}" }
-      - uses: actions/download-artifact@v4
         with: { name: Tonkori-DAW-app-build81-run485, path: a485, run-id: 52229978679, github-token: "${{ github.token }}" }
-      - name: The transport robot, three times on each
+      - name: The transport robot after each of the others, and what each leaves in the settings
         run: |
           set +e
-          for n in 475 479 485; do mkdir -p app$n; ditto -x -k a$n/*.zip app$n; done
-          for round in 1 2 3; do for n in 475 479 485; do
-            D="$RUNNER_TEMP/t$n-$round"; mkdir -p "$D"
-            "app$n/Tonkori DAW.app/Contents/MacOS/Tonkori DAW" --robot transport dir="$D" > "$D.log" 2>&1 &
-            P=$!; for s in $(seq 1 30); do sleep 5; kill -0 $P 2>/dev/null || break; done; kill -9 $P 2>/dev/null
-            echo "=== run $n, round $round: $(grep -h 'robot transport done' "$D.log" "$D"/*.txt "$D"/*.log 2>/dev/null | tail -1)"
-            grep -h "FAIL  " "$D"/robot-report.txt 2>/dev/null
-            if [ $round = 1 ]; then
-              echo "--- the log around the step"; cat "$D/robot.log" "$D.log" 2>/dev/null | grep -n "Follow: an edit" -A 40 | head -70
-              echo "--- what is in the folder"; find "$D" ~/Music -newer "$D.log" -o -name "*.wav" 2>/dev/null | head -40
-            fi
-          done; done
+          mkdir -p app485; ditto -x -k a485/*.zip app485
+          APP="$PWD/app485/Tonkori DAW.app"; BIN="$APP/Contents/MacOS/Tonkori DAW"
+          mkdir -p ~/Library/Audio/Plug-Ins/Components ~/Library/Audio/Plug-Ins/VST3
+          cp -R "$APP/Contents/Resources/Plug-Ins/Components/Tonkori Notes.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "$APP/Contents/Resources/Plug-Ins/VST3/Tonkori Notes.vst3" ~/Library/Audio/Plug-Ins/VST3/
+          killall -9 AudioComponentRegistrar 2>/dev/null; sleep 3
+          export TONKORI_ROBOT_SETTINGS="$RUNNER_TEMP/robot-settings.xml"
+          SET=~/Library/"Tonkori DAW/Settings.xml"
+          robot () { local tag=$1 limit=$2; shift 2; local D="$RUNNER_TEMP/$tag"; mkdir -p "$D"
+            "$BIN" "$@" dir="$D" > "$D.log" 2>&1 & local P=$!
+            for s in $(seq 5 5 $limit); do sleep 5; kill -0 $P 2>/dev/null || break; done; kill -9 $P 2>/dev/null; wait $P 2>/dev/null; }
+          transport () { local tag=after-$1; robot $tag 200 --robot transport
+            echo "=== after $1: $(grep -h 'robot transport done' "$RUNNER_TEMP/$tag.log" | tail -1)"
+            grep -h "FAIL  " "$RUNNER_TEMP/$tag/robot-report.txt"
+            if grep -q "no take was kept" "$RUNNER_TEMP/$tag/robot-report.txt"; then
+              echo "--- log"; grep -n "STEP 16/18" -A 45 "$RUNNER_TEMP/$tag.log" | head -80; head -60 "$RUNNER_TEMP/$tag.log"
+              echo "--- settings"; cat "$SET"; echo; echo "--- files"; find ~/Music "$RUNNER_TEMP/$tag" -name "*.wav" -mmin -3 -exec ls -la {} + | head -20; df -h / | tail -1
+            fi; }
+          transport nothing; cp "$SET" /tmp/set0.xml
+          for r in "tools 300 tools" "speed 600 speed" "midi 900 midi" "own 300 ownprocess" "fm 480 filemenu" "chaos 540 chaos seconds=180 seed=485" "menus 1800 menus"; do
+            set -- $r; n=$1; l=$2; k=$3; shift 3
+            robot $n $l --robot $k "$@"; echo "--- $n: $(grep -h "robot $k done" "$RUNNER_TEMP/$n.log" | tail -1)"
+            diff /tmp/set0.xml "$SET" | cut -c1-300 | head -60; cp "$SET" /tmp/set0.xml
+            transport $n
+          done
