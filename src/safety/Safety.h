@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../model/BackupNames.h"
 #include <JuceHeader.h>
 #include <cxxabi.h>
 
@@ -903,9 +904,7 @@ namespace tonkori::safety
 
     inline juce::Array<juce::File> rollingAutosaves (const juce::File& session)
     {
-        auto list = autosavesFolder (session).findChildFiles (juce::File::findFiles, false, session.getFileNameWithoutExtension() + " *.tki");
-        std::sort (list.begin(), list.end(), [] (const juce::File& a, const juce::File& b) { return a.getLastModificationTime() > b.getLastModificationTime(); });
-        return list;
+        return backupnames::list (autosavesFolder (session), session.getFileNameWithoutExtension(), ".tki");
     }
 
     /** Writes text to a file safely: to a temporary file beside it, then renamed over it (a crash

@@ -29,7 +29,7 @@ If the app did not quit normally, the next launch says so. It names the last act
 
 ## Backups of every save
 
-Every Save keeps the previous version in "Session File Backups". The last 30 are kept.
+Every Save keeps the previous version in "Session File Backups". The last 30 of each session are kept.
 
 | To | Choose |
 |---|---|

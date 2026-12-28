@@ -53,8 +53,7 @@ void MainComponent::autosaveNow (bool askPlugins)
     const auto text = xml->toString();
     lastAutosave = juce::Time::getMillisecondCounterHiRes();
     const auto latest = tonkori::safety::autosaveFor (file);
-    const auto rolling = tonkori::safety::autosavesFolder (file)
-                            .getChildFile (file.getFileNameWithoutExtension() + " " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S") + ".tki");
+    const auto rolling = tonkori::backupnames::next (tonkori::safety::autosavesFolder (file), file.getFileNameWithoutExtension(), ".tki");
     autosaveWriter.addJob ([text, latest, rolling, file]
     {
         tonkori::safety::writeAtomically (rolling, text);

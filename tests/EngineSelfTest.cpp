@@ -721,6 +721,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "FreezeRoutingTests.inc"        // Build 64, 64.1: Freeze never refuses because of routing (group 165)
 #include "FreezeBusTests.inc"            // 64.3: a bus freezes with what feeds it; a changed chain frozen again by Tonkori (group 237)
 #include "UniformTrackTests.inc"          // one kind of track, any routing (group 238; uses the freeze tests' helpers)
+#include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 #include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
 #include "AiWhereTests.inc"               // Claude, Phase 3: the conversation kept with the session, Ask Claude about this (group 212)
@@ -1663,6 +1664,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[238] One kind of track, any routing: any track plays and sends into any other; loops refused; stems and commits of routed tracks" << std::endl;
                 uniformtest::tests (engine, dir);
+            }
+            if (all || only.contains ("239"))
+            {
+                std::cout << "[239] Backups and autosaves: each session lists, goes back to and tidies up its own" << std::endl;
+                backupstest::tests (dir);
             }
             if (all || only.contains ("210"))
             {
