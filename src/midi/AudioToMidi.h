@@ -78,39 +78,6 @@ namespace tonkori::a2m
         int fftOrder;
     };
 
-    /** All of a short signal's spectra, held (the tempo and warp tools). */
-    struct Stft
-    {
-        int size = 0, hop = 0, numFrames = 0, bins = 0;
-        double fs = 48000;
-        std::vector<float> mag;   // numFrames x bins, linear magnitude
-
-        float* frame (int f)             { return mag.data() + (size_t) f * (size_t) bins; }
-        const float* frame (int f) const { return mag.data() + (size_t) f * (size_t) bins; }
-        double binHz (double k) const    { return k * fs / size; }
-        double frameTime (int f) const   { return ((double) f * hop + size * 0.5) / fs; }   // window centre
-
-        Stft (const float* x, juce::int64 n, double sampleRate, int order, int hopSize)
-            : size (1 << order), hop (hopSize), fs (sampleRate)
-        {
-            bins = size / 2 + 1;
-            numFrames = n >= size ? (int) ((n - size) / hop + 1) : (n > 0 ? 1 : 0);
-            mag.assign ((size_t) numFrames * (size_t) bins, 0.0f);
-            juce::dsp::FFT fft (order);
-            std::vector<float> win ((size_t) size), buf ((size_t) size * 2);
-            for (int i = 0; i < size; ++i) win[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) size);
-            for (int f = 0; f < numFrames; ++f)
-            {
-                std::fill (buf.begin(), buf.end(), 0.0f);
-                const auto s0 = (juce::int64) f * hop;
-                for (int i = 0; i < size; ++i)
-                    if (s0 + i < n) buf[(size_t) i] = x[s0 + i] * win[(size_t) i];
-                fft.performFrequencyOnlyForwardTransform (buf.data(), true);
-                std::copy (buf.begin(), buf.begin() + bins, frame (f));
-            }
-        }
-    };
-
     /** Onset times (seconds) from positive spectral flux, with an adaptive threshold. False if stopped. */
     inline bool onsets (const tn::MonoSource& x, double fs, double minGapSeconds, std::vector<double>& out, const tn::KeepGoing& keepGoing = {})
     {

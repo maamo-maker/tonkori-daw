@@ -1,4 +1,5 @@
 #include "BroadcastMxf.h"
+#include "../util/FloatWav.h"
 
 extern "C"
 {
@@ -97,8 +98,7 @@ namespace tonkori::video::broadcast
         juce::AudioBuffer<float> mix;
         if (p.audioWav.existsAsFile())
         {
-            juce::WavAudioFormat wav;
-            std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (p.audioWav.createInputStream().release(), true));
+            std::unique_ptr<juce::AudioFormatReader> r (tonkori::wavReader (p.audioWav));
             if (r == nullptr) { error = "Cannot read the mix " + p.audioWav.getFileName(); return false; }
             juce::AudioBuffer<float> in ((int) r->numChannels, (int) r->lengthInSamples);
             r->read (&in, 0, (int) r->lengthInSamples, 0, true, true);

@@ -23,7 +23,7 @@
 
     A clip of any length takes the same memory: its audio is read from its source into a working file, each chunk's
     stems are joined and handed on in order, and no chunk is begun that the join is not near. What memory there is, is the
-    models' own: a chunk takes about 2.4 GB inside a model, so the number of workers decides it (StemPlan.h fits that to
+    models' own: a chunk takes about 2.3 GB inside a model, so the number of workers decides it (StemPlan.h fits that to
     the Mac).
 
     The weights are not in the app: Settings fetches them once (about 390 MB for Best) into
@@ -107,8 +107,10 @@ namespace tonkori::stems
     Result separate (const juce::AudioBuffer<float>& audio, double sampleRate, Quality, const juce::File& folder,
                      std::function<bool (double)> progress = {}, int threads = 0);
 
-    /** What a chunk takes inside a model with its audio waiting to be joined, and a model's weights, in bytes: measured with
-        the real models (28 Dec 2026: 1.8 GB on Linux and 2.4 GB on the build Mac, whose matrix library keeps room of its own;
-        weights 110 to 166 MB). Self-test group 241 measures it on every build. */
-    constexpr juce::int64 bytesPerWorker = 2500LL * 1024 * 1024, bytesPerModel = 170LL * 1024 * 1024;
+    /** What a chunk takes inside a model with its audio waiting to be joined, and a model's weights, in bytes. Measured with
+        the real models on the build Mac (28 Dec 2026), over what the app held before: 3.0 to 3.3 GB with one chunk at a time,
+        4.9 to 5.1 with two and 6.9 with three, of 17 s each; 5.8 with two of 34 s, as long as they get. So about 1.2 GB whatever
+        the number (StemPlan.h), and up to 2.3 GB a chunk. Linux: 1.8 GB a chunk and nearly nothing besides. Self-test group 241
+        holds these to it on every build. */
+    constexpr juce::int64 bytesPerWorker = 2400LL * 1024 * 1024, bytesPerModel = 170LL * 1024 * 1024;
 }

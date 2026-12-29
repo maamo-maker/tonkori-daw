@@ -59,6 +59,24 @@ namespace tonkori::a2m
             return true;
         }
 
+        /** A whole file, from its first sample to its last. */
+        static bool ofFile (juce::AudioFormatManager& fm, const juce::File& file, ClipStream& out)
+        {
+            std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (file));
+            if (reader == nullptr || reader->numChannels == 0 || reader->sampleRate <= 0 || reader->lengthInSamples <= 0) return false;
+            out = {};
+            out.sampleRate = reader->sampleRate;
+            out.channels = (int) reader->numChannels;
+            out.length = reader->lengthInSamples;
+            out.open = [&fm, file]() -> Read
+            {
+                std::shared_ptr<juce::AudioFormatReader> r (fm.createReaderFor (file));
+                if (r == nullptr) return {};
+                return [r] (juce::int64 at, int n, float* const* to) { return r->read (to, (int) r->numChannels, at, n); };
+            };
+            return true;
+        }
+
         /** Audio in memory, for short clips and the tests. It must outlive the stream. */
         static ClipStream of (const juce::AudioBuffer<float>& b, double rate)
         {
@@ -106,6 +124,20 @@ namespace tonkori::a2m
                 std::fill_n (to, n, 0.0f);
                 for (int k = 0; k < c; ++k) juce::FloatVectorOperations::addWithMultiply (to, held->getReadPointer (k), 1.0f / (float) c, n);
             } };
+        }
+
+        /** What a note or beat finder listens to, and what it asks whether to go on: that tells `progress` (0 to 1) how far it
+            has read. */
+        struct Watched { notes::MonoSource source; notes::KeepGoing keepGoing; };
+        Watched watched (std::function<bool (double)> progress, std::shared_ptr<std::atomic<bool>> trouble = {}) const
+        {
+            auto all = mono (trouble);
+            const auto total = all.length;
+            auto reached = std::make_shared<juce::int64> (0);
+            Watched w;
+            w.source = { total, [all = std::move (all), reached] (juce::int64 at, int n, float* to) { all.read (at, n, to); *reached = juce::jmax (*reached, at + n); } };
+            if (progress) w.keepGoing = [progress = std::move (progress), reached, total] { return progress (juce::jlimit (0.0, 1.0, (double) *reached / (double) juce::jmax ((juce::int64) 1, total))); };
+            return w;
         }
 
     private:

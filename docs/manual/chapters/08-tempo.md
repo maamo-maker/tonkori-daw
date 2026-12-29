@@ -26,7 +26,7 @@ Right-click the strip for the rest:
 
 Right-click an audio clip and choose **Tempo and warp**.
 
-- **Detect tempo** finds the clip's tempo and its first beat. Then you choose: set the session to it, set it and line the clip's first beat up with a bar, or make the clip follow the session.
+- **Detect tempo** finds the clip's tempo and its first beat, as you hear them: at the clip's speed, and backwards if it is reversed. Then you choose: set the session to it, set it and line the clip's first beat up with a bar, or make the clip follow the session.
 - **Follow the session tempo** stretches the clip with the session's tempo and its changes, in real time. A file that says its tempo comes in with this on: "bpm" in its name, or loop data inside it. No other file does.
 
 ## Warp markers
@@ -44,6 +44,8 @@ The same menu offers:
 - **Warp markers on the attacks**, which places one on every hit.
 - **Quantise the warp markers to the grid**, fully or half way. This is audio quantise.
 - **Clear warp**, which returns the clip to the original.
+
+A clip of any length can be warped, and takes no more memory for being long. A long one works behind a progress window, and so do Detect tempo and finding the attacks. **Cancel** stops it at once: the clip plays the audio it did, and its markers go back to where that audio has them.
 
 Warped audio is rendered with Rubber Band's R3 engine into the session's "Warped Audio" folder. Clips that must stretch live (tempo-synced, warped and pitched ones) are resampled with the best sinc filter.
 

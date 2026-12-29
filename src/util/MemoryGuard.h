@@ -16,12 +16,14 @@ namespace tonkori::memory
         return f;
     }
 
-    /** The most the app may hold while a job runs: 65 % of the Mac's memory; for a session that already holds
-        much, a quarter of the Mac's memory more than it did when the job began. Never past 85 %, where the system itself
-        runs short, unless the session is there already: then a twentieth more, so that small jobs still run. */
+    /** The most the app may hold while a job runs: 65 % of the Mac's memory, or three quarters of it where that is 12 GB or
+        less (a small Mac's system takes a larger part, but not that much more); for a session that already holds much, a
+        quarter of the Mac's memory more than it did when the job began. Never past 85 %, where the system itself runs short,
+        unless the session is there already: then a twentieth more, so that small jobs still run. */
     inline juce::int64 limitFor (juce::int64 all, juce::int64 atStart)
     {
-        const auto share = juce::jmin (all / 100 * 85, juce::jmax (all / 100 * 65, atStart + all / 4));
+        const auto usual = juce::jmax (all / 100 * 65, juce::jmin (all / 100 * 75, (juce::int64) 12 * 1024 * 1024 * 1024));
+        const auto share = juce::jmin (all / 100 * 85, juce::jmax (usual, atStart + all / 4));
         return juce::jmax (share, atStart + all / 20);
     }
 

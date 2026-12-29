@@ -133,4 +133,16 @@ namespace tonkori
         const bool finished = runCancellable (job);
         return finished && job.ok;
     }
+
+    /** Work that listens through `seconds` of audio: done at once when that is short; from a minute and a half on, behind a
+        progress window, so that the app does not stand still, Cancel is there, and the memory is watched. False when it was
+        stopped. The work reads files only, and only what was gathered for it before: it may run on another thread. */
+    inline bool runListening (const juce::String& title, double seconds, std::function<bool (std::function<bool (double)>)> work)
+    {
+        if (seconds > 90.0) return runWithProgress (title, std::move (work));
+        juce::MouseCursor::showWaitCursor();
+        const bool ok = work ({});
+        juce::MouseCursor::hideWaitCursor();
+        return ok;
+    }
 }

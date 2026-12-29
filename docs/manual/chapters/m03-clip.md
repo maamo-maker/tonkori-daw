@@ -215,7 +215,7 @@ Removes the line's points from the selected clips. The clip's own gain stays.
 
 ### {{Clip > Time & Pitch > Time and Pitch, Offline...}}
 
-Asks for a length in per cent and a shift in semitones and cents, and writes the result as a new file. The clip then plays that.
+Asks for a length in per cent and a shift in semitones and cents, and writes the result as a new file. The clip then plays that. A clip of any length takes the same memory. **Cancel** stops it at once: the clip is as it was, and nothing of the new file stays.
 
 ### {{Clip > Time & Pitch > Restore the Original Audio}}
 

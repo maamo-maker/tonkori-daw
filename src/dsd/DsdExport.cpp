@@ -1,4 +1,5 @@
 #include "DsdExport.h"
+#include "../util/FloatWav.h"
 #include <deque>
 
 namespace tonkori::dsd
@@ -36,8 +37,7 @@ ExportResult exportFromDxd (const juce::File& dxdMix, const std::vector<NativeSo
                             const ExportOptions& options, std::function<bool (double)> progress)
 {
     ExportResult result;
-    juce::WavAudioFormat wav;
-    std::unique_ptr<juce::AudioFormatReader> mix (wav.createReaderFor (dxdMix.createInputStream().release(), true));
+    std::unique_ptr<juce::AudioFormatReader> mix (tonkori::wavReader (dxdMix));
     if (mix == nullptr) { result.error = "The rendered mix could not be read."; return result; }
     if (std::abs (mix->sampleRate - 352800.0) > 0.5) { result.error = "The mix must be rendered at 352.8 kHz (DXD) for DSD."; return result; }
 
@@ -56,7 +56,7 @@ ExportResult exportFromDxd (const juce::File& dxdMix, const std::vector<NativeSo
         juce::String err;
         if (! o->dsd.open (n.dsd, err)) continue;
         if (std::abs (o->dsd.getInfo().sampleRate - dsdRate) > 1.0 || o->dsd.getInfo().numChannels != numCh) continue;
-        o->dxd.reset (wav.createReaderFor (n.dxd.createInputStream().release(), true));
+        o->dxd = tonkori::wavReader (n.dxd);
         if (o->dxd == nullptr || (int) o->dxd->numChannels != numCh || std::abs (o->dxd->sampleRate - 352800.0) > 0.5) continue;
         o->dxdLength = o->dxd->lengthInSamples;
         open.push_back (std::move (o));

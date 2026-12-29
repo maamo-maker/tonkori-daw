@@ -418,7 +418,7 @@ namespace stemslongtest
             for (const bool tight : { false, true })
             {
                 const auto held = (juce::int64) tonkori::perf::memoryBytes();
-                const auto all = tight ? (held + (juce::int64) 512 * 1024 * 1024) * 100 / 65 : held + (juce::int64) 64 * 1024 * 1024 * 1024;
+                const auto all = tight ? (held + (juce::int64) 512 * 1024 * 1024) * 100 / 75 : held + (juce::int64) 64 * 1024 * 1024 * 1024;
                 tonkori::memory::total() = [all] { return all; };
                 auto seen = std::make_shared<Counting::Seen>();
                 const auto s = st::separateClip (m.clip (100.0), four, {}, folder, {}, [seen] (const st::ModelFile&, juce::String&) { return std::make_shared<Counting> (4, seen); });
@@ -465,6 +465,18 @@ namespace stemslongtest
                        && folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0,
                    "A model that cannot be loaded, one that fails and one whose stems are not numbers each stop the job with the reason, and no file stays (" + nan.error + ")");
         }
+        // the finished stems gone before their MIDI (the disk was taken out): said, where it ended the app
+        {
+            auto midi = o;
+            midi.toMidi = true;
+            const auto s = st::separateClip (m.clip (20.0), midi, {}, folder, [&] (double, const juce::String& what)
+            {
+                if (what.startsWith ("Converting"))
+                    for (auto& f : folder.findChildFiles (juce::File::findFiles, true, "*.wav")) f.deleteFile();
+                return true;
+            }, standIns());
+            check (s.error.contains ("could not be read back") && s.files.empty(), "Finished stems that vanish before their MIDI stop the job, and it says so (" + s.error + ")");
+        }
         // a folder left by an app that ended in the middle of a job goes when the next is made; one in use stays
         {
             const auto dead = folder.getChildFile (juce::String (st::WorkFolder::prefix) + "999999999-1"), alive = folder.getChildFile (juce::String (st::WorkFolder::prefix) + juce::String ((int) ::getpid()) + "-77");
@@ -491,7 +503,7 @@ namespace stemslongtest
 
         const auto p = st::planFor (film, best, mac);
         const auto limit = tonkori::memory::limitFor (mac.memory, mac.held);
-        check (p.fits() && p.threads >= 6 && p.threads <= 8 && mac.held + p.memory <= limit && limit < gb (28) && mac.held + p.memory < gb (22),
+        check (p.fits() && p.threads >= 6 && p.threads <= 8 && mac.held + p.memory <= limit && limit < gb (28) && mac.held + p.memory < gb (21),
                "120 minutes in Best on a 32 GB Mac fits: " + juce::String (p.threads) + " chunks at a time, " + amount (mac.held + p.memory) + " of memory at the most (Build 81: over 140 GB)");
         check (std::abs (amount ((juce::int64) p.diskAfter).getDoubleValue() - 18.0) <= 1.0 && p.whole.diskWorking > p.diskAfter && p.whole.diskWorking < gb (40),
                "and says what the disk needs: " + amount (p.whole.diskWorking) + " while it works, " + amount (p.diskAfter) + " after");
@@ -726,7 +738,7 @@ namespace stemslongtest
         mem::say() = [&] (const juce::String& why) { said = why; };
         // a Mac on which half a gigabyte more is too much
         const auto held = (juce::int64) tonkori::perf::memoryBytes();
-        const auto all = (held + gb (0.5)) * 100 / 65;
+        const auto all = (held + gb (0.5)) * 100 / 75;
         mem::total() = [all] { return all; };
         const auto limit = mem::limitFor (all, held);
         {
@@ -831,10 +843,10 @@ namespace stemslongtest
     inline void tests (te::Engine& engine, const juce::File& dir)
     {
         const auto part = juce::SystemStats::getEnvironmentVariable ("TONKORI_STEMS_PART", {});       // one part alone, while working on it
-        // what measures memory first, while the process is as it started
-        if (part.isEmpty() || part == "real")   measured (dir);
-        if (part.isEmpty() || part == "disk")   onDisk (dir);
+        // what measures memory first, the least of it before the most, while the process is as it started
         if (part.isEmpty() || part == "clean")  cleaning();
+        if (part.isEmpty() || part == "disk")   onDisk (dir);
+        if (part.isEmpty() || part == "real")   measured (dir);
         if (part.isEmpty() || part == "plan")   planned();
         if (part.isEmpty() || part == "cancel") cancelled (engine, dir);
         if (part.isEmpty() || part == "guard")  guarded();

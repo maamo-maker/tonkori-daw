@@ -95,8 +95,9 @@ namespace tonkori::stems
     namespace plan
     {
         inline constexpr juce::int64 megabyte = 1024 * 1024;
-        /** The cleaning, the finished stems' writers and the notes: the same for any length (measured: 0.14 GB with six stems). */
-        inline constexpr juce::int64 besides = 200 * megabyte;
+        /** What the job takes whatever its length and the number of chunks: the cleaning and the finished stems (measured: 0.2 GB
+            with six), and what a Mac keeps aside while the models run (about 1.2 GB, see bytesPerWorker). */
+        inline constexpr juce::int64 besides = 1400 * megabyte;
         /** Left free on the disk, so that the session can still be saved. */
         inline constexpr juce::int64 diskSpare = 1024 * megabyte;
         /** What a section hears on each side of itself, and how long two sections crossfade. */

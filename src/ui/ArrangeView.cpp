@@ -175,18 +175,25 @@ namespace
 }
 
 //==============================================================================
-/** Renders a clip's warp in the background (progress window), then points the clip at it. */
+/** Renders a clip's warp in the background (progress window), then points the clip at it. Cancelled or failed, the clip plays
+    the audio it had, and its markers go back to where that audio has them. */
 inline void runWarp (te::AudioClipBase& clip, std::function<void()> done = {})
 {
     struct Job : public tonkori::ProgressWindow
     {
         Job (tonkori::tempo::WarpPlan pl, juce::AudioFormatManager& f, te::Clip* c, std::function<void()> d)
-            : ProgressWindow ("Warping...", true, false), plan (std::move (pl)), fm (f), clip (c), done (std::move (d)) {}
-        void run() override { ok = tonkori::tempo::renderWarpFile (plan, fm, [this] (double v) { setProgress (v); return ! threadShouldExit(); }); }
+            : ProgressWindow ("Warping...", true, true, -1), plan (std::move (pl)), fm (f), clip (c), done (std::move (d)) {}
+        void run() override { result = tonkori::tempo::renderWarpFile (plan, fm, [this] (double v) { setProgress (v); return ! threadShouldExit(); }); }
         void threadComplete (bool) override
         {
-            stoppedForMemory();                        // said there; the clip then plays the audio it had
-            if (auto* ac = dynamic_cast<te::AudioClipBase*> (clip.get()); ac != nullptr && ok) tonkori::tempo::finishWarp (*ac, plan);
+            const bool said = stoppedForMemory();
+            if (auto* ac = dynamic_cast<te::AudioClipBase*> (clip.get()))
+            {
+                if (result) tonkori::tempo::finishWarp (*ac, plan);
+                else tonkori::tempo::keepWarp (*ac);
+            }
+            if (! said && result.why.isNotEmpty())
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Warp", result.why + " The clip plays as it did.");
             if (done) done();
             delete this;
         }
@@ -194,7 +201,7 @@ inline void runWarp (te::AudioClipBase& clip, std::function<void()> done = {})
         juce::AudioFormatManager& fm;
         te::Selectable::WeakRef clip;                  // (not held: a session closed while this renders takes its clips with it)
         std::function<void()> done;
-        bool ok = false;
+        tonkori::stretch::Result result;
     };
     auto plan = tonkori::tempo::planWarp (clip);
     if (plan.identity || plan.dest.existsAsFile()) { tonkori::tempo::finishWarp (clip, plan); if (done) done(); return; }
@@ -213,8 +220,18 @@ inline void warpAction (tonkori::ui::ViewState& vs, te::AudioClipBase& a, int r)
         vs.changed();
         return;
     }
+    std::vector<tonkori::tempo::Attack> attacks;
+    if (r == 62)
+    {
+        tonkori::tempo::AttackSearch search;
+        const te::Clip::Ptr keep (&a);
+        const auto alive = vs.alive();
+        if (! tonkori::tempo::attackSearch (a, search, true)
+            || ! tonkori::runListening ("Finding the attacks...", search.source.seconds(), [&] (std::function<bool (double)> progress) { return tonkori::tempo::attacks (search, 0.08, attacks, progress); })
+            || alive.expired()) return;
+    }
     vs.edit.getUndoManager().beginNewTransaction ("Warp");
-    if (r == 62) tonkori::tempo::addMarkersAtTransients (a);
+    if (r == 62) tonkori::tempo::addMarkersAt (a, attacks);
     if (r == 63 || r == 66)
     {
         const double gridBeats = juce::jmax (1.0 / 16.0, vs.gridBeats (a.getPosition().getStart()).inBeats());
@@ -227,14 +244,17 @@ inline void warpAction (tonkori::ui::ViewState& vs, te::AudioClipBase& a, int r)
 /** Detects a clip's tempo and offers what to do with it. */
 inline void detectTempoFor (te::AudioClipBase& clip, ViewState& vs)
 {
-    juce::AudioBuffer<float> mono; double fs = 48000, s0 = 0;
-    juce::MouseCursor::showWaitCursor();
-    const bool read = tonkori::tempo::readSource (clip, mono, fs, s0);
-    const auto est = read ? tonkori::tempo::detect (mono.getReadPointer (0), mono.getNumSamples(), fs) : tonkori::tempo::Estimate {};
-    juce::MouseCursor::hideWaitCursor();
+    te::Clip::Ptr keep (&clip);
+    const auto here = vs.alive();
+    tonkori::a2m::ClipStream source;
+    tonkori::tempo::Estimate est;
+    auto unread = std::make_shared<std::atomic<bool>> (! tonkori::a2m::ClipStream::of (clip, source));
+    if (! *unread && ! tonkori::runListening ("Detecting the tempo...", source.seconds(), [&] (std::function<bool (double)> progress) { return tonkori::tempo::detect (source, est, progress, unread); }))
+        return;                                        // cancelled, or stopped for the memory it took (said there)
+    if (here.expired()) return;
+    if (*unread) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Detect tempo", "This clip's audio could not be read."); return; }
     if (est.bpm <= 0) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Detect tempo", "No steady beat found in this clip."); return; }
     const auto bpm = std::round (est.bpm * 100.0) / 100.0;
-    te::Clip::Ptr keep (&clip);
     juce::PopupMenu m;
     m.addSectionHeader (juce::String (bpm, 2) + " BPM, first beat at " + juce::String (est.firstBeat, 3) + " s into the clip"
                         + (est.confidence < 0.25 ? "  (not sure)" : ""));
