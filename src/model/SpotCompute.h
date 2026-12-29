@@ -16,9 +16,10 @@ namespace te = tracktion;
     each capsule, and from the two distances, the pair's spacing and the height difference, its position. Each result
     is listed, to apply or not.
 
-    A selection of any length can be measured. Up to 20 s it is compared whole; in a longer one the test signal is looked for
-    first: the loudest moments of the spot mic are each compared with the main pair, 10 s around them, and the clearest match
-    counts. (Before, the whole selection was held in memory and transformed at once: about 50 GB for two hours.) */
+    A selection of any length can be measured. Up to 5 s it is compared whole; in a longer one the test signal is looked for
+    first: the loudest moments of the spot mic are each compared with the main pair, 2.5 s around them, and the clearest match
+    counts. (The clap reaches the main pair within 0.2 s. A comparison takes memory by its length, and on a Mac Apple's
+    transform several times what is given to it.) (Before, the whole selection was held in memory and transformed at once: about 50 GB for two hours.) */
 
 namespace tonkori::spotcompute
 {
@@ -86,7 +87,7 @@ namespace tonkori::spotcompute
         return pull;
     }
 
-    inline constexpr double wholeSeconds = 20.0, aroundSeconds = 10.0;
+    inline constexpr double wholeSeconds = 5.0, aroundSeconds = 2.5;
 
     /** Where in a long recording the test signal may be: its loudest moments, at least two seconds apart, loudest first. */
     inline std::vector<juce::int64> loudest (const AudioPull& a, int count = 8)

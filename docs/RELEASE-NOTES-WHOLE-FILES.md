@@ -13,7 +13,7 @@ Memory is what the step takes over what the app holds already. "Before" is for t
 | Tonkori Notes, every voice | A spectrum 16 times the size of the audio, twice: over 40 GB | One frame at a time | 243, 66 |
 | Tonkori Notes, Find layers | The four stems in memory: 10 GB. As many chunks in the models as the Mac has cores, up to 18 GB more | On disk, and as many chunks as the Mac has room for beside the host | 66 |
 | Export MXF | The mix, twice when it was at another rate: up to 5 GB | Read along with the picture | 243, 109 |
-| Compute Spot Mic Positions | About 50 GB, or a crash, on a selection of two hours | Under 100 MB. In a selection over 20 s the clap is looked for first | 243 |
+| Compute Spot Mic Positions | About 50 GB, or a crash, on a selection of two hours | Under 250 MB. In a selection over 5 s the clap is looked for first | 243 |
 | Import B-format, Convert to Ambisonics | Up to 21 GB for third order, and more than once | 2 MB. A long file is read behind a progress window, with Cancel | 243, 78 |
 | Export B-format | 24 speakers and 16 channels in full: over 90 GB | 2 MB, with Cancel. A track is written the same way | 243, 78 |
 | Import and export ADM BW64 | Every bed and object at full length: 1.3 GB for each | 8 MB for 12 objects of an hour. An import is read once, however many objects it has | 243, 76 |

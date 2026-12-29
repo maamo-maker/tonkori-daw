@@ -495,6 +495,24 @@ namespace wholefilestest
             check (now.ok && now.dL == then.dL && now.dR == then.dR && now.x == then.x && now.y == then.y && now.confidence == then.confidence,
                    "Compute Spot Mic Positions, a selection of 2 s: Build 81's answer, to the last bit (" + fixed (now.dL, 3) + " and " + fixed (now.dR, 3) + " m)");
         }
+        // over 5 s the clap is looked for first: the same place as from the whole selection, wherever in it the clap is
+        {
+            double worst = 0;
+            int found = 0;
+            juce::String said;
+            // (few and short: Build 81's way takes much memory, and what runs after this measures it)
+            for (auto [seconds, at] : { std::pair<double, double> { 5.5, 0.05 }, { 5.5, 0.93 }, { 10.0, 0.05 }, { 10.0, 0.5 }, { 10.0, 0.93 } })
+                {
+                    const auto n = (juce::int64) (seconds * rate);
+                    const auto s = scene (n, seconds * at, false), m = scene (n, seconds * at, true);
+                    const auto now = sc::measure (s, m, 0.6, 0.0, 20.0);
+                    const auto sb = whole (s), mb = whole (m);
+                    const auto then = fx::computeSpotPosition (sb.getReadPointer (0), mb.getReadPointer (0), mb.getReadPointer (1), (int) n, rate, 0.6, 0.0, 20.0);
+                    if (now.ok && then.ok) ++found; else said << " " << fixed (seconds, 1) << " s at " << fixed (at, 2) << (now.ok ? "" : ": not found") << (then.ok ? "" : ": Build 81 did not find it");
+                    worst = juce::jmax (worst, std::abs (now.dL - then.dL), std::abs (now.dR - then.dR));
+                }
+            check (found == 5 && worst < 0.005, "A selection of 5 to 10 s, the clap near its beginning, its middle or its end: Build 81's distances, within " + fixed (worst * 1000.0, 2) + " mm" + said);
+        }
         const double minutes = longRuns() ? 120.0 : 20.0;
         const auto n = (juce::int64) (minutes * 60 * rate);
         const auto s = scene (n, minutes * 60 * 0.8 + 0.37, false), m = scene (n, minutes * 60 * 0.8 + 0.37, true);
