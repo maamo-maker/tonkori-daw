@@ -15,64 +15,84 @@
 #include "AdmMotion.h"                 // lane D: an object's movement as its Object plug-in's lanes
 #include "../model/ClipFades.h"
 #include "../model/Consolidate.h"
+#include "util/AudioPull.h"
 
 namespace tonkori::immersive::adm
 {
     inline const juce::Identifier motionType ("TKADMMOTION"), motionBlockType ("TKADMBLOCK");
 
-    /** A track's clips as they are placed (position, offset, clip gain, fades), summed, at `rate`, from time 0. */
-    inline juce::AudioBuffer<float> trackAudio (te::AudioTrack& t, int channels, double rate, juce::int64 frames, juce::StringArray& remarks)
+    /** A track's clips as they are placed (position, offset, clip gain, fades), summed, at `rate`, from time 0. What is needed of
+        the session is gathered here (message thread); the audio is then read forwards, a stretch at a time, on any thread. */
+    inline AudioPull trackPull (te::AudioTrack& t, int channels, double rate, juce::int64 frames, juce::StringArray& remarks)
     {
-        juce::AudioBuffer<float> out (std::max (1, channels), (int) frames);
-        out.clear();
+        struct Placed
+        {
+            AudioPull audio;
+            juce::int64 first = 0, last = 0;
+            double gain = 1.0, fadeIn = 0.0, fadeOut = 0.0;
+            std::function<double (double)> in, out;
+        };
+        auto clips = std::make_shared<std::vector<Placed>>();
         auto& fm = t.edit.engine.getAudioFileFormatManager().readFormatManager;
         for (auto* c : t.getClips())
         {
             auto* ac = dynamic_cast<te::AudioClipBase*> (c);
             if (ac == nullptr || ac->isMuted()) continue;
             const auto file = ac->getAudioFile().getFile();
-            std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (file));
+            std::shared_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (file));
             if (reader == nullptr) { remarks.add (t.getName() + ": " + file.getFileName() + " cannot be read"); continue; }
             if (std::abs (ac->getSpeedRatio() - 1.0) > 1e-9 || ac->getAutoTempo() || ac->getWarpTime() || ac->getIsReversed() || ac->isLooping())
                 remarks.add (t.getName() + ": " + ac->getName() + " plays stretched, looped or reversed; its audio is written as recorded");
             const auto pos = ac->getPosition();
             const double start = pos.getStart().inSeconds(), end = pos.getEnd().inSeconds(), offset = pos.getOffset().inSeconds();
-            const double gain = juce::Decibels::decibelsToGain ((double) ac->getGainDB());
             const auto fin = tonkori::fades::effective (*ac, true), fout = tonkori::fades::effective (*ac, false);
-            const double ratio = reader->sampleRate / rate;
-            const auto first = (juce::int64) std::llround (start * rate), last = std::min (frames, (juce::int64) std::llround (end * rate));
-            if (last <= first) continue;
-            const auto n = (int) (last - first);
+            Placed p;
+            p.gain = juce::Decibels::decibelsToGain ((double) ac->getGainDB());
+            p.first = (juce::int64) std::llround (start * rate);
+            p.last = std::min (frames, (juce::int64) std::llround (end * rate));
+            if (p.last <= p.first) continue;
+            p.fadeIn = fin.first.inSeconds(); p.fadeOut = fout.first.inSeconds();
+            p.in = [f = fin.second] (double x) { return f.gainAt (x); };
+            p.out = [f = fout.second] (double x) { return f.gainAt (x); };
+            auto whole = AudioPull::of (reader);
             const auto srcStart = (juce::int64) std::llround (offset * reader->sampleRate);
-            const int srcLen = (int) std::ceil (n * ratio) + 4;
-            juce::AudioBuffer<float> src ((int) reader->numChannels, srcLen);
-            src.clear();
-            reader->read (&src, 0, srcLen, srcStart, true, true);
-            juce::AudioBuffer<float> at ((int) reader->numChannels, n);
-            if (std::abs (ratio - 1.0) < 1e-12) for (int ch = 0; ch < at.getNumChannels(); ++ch) at.copyFrom (ch, 0, src, ch, 0, n);
-            else
-                for (int ch = 0; ch < at.getNumChannels(); ++ch)
-                {
-                    juce::LagrangeInterpolator li;
-                    li.process (ratio, src.getReadPointer (ch), at.getWritePointer (ch), n, srcLen, 0);
-                }
-            for (int i = 0; i < n; ++i)
+            p.audio = whole;
+            p.audio.length = juce::jmax ((juce::int64) 0, whole.length - srcStart);
+            p.audio.read = [whole, srcStart] (juce::int64 at, int n, juce::AudioBuffer<float>& to) { return whole.read (srcStart + at, n, to); };
+            if (std::abs (reader->sampleRate / rate - 1.0) >= 1e-12) p.audio = RateReader<juce::LagrangeInterpolator>::pull (p.audio, rate);
+            clips->push_back (std::move (p));
+        }
+        const int outs = std::max (1, channels);
+        return { outs, frames, rate, [clips, outs, rate, at = juce::AudioBuffer<float>()] (juce::int64 from, int count, juce::AudioBuffer<float>& out) mutable
+        {
+            out.clear (0, count);
+            for (auto& p : *clips)
             {
-                const double tc = (double) i / rate, left = (double) (n - i) / rate;
-                double g = gain;
-                if (fin.first.inSeconds() > 0 && tc < fin.first.inSeconds()) g *= fin.second.gainAt (tc / fin.first.inSeconds());
-                if (fout.first.inSeconds() > 0 && left < fout.first.inSeconds()) g *= fout.second.gainAt (left / fout.first.inSeconds());
-                for (int ch = 0; ch < out.getNumChannels(); ++ch)
+                const auto a = juce::jmax (from, p.first), z = juce::jmin (from + count, p.last);
+                if (z <= a) continue;
+                const int k = (int) (z - a), ins = p.audio.channels;
+                at.setSize (ins, k, false, false, true);
+                if (! p.audio.read (a - p.first, k, at)) return false;
+                const auto n = p.last - p.first;
+                for (int j = 0; j < k; ++j)
                 {
-                    float v;
-                    if (at.getNumChannels() == out.getNumChannels()) v = at.getSample (ch, i);
-                    else if (out.getNumChannels() == 1) { v = 0; for (int s = 0; s < at.getNumChannels(); ++s) v += at.getSample (s, i); v /= (float) at.getNumChannels(); }
-                    else v = ch < at.getNumChannels() ? at.getSample (ch, i) : 0.0f;
-                    out.addSample (ch, (int) first + i, (float) (v * g));
+                    const auto i = a - p.first + j;
+                    const double tc = (double) i / rate, left = (double) (n - i) / rate;
+                    double g = p.gain;
+                    if (p.fadeIn > 0 && tc < p.fadeIn) g *= p.in (tc / p.fadeIn);
+                    if (p.fadeOut > 0 && left < p.fadeOut) g *= p.out (left / p.fadeOut);
+                    for (int ch = 0; ch < outs; ++ch)
+                    {
+                        float v;
+                        if (ins == outs) v = at.getSample (ch, j);
+                        else if (outs == 1) { v = 0; for (int q = 0; q < ins; ++q) v += at.getSample (q, j); v /= (float) ins; }
+                        else v = ch < ins ? at.getSample (ch, j) : 0.0f;
+                        out.addSample (ch, (int) (a - from) + j, (float) (v * g));
+                    }
                 }
             }
-        }
-        return out;
+            return true;
+        } };
     }
 
     inline te::AudioTrack* trackFor (te::Edit& edit, const juce::var& id)
@@ -82,8 +102,8 @@ namespace tonkori::immersive::adm
         return nullptr;
     }
 
-    /** The scene's beds and objects, and their tracks' audio, as an ADM document. */
-    inline bool fromScene (te::Edit& edit, double rate, Document& d, juce::AudioBuffer<float>& audio, Report& report)
+    /** The scene's beds and objects, and their tracks' audio (read forwards, a stretch at a time), as an ADM document. */
+    inline bool fromScene (te::Edit& edit, double rate, Document& d, AudioPull& audio, Report& report)
     {
         report = {};
         d = {};
@@ -143,15 +163,19 @@ namespace tonkori::immersive::adm
             d.objects.push_back (obj);
         }
         if (d.beds.empty() && d.objects.empty()) { report.error = "this session has no Tonkori Immersive beds or objects"; return false; }
-        audio.setSize (next, (int) frames);
-        audio.clear();
-        int ch = 0;
-        for (auto& [t, n] : sources)
+        auto tracks = std::make_shared<std::vector<AudioPull>>();
+        for (auto& [t, n] : sources) tracks->push_back (trackPull (*t, n, rate, frames, report.remarks));
+        audio = { next, frames, rate, [tracks] (juce::int64 start, int n, juce::AudioBuffer<float>& to)
         {
-            const auto a = trackAudio (*t, n, rate, frames, report.remarks);
-            for (int c = 0; c < n; ++c) audio.copyFrom (ch + c, 0, a, c, 0, (int) frames);
-            ch += n;
-        }
+            int ch = 0;
+            for (auto& t : *tracks)
+            {
+                juce::AudioBuffer<float> its (to.getArrayOfWritePointers() + ch, t.channels, n);
+                if (! t.read (start, n, its)) return false;
+                ch += t.channels;
+            }
+            return true;
+        } };
         report.beds = (int) d.beds.size();
         report.objects = (int) d.objects.size();
         for (auto& o : d.objects) report.blocks += (int) o.blocks.size();
@@ -160,39 +184,92 @@ namespace tonkori::immersive::adm
         return true;
     }
 
-    /** The document as tracks after the last track, from `at`, each with its audio in `folder` and its place in the scene.
-        The caller opens the undo transaction. Returns the tracks made. */
-    inline int toScene (te::Edit& edit, const Document& d, const juce::AudioBuffer<float>& audio, const juce::File& folder, const juce::String& stem,
-                        te::TimePosition at, Report& report)
+    /** The same with the audio in memory. */
+    inline bool fromScene (te::Edit& edit, double rate, Document& d, juce::AudioBuffer<float>& audio, Report& report)
+    {
+        AudioPull pull;
+        if (! fromScene (edit, rate, d, pull, report)) return false;
+        audio.setSize (pull.channels, (int) pull.length);
+        return pull.read (0, (int) pull.length, audio);
+    }
+
+    /** The files of a document's beds and objects, beside the session: written in one pass through its audio, however many there
+        are. Any thread. */
+    struct SceneFiles
+    {
+        std::vector<juce::File> beds, objects;              // no file: it could not be written
+        juce::int64 length = 0;
+        bool cancelled = false;
+    };
+
+    inline SceneFiles writeSceneFiles (const Document& d, const AudioPull& audio, const juce::File& folder, const juce::String& stem, const std::function<bool (double)>& progress = {})
+    {
+        struct Out { juce::File file; std::vector<int> tracks; std::unique_ptr<juce::AudioFormatWriter> writer; juce::AudioBuffer<float> own; };
+        folder.createDirectory();
+        std::vector<Out> outs;
+        const auto begin = [&] (const juce::String& name, std::vector<int> tracks)
+        {
+            Out o;
+            o.file = folder.getNonexistentChildFile (juce::File::createLegalFileName (stem + " - " + name), ".wav", false);
+            o.tracks = std::move (tracks);
+            auto file = std::make_unique<juce::FileOutputStream> (o.file, 1 << 16);
+            if (file->openedOk())
+            {
+                std::unique_ptr<juce::OutputStream> os = std::move (file);
+                juce::WavAudioFormat wav;
+                o.writer = wav.createWriterFor (os, juce::AudioFormatWriterOptions{}.withSampleRate (d.sampleRate).withNumChannels ((int) o.tracks.size()).withBitsPerSample (24));
+            }
+            outs.push_back (std::move (o));
+        };
+        for (auto& b : d.beds) begin (b.name, b.tracks);
+        for (auto& o : d.objects) begin (o.name, { o.track });
+        bool failed = false;
+        const bool whole = audio.each ([&] (const juce::AudioBuffer<float>& b, juce::int64, int n)
+        {
+            for (auto& o : outs)
+            {
+                if (o.writer == nullptr) continue;
+                o.own.setSize ((int) o.tracks.size(), n, false, false, true);
+                for (size_t i = 0; i < o.tracks.size(); ++i)
+                    if (o.tracks[i] < audio.channels) o.own.copyFrom ((int) i, 0, b, o.tracks[i], 0, n);
+                    else o.own.clear ((int) i, 0, n);
+                if (! o.writer->writeFromAudioSampleBuffer (o.own, 0, n)) o.writer = nullptr;
+            }
+            return true;
+        }, progress, &failed);
+        SceneFiles r;
+        r.length = audio.length;
+        r.cancelled = ! whole && ! failed;
+        for (size_t i = 0; i < outs.size(); ++i)
+        {
+            auto& o = outs[i];
+            const bool good = whole && o.writer != nullptr && o.writer->flush();
+            o.writer = nullptr;
+            if (! good) { o.file.deleteFile(); o.file = juce::File(); }
+            (i < d.beds.size() ? r.beds : r.objects).push_back (o.file);
+        }
+        return r;
+    }
+
+    /** The document as tracks after the last track, from `at`, each with its file and its place in the scene. The caller opens
+        the undo transaction. Returns the tracks made. */
+    inline int toScene (te::Edit& edit, const Document& d, const SceneFiles& files, te::TimePosition at, Report& report)
     {
         auto* um = &edit.getUndoManager();
-        folder.createDirectory();
         int made = 0;
-        auto writeWav = [&] (const juce::String& name, const std::vector<int>& tracks) -> juce::File
-        {
-            auto f = folder.getNonexistentChildFile (juce::File::createLegalFileName (stem + " - " + name), ".wav", false);
-            juce::AudioBuffer<float> b ((int) tracks.size(), audio.getNumSamples());
-            for (size_t i = 0; i < tracks.size(); ++i)
-                if (tracks[i] < audio.getNumChannels()) b.copyFrom ((int) i, 0, audio, tracks[i], 0, audio.getNumSamples());
-                else b.clear ((int) i, 0, audio.getNumSamples());
-            std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream> (f);
-            juce::WavAudioFormat wav;
-            auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions{}.withSampleRate (d.sampleRate).withNumChannels (b.getNumChannels()).withBitsPerSample (24));
-            if (w == nullptr || ! w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples())) return {};
-            return f;
-        };
         auto newTrack = [&] (const juce::String& name, const juce::File& f) -> te::AudioTrack*
         {
             auto track = edit.insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAllTracks (edit).getLast()), nullptr);
             if (track == nullptr) return nullptr;
             track->setName (name);
-            const auto len = te::TimeDuration::fromSeconds ((double) audio.getNumSamples() / d.sampleRate);
+            const auto len = te::TimeDuration::fromSeconds ((double) files.length / d.sampleRate);
             if (track->insertWaveClip (name, f, { { at, at + len }, te::TimeDuration() }, false) == nullptr) return nullptr;
             return track.get();
         };
-        for (auto& b : d.beds)
+        for (size_t i = 0; i < d.beds.size() && i < files.beds.size(); ++i)
         {
-            const auto f = writeWav (b.name, b.tracks);
+            const auto& b = d.beds[i];
+            const auto f = files.beds[i];
             if (f == juce::File()) { report.remarks.add (b.name + ": its audio could not be written"); continue; }
             auto* t = newTrack (b.name, f);
             if (t == nullptr) continue;
@@ -201,9 +278,10 @@ namespace tonkori::immersive::adm
             if (! known) bed.appendChild (b.layout.toState(), um);
             ++made;
         }
-        for (auto& o : d.objects)
+        for (size_t i = 0; i < d.objects.size() && i < files.objects.size(); ++i)
         {
-            const auto f = writeWav (o.name, { o.track });
+            const auto& o = d.objects[i];
+            const auto f = files.objects[i];
             if (f == juce::File()) { report.remarks.add (o.name + ": its audio could not be written"); continue; }
             auto* t = newTrack (o.name, f);
             if (t == nullptr) continue;
@@ -244,5 +322,12 @@ namespace tonkori::immersive::adm
         report.tracks = made;
         report.ok = true;
         return made;
+    }
+
+    /** The same from audio in memory. */
+    inline int toScene (te::Edit& edit, const Document& d, const juce::AudioBuffer<float>& audio, const juce::File& folder, const juce::String& stem,
+                        te::TimePosition at, Report& report)
+    {
+        return toScene (edit, d, writeSceneFiles (d, AudioPull::of (audio, d.sampleRate), folder, stem), at, report);
     }
 }

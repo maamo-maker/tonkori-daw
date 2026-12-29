@@ -92,7 +92,7 @@ namespace polytest
         const double want[] = { 261.6256, 329.6276, 391.9954 };
         for (size_t i = 0; i < 3; ++i)
         {
-            auto f = a.notes[i].f0;
+            std::vector<float> f (a.notes[i].f0.begin(), a.notes[i].f0.end());
             std::nth_element (f.begin(), f.begin() + (long) f.size() / 2, f.end());
             steady = steady && std::abs (1200.0 * std::log2 (f[f.size() / 2] / want[i])) < 5.0;
         }

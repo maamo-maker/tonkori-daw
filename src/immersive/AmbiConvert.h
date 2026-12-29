@@ -64,44 +64,45 @@ namespace tonkori::immersive::convert
         return src.getFileNameWithoutExtension() + (o.format == bformat::Format::fuma ? " FuMa O" : " ambiX O") + juce::String (juce::jlimit (1, ambi::maxOrder, o.order));
     }
 
-    /** Reads an audio file Tonkori can open; false with the reason. */
-    inline bool readAudio (const juce::File& src, juce::AudioBuffer<float>& b, double& rate, juce::String& error)
+    /** Opens an audio file Tonkori can read; false with the reason. */
+    inline bool openAudio (const juce::File& src, AudioPull& in, juce::String& error)
     {
         juce::AudioFormatManager formats;
         formats.registerBasicFormats();
-        std::unique_ptr<juce::AudioFormatReader> r (src.existsAsFile() ? formats.createReaderFor (src) : nullptr);
+        std::shared_ptr<juce::AudioFormatReader> r (src.existsAsFile() ? formats.createReaderFor (src) : nullptr);
         if (r == nullptr) { error = src.getFileName() + " is not an audio file Tonkori can read"; return false; }
         if (r->numChannels < 1 || r->numChannels > 2) { error = src.getFileName() + " has " + juce::String ((int) r->numChannels) + " channels: Convert to Ambisonics takes mono or stereo files"; return false; }
-        if (r->lengthInSamples > std::numeric_limits<int>::max()) { error = src.getFileName() + " is too long"; return false; }
-        b.setSize ((int) r->numChannels, (int) r->lengthInSamples);
-        r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
-        rate = r->sampleRate;
+        in = AudioPull::of (r);
         return true;
     }
 
-    /** Converts `src` into `folder` (a new file each time). */
-    inline Result convertFile (const juce::File& src, const juce::File& folder, const Options& o)
+    /** Converts `src` into `folder` (a new file each time), a stretch at a time. Any thread. */
+    inline Result convertFile (const juce::File& src, const juce::File& folder, const Options& o, const std::function<bool (double)>& progress = {})
     {
         Result r;
-        juce::AudioBuffer<float> in;
-        double rate = 0;
-        if (! readAudio (src, in, rate, r.error)) return r;
-        auto acn = encode (in, o, r.error);
-        if (r.error.isNotEmpty()) { r.error = src.getFileName() + ": " + r.error; return r; }
+        AudioPull in;
+        if (! openAudio (src, in, r.error)) return r;
         if (! folder.isDirectory() && ! folder.createDirectory()) { r.error = "Cannot make the folder " + folder.getFullPathName(); return r; }
         const auto dest = folder.getNonexistentChildFile (stem (src, o), o.format == bformat::Format::fuma ? ".amb" : ".wav", true);
-        if (auto err = bformat::writeAs (dest, acn, rate, o.format); err.isNotEmpty()) { dest.deleteFile(); r.error = err; return r; }
-        r.file = dest;
+        const AudioPull acn { ambi::channelsForOrder (juce::jlimit (1, ambi::maxOrder, o.order)), in.length, in.rate, [&in, &o] (juce::int64 start, int n, juce::AudioBuffer<float>& to)
+        {
+            juce::AudioBuffer<float> own (in.channels, n);
+            if (! in.read (start, n, own)) return false;
+            juce::String error;
+            const auto out = encode (own, o, error);
+            for (int c = 0; c < out.getNumChannels(); ++c) to.copyFrom (c, 0, out, c, 0, n);
+            return error.isEmpty();
+        } };
+        r.error = bformat::writeAll (dest, acn, o.format, progress);
+        if (r.error.isEmpty()) r.file = dest;
+        else if (r.error != "cancelled") r.error = src.getFileName() + ": " + r.error;
         return r;
     }
 
-    /** Converts `src` into the session's audio folder as ambiX and places it on a new track, made an ambisonic bed of the
-        order chosen, at `at`. */
-    inline bformat::ImportResult addToSession (te::Edit& e, const juce::File& src, const juce::File& audioFolder, Options o, te::TimePosition at, juce::UndoManager* um)
+    /** Message thread: a converted file on a new track, made an ambisonic bed of its order, at `at`. */
+    inline bformat::ImportResult placeInSession (te::Edit& e, const Result& c, const juce::File& src, te::TimePosition at, juce::UndoManager* um)
     {
         bformat::ImportResult r;
-        o.format = bformat::Format::ambiX;
-        const auto c = convertFile (src, audioFolder, o);
         if (c.error.isNotEmpty()) { r.error = c.error; return r; }
         juce::AudioFormatManager formats;
         formats.registerBasicFormats();
@@ -119,5 +120,13 @@ namespace tonkori::immersive::convert
         if (engine::makeAmbisonicBed (e, *t, channels, um, bedError) == nullptr) { r.error = bedError; return r; }
         r.track = t.get();
         return r;
+    }
+
+    /** Converts `src` into the session's audio folder as ambiX and places it on a new track, made an ambisonic bed of the
+        order chosen, at `at`. */
+    inline bformat::ImportResult addToSession (te::Edit& e, const juce::File& src, const juce::File& audioFolder, Options o, te::TimePosition at, juce::UndoManager* um)
+    {
+        o.format = bformat::Format::ambiX;
+        return placeInSession (e, convertFile (src, audioFolder, o), src, at, um);
     }
 }

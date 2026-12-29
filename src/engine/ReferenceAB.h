@@ -2,13 +2,15 @@
 
 #include <JuceHeader.h>
 #include "Loudness.h"
+#include "util/DiskAudio.h"
 
 /*  The reference strip (Build 52, row 7): a reference recording beside the mix, A/B at the monitor, its loudness
     matched to the mix's. Neumann names the reference strip without describing it, and TotalMix FX already runs the
     control room, so this is the interpretation, recorded in the release notes:
 
-    - A reference track is read whole into memory at the device rate (resampled once when it loads, off the audio
-      thread), and its integrated loudness (ITU-R BS.1770) measured once.
+    - A reference track of any length is read once, off the audio thread, a stretch at a time: brought to the device
+      rate into a working file (util/DiskAudio.h), from which it plays, and its integrated loudness (ITU-R BS.1770)
+      measured on the way.
     - It plays in step with the session: when the transport starts or moves, it starts from the session position minus
       its offset, and loops over its own length.
     - A/B: B replaces the mix on the monitored outputs after the master chain and the meters (the meters keep reading
@@ -25,37 +27,42 @@ namespace tonkori::reference
     {
         juce::String name;
         juce::File file;
-        juce::AudioBuffer<float> audio;        // stereo, at `rate`
+        std::shared_ptr<DiskAudio> audio;      // stereo, at `rate`
         double rate = 48000;
         double lufs = -std::numeric_limits<double>::infinity();
-        double seconds() const { return audio.getNumSamples() / rate; }
+        double seconds() const { return (double) audio->getNumSamples() / rate; }
     };
 
-    /** Reads a file to stereo at `rate` and measures it. Null if it cannot be read or is empty. */
-    inline std::shared_ptr<Track> load (const juce::File& f, juce::AudioFormatManager& formats, double rate, juce::String* error = nullptr)
+    /** Reads a file to stereo at `rate` and measures it. Null if it cannot be read, is empty, has no room on the disk, or
+        `keepGoing` says no (then with no error). */
+    inline std::shared_ptr<Track> load (const juce::File& f, juce::AudioFormatManager& formats, double rate, juce::String* error = nullptr, const std::function<bool (double)>& keepGoing = {})
     {
-        std::unique_ptr<juce::AudioFormatReader> r (formats.createReaderFor (f));
-        if (r == nullptr || r->lengthInSamples <= 0) { if (error) *error = "Cannot read " + f.getFileName(); return {}; }
-        if (r->lengthInSamples > (juce::int64) (r->sampleRate * 60 * 30)) { if (error) *error = f.getFileName() + " is longer than 30 minutes"; return {}; }
-        juce::AudioBuffer<float> src (2, (int) r->lengthInSamples);
-        r->read (&src, 0, (int) r->lengthInSamples, 0, true, true);             // mono plays on both sides
+        const auto fail = [error] (const juce::String& s) { if (error) *error = s; return std::shared_ptr<Track>(); };
+        std::shared_ptr<juce::AudioFormatReader> r (formats.createReaderFor (f));
+        if (r == nullptr || r->lengthInSamples <= 0 || r->sampleRate <= 0) return fail ("Cannot read " + f.getFileName());
+        AudioPull in { 2, r->lengthInSamples, r->sampleRate, [r] (juce::int64 start, int n, juce::AudioBuffer<float>& to)
+                       { return r->read (&to, 0, n, start, true, true); } };             // mono plays on both sides
+        if (std::abs (r->sampleRate - rate) >= 0.5) in = RateReader<juce::WindowedSincInterpolator>::pull (in, rate);
+
         auto t = std::make_shared<Track>();
         t->name = f.getFileNameWithoutExtension();
         t->file = f;
         t->rate = rate;
-        if (std::abs (r->sampleRate - rate) < 0.5) t->audio = std::move (src);
-        else
+        juce::String why;
+        t->audio = DiskAudio::create (2, in.length, rate, &why);
+        if (t->audio == nullptr) return fail (f.getFileName() + ": " + why);
+        loudness::LoudnessCore core;
+        loudness::LoudnessStats stats;
+        core.prepare (rate, 2);
+        bool failed = false, full = false;
+        const bool whole = in.each ([&] (const juce::AudioBuffer<float>& b, juce::int64 at, int n)
         {
-            const double ratio = r->sampleRate / rate;
-            const int out = (int) std::ceil (src.getNumSamples() / ratio);
-            t->audio.setSize (2, out);
-            for (int ch = 0; ch < 2; ++ch)
-            {
-                juce::WindowedSincInterpolator interp;
-                interp.process (ratio, src.getReadPointer (ch), t->audio.getWritePointer (ch), out, src.getNumSamples(), 0);
-            }
-        }
-        t->lufs = loudness::analyse (t->audio, rate).integrated;
+            if (! t->audio->write (at, b, 0, n)) { full = true; return false; }
+            core.process (b.getArrayOfReadPointers(), 2, n, [&] (double ms, float tp) { stats.addSubBlock (ms, tp); });
+            return true;
+        }, keepGoing, &failed);
+        if (! whole) return fail (failed ? (full ? f.getFileName() + ": the Mac's own disk is full" : "Cannot read " + f.getFileName()) : juce::String());
+        t->lufs = stats.integrated();
         return t;
     }
 
@@ -93,8 +100,14 @@ namespace tonkori::reference
         std::atomic<float> gainDb { 0.0f };       // set from matchDb while matching
         std::atomic<bool> playing { false };
 
-        /** Message thread: the transport started or moved: play from this session time (offset already taken off). */
-        void syncTo (double referenceSeconds) { pendingSync.store (referenceSeconds); }
+        /** Message thread: the transport started or moved: play from this session time (offset already taken off). What is
+            heard first is read in here, so that it is there. */
+        void syncTo (double referenceSeconds)
+        {
+            if (auto t = getTrack(); t != nullptr && t->audio->getNumSamples() > 0 && referenceSeconds >= 0)
+                t->audio->ready ((juce::int64) std::fmod (referenceSeconds * t->rate, (double) t->audio->getNumSamples()));
+            pendingSync.store (referenceSeconds);
+        }
         double positionSeconds() const { auto t = getTrack(); return t != nullptr ? (double) position.load() / t->rate : 0.0; }
 
         void prepare (double sampleRate)
@@ -110,14 +123,16 @@ namespace tonkori::reference
             if (target == 0.0f && mixB == 0.0f) return;
             const juce::SpinLock::ScopedTryLockType sl (lock);
             const Track* t = sl.isLocked() ? track.get() : nullptr;
-            if (t == nullptr || t->audio.getNumSamples() == 0 || std::abs (t->rate - rate) > 0.5) { mixB = 0.0f; return; }
+            if (t == nullptr || t->audio->getNumSamples() == 0 || std::abs (t->rate - rate) > 0.5) { mixB = 0.0f; return; }
             if (const double s = pendingSync.exchange (-1.0); s >= 0.0)
-                position = (juce::int64) std::fmod (s * t->rate, (double) t->audio.getNumSamples());
+                position = (juce::int64) std::fmod (s * t->rate, (double) t->audio->getNumSamples());
             const float g = juce::Decibels::decibelsToGain (gainDb.load());
             const bool moving = playing.load();
-            const int n = io.getNumSamples(), len = t->audio.getNumSamples();
+            const int n = io.getNumSamples();
+            const auto len = t->audio->getNumSamples();
             const int chans = juce::jmin (numChannels, 2, io.getNumChannels() - first);
             auto pos = position.load();
+            t->audio->playing (pos);
             for (int i = 0; i < n; ++i)
             {
                 if (mixB < target) mixB = juce::jmin (target, mixB + fadeStep);
@@ -125,7 +140,7 @@ namespace tonkori::reference
                 for (int c = 0; c < chans; ++c)
                 {
                     auto* d = io.getWritePointer (first + c);
-                    const float ref = moving ? t->audio.getSample (c, (int) pos) * g : 0.0f;
+                    const float ref = moving ? t->audio->sample (c, pos) * g : 0.0f;
                     d[i] = d[i] * (1.0f - mixB) + ref * mixB;
                 }
                 if (moving && ++pos >= len) pos = 0;

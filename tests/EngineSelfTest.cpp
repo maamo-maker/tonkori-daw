@@ -724,6 +724,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "UniformTrackTests.inc"          // one kind of track, any routing (group 238; uses the freeze tests' helpers)
 #include "StemsLongTests.inc"             // Separate Stems on clips of any length, and the memory guard of every job (group 241)
 #include "StretchLongTests.inc"           // Detect Tempo, Warp and Time and Pitch on clips of any length (group 242)
+#include "WholeFilesTests.inc"            // the reference strip, Notes, MXF, spot mics, ambisonics and ADM on files of any length (group 243)
 #include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 #include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
@@ -859,6 +860,11 @@ int main (int argc, char* argv[])
         {
             std::cout << "[242] Detect Tempo, Warp and Time and Pitch on clips of any length: read a stretch at a time, under the guard, with Cancel, and the same result" << std::endl;
             stretchlongtest::tests (engine, dir);
+        };
+        auto wholeFilesGroup = [&]
+        {
+            std::cout << "[243] Files of any length, read a stretch at a time: the reference strip, Tonkori Notes, the MXF mix, spot mic positions, ambisonics and ADM in and out; the same results" << std::endl;
+            wholefilestest::tests (engine, dir);
         };
         auto fxGroups = [&] (bool all)
         {
@@ -1680,6 +1686,7 @@ int main (int argc, char* argv[])
             }
             if (only.contains ("241")) stemsLongGroup();             // (the full run does it near the start: see there)
             if (only.contains ("242")) stretchLongGroup();
+            if (only.contains ("243")) wholeFilesGroup();
             if (all || only.contains ("239"))
             {
                 std::cout << "[239] Backups and autosaves: each session lists, goes back to and tidies up its own" << std::endl;
@@ -1777,7 +1784,8 @@ int main (int argc, char* argv[])
         // First, while this process is small. By the end the self-test holds nearly 7 GB of the build Mac's 8, and a language
         // model beside that is a case the app itself declines: the engine took nine times as long there, and went silent.
         llmHelperGroup();
-        stretchLongGroup();                  // it measures memory: while there is little of it held
+        wholeFilesGroup();                   // it measures memory: while there is little of it held
+        stretchLongGroup();                  // and so does this one
         stemsLongGroup();                    // and so does this one, which runs the real stem models where they are: for the same reason
 
         std::cout << "[1] Null tests (render through track + master at unity)" << std::endl;

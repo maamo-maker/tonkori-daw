@@ -20,11 +20,16 @@ void MainComponent::importAdmFile (const juce::File& f)
     if (edit == nullptr) return;
     adm::Document d;
     adm::Report r;
-    juce::AudioBuffer<float> audio;
-    if (! adm::readFile (f, d, &audio, r)) { statusBar.flashMessage ("Could not import " + f.getFileName() + ": " + r.error); return; }
+    tonkori::AudioPull audio;                       // read and written a stretch at a time: a film's is 100 GB and more
+    if (! adm::openFile (f, d, &audio, r)) { statusBar.flashMessage ("Could not import " + f.getFileName() + ": " + r.error); return; }
+    adm::SceneFiles files;
+    const auto folder = tonkori::consolidate::audioFolder (*edit);
+    runLong ("Importing " + f.getFileName(), audio.seconds(), [&] (const std::function<bool (double)>& progress) { files = adm::writeSceneFiles (d, audio, folder, f.getFileNameWithoutExtension(), progress); });
+    if (edit == nullptr) return;
+    if (files.cancelled) { statusBar.flashMessage ("Import cancelled: nothing was added to the session"); return; }
     edit->getUndoManager().beginNewTransaction ("Import ADM BW64");
     adm::Report placed;
-    const int n = adm::toScene (*edit, d, audio, tonkori::consolidate::audioFolder (*edit), f.getFileNameWithoutExtension(), insertMarker(), placed);
+    const int n = adm::toScene (*edit, d, files, insertMarker(), placed);
     for (auto& x : placed.remarks) r.remarks.add (x);
     statusBar.flashMessage ("Imported " + juce::String (n) + (n == 1 ? " track" : " tracks") + " from " + f.getFileName() + " (" + r.summary() + ")");
 }
@@ -48,9 +53,12 @@ void MainComponent::exportAdmTo (juce::File f)
     if (! f.hasFileExtension ("wav;bw64")) f = f.withFileExtension ("wav");
     adm::Document d;
     adm::Report r, w;
-    juce::AudioBuffer<float> audio;
+    tonkori::AudioPull audio;
     if (! adm::fromScene (*edit, 48000.0, d, audio, r)) { statusBar.flashMessage ("Nothing to export as ADM: " + r.error); return; }
-    if (! adm::writeFile (d, audio, 24, f, w)) { statusBar.flashMessage ("Could not write " + f.getFileName() + ": " + w.error); return; }
+    bool ok = false;
+    runLong ("Export ADM: writing " + f.getFileName(), audio.seconds(), [&] (const std::function<bool (double)>& progress) { ok = adm::writeFile (d, audio, 24, f, w, progress); });
+    if (! ok && w.error == "cancelled") { statusBar.flashMessage ("ADM export cancelled: the unfinished file was removed"); return; }
+    if (! ok) { statusBar.flashMessage ("Could not write " + f.getFileName() + ": " + w.error); return; }
     for (auto& x : r.remarks) w.remarks.add (x);
     statusBar.flashMessage ("ADM BW64 written: " + f.getFileName() + ", 48 kHz 24-bit (" + w.summary() + ")");
 }

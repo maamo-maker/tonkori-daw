@@ -1,6 +1,10 @@
 #pragma once
 
-#include <JuceHeader.h>
+#if __has_include(<JuceHeader.h>)
+ #include <JuceHeader.h>
+#else
+ #include <juce_gui_basics/juce_gui_basics.h>
+#endif
 #include "engine/PerfWatch.h"
 #include <thread>
 #if JUCE_MAC

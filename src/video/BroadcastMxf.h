@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../util/AudioPull.h"
 #include "Video.h"
 
 /*  Build 57: broadcast MXF video, the three the plan names.
@@ -41,4 +42,7 @@ namespace tonkori::video::broadcast
     void frameFormat (const Params&, int& width, int& height, int& rateNum, int& rateDen);
 
     bool exportMxf (const Params&, std::function<bool (double)> progress, juce::String& error);
+
+    /** The mix as an MXF carries it, at 48 kHz, read forwards along with the picture (no channels: it cannot be read). */
+    AudioPull mixAt48k (const juce::File& wav);
 }

@@ -4,6 +4,7 @@
 // BW64, RF64 and RIFF/WAVE, with or without ds64; PCM at 16, 24 and 32 bits, 32-bit float, and WAVE_FORMAT_EXTENSIBLE.
 
 #include <JuceHeader.h>
+#include "util/AudioPull.h"
 #include <cstring>
 #include <limits>
 #include <map>
@@ -52,15 +53,16 @@ namespace tonkori::immersive::bw64
         }
     }
 
-    /** Writes the channels of `audio` as BW64 with ds64; chna and axml when given. 16, 24 or 32-bit PCM, or 32-bit float. */
-    inline bool write (const juce::File& f, const juce::AudioBuffer<float>& audio, double rate, int bits, bool asFloat,
-                       const juce::String& axml, const std::vector<ChnaEntry>& chna, juce::String& error)
+    /** Writes the channels of `audio` as BW64 with ds64, a stretch at a time; chna and axml when given. 16, 24 or 32-bit PCM, or
+        32-bit float. A file that was not written to its end is removed ("cancelled" when `progress` said so). */
+    inline bool write (const juce::File& f, const AudioPull& audio, double rate, int bits, bool asFloat,
+                       const juce::String& axml, const std::vector<ChnaEntry>& chna, juce::String& error, const std::function<bool (double)>& progress = {})
     {
         using namespace detail;
         if (bits != 16 && bits != 24 && bits != 32) { error = "BW64 is written at 16, 24 or 32 bits"; return false; }
         asFloat = asFloat && bits == 32;
-        const int channels = std::max (1, audio.getNumChannels());
-        const juce::int64 frames = audio.getNumSamples();
+        const int channels = std::max (1, audio.channels);
+        const juce::int64 frames = audio.length;
         const int bytes = bits / 8;
         const juce::uint64 dataSize = (juce::uint64) frames * (juce::uint64) (channels * bytes);
         const juce::uint32 chnaSize = chna.empty() ? 0u : (juce::uint32) (4 + 40 * chna.size());
@@ -70,7 +72,8 @@ namespace tonkori::immersive::bw64
                                       + 8 + padded (dataSize);
 
         f.deleteFile();
-        juce::FileOutputStream o (f);
+        auto file = std::make_unique<juce::FileOutputStream> (f, 1 << 18);
+        auto& o = *file;
         if (! o.openedOk()) { error = "the file cannot be written"; return false; }
         id (o, "BW64"); u32 (o, 0xffffffffu); id (o, "WAVE");
         id (o, "ds64"); u32 (o, 28); u64 (o, riffSize); u64 (o, dataSize); u64 (o, (juce::uint64) frames); u32 (o, 0);
@@ -97,31 +100,46 @@ namespace tonkori::immersive::bw64
             if (axmlSize & 1) o.writeByte (0);
         }
         id (o, "data"); u32 (o, 0xffffffffu);
-        std::vector<char> row ((size_t) (channels * bytes));
-        for (juce::int64 i = 0; i < frames; ++i)
+        std::vector<char> row;
+        bool failed = false;
+        const bool whole = audio.each ([&] (const juce::AudioBuffer<float>& b, juce::int64, int n)
         {
-            char* p = row.data();
+          row.resize ((size_t) n * (size_t) (channels * bytes));
+          char* p = row.data();
+          for (int i = 0; i < n; ++i)
             for (int c = 0; c < channels; ++c)
             {
-                const float x = c < audio.getNumChannels() ? audio.getSample (c, (int) i) : 0.0f;
+                const float x = c < audio.channels ? b.getSample (c, i) : 0.0f;
                 if (asFloat) { float v = x; std::memcpy (p, &v, 4); p += 4; continue; }          // little-endian hosts (Apple silicon, x86)
                 const double scale = bits == 16 ? 32768.0 : bits == 24 ? 8388608.0 : 2147483648.0;
                 const auto v = (juce::int64) juce::jlimit (-scale, scale - 1.0, std::round ((double) x * scale));
-                for (int b = 0; b < bytes; ++b) *p++ = (char) ((v >> (8 * b)) & 0xff);
+                for (int k = 0; k < bytes; ++k) *p++ = (char) ((v >> (8 * k)) & 0xff);
             }
-            o.write (row.data(), row.size());
-        }
-        if (dataSize & 1) o.writeByte (0);
+          return o.write (row.data(), row.size());
+        }, progress, &failed);
+        if (whole && (dataSize & 1)) o.writeByte (0);
         o.flush();
-        if (o.getStatus().failed()) { error = "the file cannot be written: " + o.getStatus().getErrorMessage(); return false; }
-        return true;
+        if (o.getStatus().failed()) error = "the file cannot be written: " + o.getStatus().getErrorMessage();
+        else if (! whole) error = failed ? "a track's audio cannot be read to its end" : "cancelled";
+        else return true;
+        file = nullptr;
+        f.deleteFile();
+        return false;
     }
 
-    /** Reads a BW64, RF64 or RIFF/WAVE file's format, chna and axml, and (when `audio` is given) its samples. */
-    inline bool read (const juce::File& f, Info& info, juce::AudioBuffer<float>* audio, juce::String& error)
+    inline bool write (const juce::File& f, const juce::AudioBuffer<float>& audio, double rate, int bits, bool asFloat,
+                       const juce::String& axml, const std::vector<ChnaEntry>& chna, juce::String& error)
+    {
+        return write (f, AudioPull::of (audio, rate), rate, bits, asFloat, axml, chna, error);
+    }
+
+    /** Reads a BW64, RF64 or RIFF/WAVE file's format, chna and axml, and (when `pull` is given) opens its samples, to be read a
+        stretch at a time. */
+    inline bool open (const juce::File& f, Info& info, AudioPull* pull, juce::String& error)
     {
         info = {};
-        juce::FileInputStream in (f);
+        const auto file = std::make_shared<juce::FileInputStream> (f);
+        auto& in = *file;
         if (! in.openedOk()) { error = "the file cannot be opened"; return false; }
         const auto total = in.getTotalLength();
         char hdr[12] = {};
@@ -217,34 +235,59 @@ namespace tonkori::immersive::bw64
         if (info.bits != 16 && info.bits != 24 && info.bits != 32 && ! (info.isFloat && info.bits == 64)) { error = juce::String (info.bits) + "-bit audio is not read"; return false; }
         info.frames = (juce::int64) (dataSize / (juce::uint64) blockAlign);
 
-        if (audio != nullptr)
+        if (pull != nullptr)
         {
-            if (info.frames > std::numeric_limits<int>::max()) { error = "the file is too long to read at once"; return false; }
-            audio->setSize (info.channels, (int) info.frames);
-            in.setPosition (dataStart);
-            const int bytes = info.bits / 8;
-            std::vector<char> row ((size_t) blockAlign);
-            for (juce::int64 i = 0; i < info.frames; ++i)
+            const int channels = info.channels, bytes = info.bits / 8;
+            const bool isFloat = info.isFloat;
+            const auto frames = info.frames;
+            *pull = { channels, frames, info.rate, [file, dataStart, blockAlign, channels, bytes, isFloat, frames, row = std::vector<char>()] (juce::int64 start, int n, juce::AudioBuffer<float>& to) mutable
             {
-                if (in.read (row.data(), blockAlign) != blockAlign) { error = "the audio is cut short"; return false; }
-                const char* p = row.data();
-                for (int c = 0; c < info.channels; ++c, p += bytes)
+                to.clear (0, n);
+                const auto a = juce::jlimit ((juce::int64) 0, frames, start), z = juce::jlimit (a, frames, start + n);
+                if (a == z) return true;
+                if (const auto at = dataStart + a * blockAlign; file->getPosition() != at && ! file->setPosition (at)) return false;
+                constexpr int piece = 4096;
+                row.resize ((size_t) piece * (size_t) blockAlign);
+                for (auto k = a; k < z;)
                 {
-                    float v = 0;
-                    if (info.isFloat && bytes == 4) { std::memcpy (&v, p, 4); v = juce::ByteOrder::swapIfBigEndian (v); }
-                    else if (info.isFloat && bytes == 8) { double d; std::memcpy (&d, p, 8); v = (float) d; }
-                    else
+                    const int now = (int) juce::jmin ((juce::int64) piece, z - k);
+                    if (file->read (row.data(), now * blockAlign) != now * blockAlign) return false;
+                    for (int i = 0; i < now; ++i)
                     {
-                        juce::int64 s = 0;
-                        for (int b = 0; b < bytes; ++b) s |= (juce::int64) (juce::uint8) p[b] << (8 * b);
-                        const int shift = 64 - 8 * bytes;
-                        s = (juce::int64) ((juce::uint64) s << shift) >> shift;          // sign-extend
-                        v = (float) ((double) s / (bytes == 2 ? 32768.0 : bytes == 3 ? 8388608.0 : 2147483648.0));
+                        const char* p = row.data() + (size_t) i * (size_t) blockAlign;
+                        for (int c = 0; c < channels; ++c, p += bytes)
+                        {
+                            float v = 0;
+                            if (isFloat && bytes == 4) { std::memcpy (&v, p, 4); v = juce::ByteOrder::swapIfBigEndian (v); }
+                            else if (isFloat && bytes == 8) { double d; std::memcpy (&d, p, 8); v = (float) d; }
+                            else
+                            {
+                                juce::int64 s = 0;
+                                for (int b = 0; b < bytes; ++b) s |= (juce::int64) (juce::uint8) p[b] << (8 * b);
+                                const int shift = 64 - 8 * bytes;
+                                s = (juce::int64) ((juce::uint64) s << shift) >> shift;          // sign-extend
+                                v = (float) ((double) s / (bytes == 2 ? 32768.0 : bytes == 3 ? 8388608.0 : 2147483648.0));
+                            }
+                            to.setSample (c, (int) (k - start) + i, v);
+                        }
                     }
-                    audio->setSample (c, (int) i, v);
+                    k += now;
                 }
-            }
+                return true;
+            } };
         }
+        return true;
+    }
+
+    /** The same with its samples in memory (when `audio` is given). */
+    inline bool read (const juce::File& f, Info& info, juce::AudioBuffer<float>* audio, juce::String& error)
+    {
+        AudioPull pull;
+        if (! open (f, info, audio != nullptr ? &pull : nullptr, error)) return false;
+        if (audio == nullptr) return true;
+        if (info.frames > std::numeric_limits<int>::max()) { error = "the file is too long to read at once"; return false; }
+        audio->setSize (info.channels, (int) info.frames);
+        if (! pull.read (0, (int) info.frames, *audio)) { error = "the audio is cut short"; return false; }
         return true;
     }
 }

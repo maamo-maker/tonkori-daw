@@ -14,6 +14,20 @@ namespace
                 if (auto info = w->getAudioFile().getInfo(); info.numChannels > 0) return info.numChannels;
         return 0;
     }
+
+    /** A long step of B-format or ADM work: behind a progress window with Cancel from a minute and a half of audio on. */
+    void runLong (const juce::String& title, double seconds, const std::function<void (const std::function<bool (double)>&)>& work)
+    {
+        tonkori::runListening (title, seconds, [&work] (std::function<bool (double)> progress) { work (progress); return true; });
+    }
+
+    double secondsOf (const juce::File& f)
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        const std::unique_ptr<juce::AudioFormatReader> r (formats.createReaderFor (f));
+        return r != nullptr && r->sampleRate > 0 ? (double) r->lengthInSamples / r->sampleRate : 0.0;
+    }
 }
 
 void MainComponent::makeImmersiveAmbisonicBed()
@@ -60,8 +74,17 @@ void MainComponent::importBFormatFile (const juce::File& f)
 {
     namespace bf = tonkori::immersive::bformat;
     if (edit == nullptr) return;
+    bf::Reader in;
+    juce::String unread;
+    const double seconds = bf::open (f, in, unread) ? in.audio.seconds() : 0.0;
+    in = {};
+    bf::Copied copied;
+    const auto folder = tonkori::consolidate::audioFolder (*edit);
+    runLong ("Importing " + f.getFileName(), seconds, [&] (const std::function<bool (double)>& progress) { copied = bf::copyIn (f, folder, progress); });
+    if (edit == nullptr) return;
+    if (copied.error == "cancelled") { statusBar.flashMessage ("Import cancelled: nothing was added to the session"); return; }
     edit->getUndoManager().beginNewTransaction ("Import B-format");
-    const auto r = bf::importFile (*edit, f, insertMarker(), tonkori::consolidate::audioFolder (*edit), &edit->getUndoManager());
+    const auto r = bf::place (*edit, copied, f.getFileNameWithoutExtension(), insertMarker(), &edit->getUndoManager());
     if (r.track == nullptr) { statusBar.flashMessage ("Could not import " + r.error); return; }
     edit->restartPlayback();
     if (auto* bed = ie::rendererOn<ie::AmbisonicBedPlugin> (*r.track))
@@ -121,21 +144,22 @@ void MainComponent::exportBFormatTo (juce::File f, bool scene, int order, bool f
         const te::TimeRange range = view && view->timeSelection ? *view->timeSelection
                                                                 : te::TimeRange (te::TimePosition(), te::TimePosition::fromSeconds (edit->getLength().inSeconds()));
         const double rate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
-        error = bf::exportScene (*edit, f, order, format, range, rate);
+        error = bf::exportScene (*edit, f, order, format, range, rate, runLong);
     }
     else
     {
         te::AudioTrack* track = nullptr;
         for (auto* t : getSelectedTracks())
             if (auto* at = dynamic_cast<te::AudioTrack*> (t); at != nullptr && ie::rendererOn<ie::AmbisonicBedPlugin> (*at) != nullptr) { track = at; break; }
-        error = track != nullptr ? bf::exportTrack (*edit, *track, f, format) : juce::String ("Select the ambisonic track to export.");
+        error = track != nullptr ? bf::exportTrack (*edit, *track, f, format, runLong) : juce::String ("Select the ambisonic track to export.");
     }
+    if (error == "cancelled") { statusBar.flashMessage ("Export B-format cancelled: the unfinished file was removed"); return; }
     if (error.isNotEmpty()) { statusBar.flashMessage ("Export B-format: " + error); return; }
-    bf::File back;
+    bf::Reader back;
     juce::String readError;
-    const bool read = bf::read (f, back, readError);
+    const bool read = bf::open (f, back, readError);
     statusBar.flashMessage ("B-format written: " + f.getFileName() + (read ? ", " + back.source + " order " + juce::String (back.order) + ", "
-                                                                                 + juce::String (back.audio.getNumChannels()) + " channels" : juce::String()));
+                                                                                 + juce::String (back.audio.channels) + " channels" : juce::String()));
 }
 
 //==============================================================================
@@ -224,30 +248,42 @@ void MainComponent::convertToAmbisonicsFiles (juce::Array<juce::File> files)
         props().setValue ("tkConvHeight", juce::String (o.height));
         props().setValue ("tkConvDest", intoSession ? 1 : 0);
 
+        // the files first, all behind one window when they are long; then the tracks, in one step of Undo
         juce::StringArray refused;
         int done = 0;
-        if (intoSession)
+        bool stopped = false;
+        double seconds = 0;
+        for (auto& f : files) seconds += secondsOf (f);
+        if (intoSession) o.format = tonkori::immersive::bformat::Format::ambiX;
+        const auto beside = intoSession ? tonkori::consolidate::audioFolder (*edit) : juce::File();
+        std::vector<ic::Result> made;
+        runLong ("Converting to ambisonics", seconds, [&] (const std::function<bool (double)>& progress)
+        {
+            for (int i = 0; i < files.size() && ! stopped; ++i)
+            {
+                made.push_back (ic::convertFile (files[i], intoSession ? beside : files[i].getParentDirectory(), o,
+                                                 progress ? [&progress, i, n = files.size()] (double p) { return progress ((i + p) / n); } : std::function<bool (double)>()));
+                stopped = made.back().error == "cancelled";
+            }
+        });
+        if (stopped) made.pop_back();
+        if (intoSession && edit != nullptr)
         {
             edit->getUndoManager().beginNewTransaction ("Convert to Ambisonics");
-            for (auto& f : files)
+            for (size_t i = 0; i < made.size(); ++i)
             {
-                const auto res = ic::addToSession (*edit, f, tonkori::consolidate::audioFolder (*edit), o, insertMarker(), &edit->getUndoManager());
+                const auto res = ic::placeInSession (*edit, made[i], files[(int) i], insertMarker(), &edit->getUndoManager());
                 if (res.track == nullptr) refused.add (res.error); else ++done;
             }
             edit->restartPlayback();
             if (view) view->changed();
         }
         else
-        {
-            for (auto& f : files)
-            {
-                const auto res = ic::convertFile (f, f.getParentDirectory(), o);
-                if (res.error.isNotEmpty()) refused.add (res.error); else ++done;
-            }
-        }
+            for (auto& res : made) if (res.error.isNotEmpty()) refused.add (res.error); else ++done;
         const juce::String orders[] { "", "first-order", "second-order", "third-order" };
         juce::String msg = "Converted " + juce::String (done) + (done == 1 ? " file" : " files") + " to " + orders[o.order] + " "
                            + (intoSession ? juce::String ("ambiX, as ambisonic beds in the session") : (fuma ? juce::String ("FuMa") : juce::String ("ambiX")) + " next to the originals");
+        if (stopped) msg << ". Cancelled: the rest was left";
         if (! refused.isEmpty()) msg << ". Not converted: " << refused.joinIntoString ("; ");
         statusBar.flashMessage (msg);
     }), true);

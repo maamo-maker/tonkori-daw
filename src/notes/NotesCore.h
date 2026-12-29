@@ -8,6 +8,7 @@
 #endif
 #include <rubberband/rubberband/RubberBandStretcher.h>
 #include "util/Crew.h"
+#include "notes/EditedAudio.h"
 
 /*  Tonkori Notes: the engine behind the note editor (no UI, no plug-in code; tested headless).
 
@@ -25,7 +26,9 @@
 
     Rendering is transparent until touched: only the stretches of audio around edited notes
     are processed (Rubber Band R3, formant-preserving, pitch and time ratio driven every 256
-    samples); everything else is copied bit for bit, with 10 ms crossfades at the seams. */
+    samples), with 10 ms crossfades at the seams; everything else is the source itself, bit for bit. The work goes
+    through the audio a stretch at a time, from a working file to a working file (EditedAudio.h), so a clip of any length
+    takes the same memory. */
 
 namespace tonkori::notes
 {
@@ -178,9 +181,6 @@ namespace tonkori::notes
             } };
         }
     };
-
-    /** Asked many times during long work: false stops it. */
-    using KeepGoing = std::function<bool()>;
 
     /** The pitch of a whole signal. It is read a few seconds at a time and only the pitch of each frame is kept (about
         11 MB an hour at 48 kHz). False if stopped. */
@@ -594,11 +594,19 @@ namespace tonkori::notes
     struct TimeMap
     {
         std::vector<std::pair<double, double>> anchors;   // sorted by original time
+        std::vector<double> reach;                        // the furthest first of anchors 0 to i (prepare): long clips have thousands
+        void prepare()
+        {
+            reach.clear();
+            for (auto& [x, y] : anchors) reach.push_back (reach.size() < 2 ? x : juce::jmax (reach.back(), x));
+        }
         double map (double t) const
         {
             if (anchors.empty()) return t;
             if (t <= anchors.front().first) return t + (anchors.front().second - anchors.front().first);
-            for (size_t i = 1; i < anchors.size(); ++i)
+            size_t first = 1;
+            if (reach.size() == anchors.size()) first = (size_t) (std::lower_bound (reach.begin() + 1, reach.end(), t) - reach.begin());
+            for (size_t i = first; i < anchors.size(); ++i)
                 if (t <= anchors[i].first)
                 {
                     const auto [a0, b0] = anchors[i - 1];
@@ -608,12 +616,14 @@ namespace tonkori::notes
             return t + (anchors.back().second - anchors.back().first);
         }
         double slope (double t) const { return (map (t + 0.001) - map (t - 0.001)) / 0.002; }
-        double inverse (double u) const
+        TimeMap inverted() const
         {
             TimeMap inv;
             for (auto [x, y] : anchors) inv.anchors.push_back ({ y, x });
-            return inv.map (u);
+            inv.prepare();
+            return inv;
         }
+        double inverse (double u) const { return inverted().map (u); }
     };
 
     inline TimeMap planTime (const std::vector<Note>& notes)
@@ -635,18 +645,27 @@ namespace tonkori::notes
         }
         std::sort (m.anchors.begin(), m.anchors.end());
         m.anchors.erase (std::unique (m.anchors.begin(), m.anchors.end(), [] (auto& x, auto& y) { return std::abs (x.first - y.first) < 1e-9; }), m.anchors.end());
+        m.prepare();
         return m;
     }
 
     inline double& pitchLeadRef() { static double v = 0; return v; }   // test hook: extra lead (s)
 
-    /** Renders the edits. Returns a buffer the size of `source`; untouched regions are exact copies. */
-    inline juce::AudioBuffer<float> render (const juce::AudioBuffer<float>& source, double fs, const Analysis& a, const std::vector<Note>& notes)
+    /** Renders the edits of a clip of any length. Null when `keepGoing` stopped it or, with `why`, when the disk is full. */
+    inline std::shared_ptr<const EditedAudio> render (std::shared_ptr<const DiskAudio> audio, const Analysis& a, const std::vector<Note>& notes,
+                                                      const KeepGoing& keepGoing = {}, juce::String* why = nullptr)
     {
-        juce::AudioBuffer<float> out (source);
-        const int nch = source.getNumChannels(), total = source.getNumSamples();
+        const auto full = [why] { if (why != nullptr && why->isEmpty()) *why = "The Mac's own disk is full"; return std::shared_ptr<const EditedAudio>(); };
+        const auto stopped = [&keepGoing] { return keepGoing && ! keepGoing(); };
+        Editing out (audio, why);
+        if (! out.ok()) return full();
+        const auto& source = *audio;
+        const double fs = source.getRate();
+        const int nch = source.getNumChannels();
+        const auto total = source.getNumSamples();
         const auto pitch = planPitch (a, notes);
         const auto time = planTime (notes);
+        const auto back = time.inverted();
 
         // islands of processing: around every note with pitch or time edits
         std::vector<std::pair<double, double>> islands;
@@ -661,139 +680,177 @@ namespace tonkori::notes
                 s = juce::jmin (s, (i > 0 ? notes[i - 1].end : n.start - 0.05) - pad);
                 e = juce::jmax (e, (i + 1 < notes.size() ? notes[i + 1].start : n.end + 0.05) + pad);
             }
-            s = juce::jmax (0.0, s); e = juce::jmin (total / fs, e);
+            s = juce::jmax (0.0, s); e = juce::jmin ((double) total / fs, e);
             if (! islands.empty() && s <= islands.back().second) islands.back().second = juce::jmax (islands.back().second, e);
             else islands.push_back ({ s, e });
         }
 
         const int fade = (int) (0.010 * fs);
+        constexpr int piece = 16384;
+        juce::AudioBuffer<float> got (nch, piece), original (nch, piece);
+        std::vector<float*> outPtr ((size_t) nch);
         for (auto [is, ie] : islands)
         {
-            const int s0 = (int) (is * fs), s1 = juce::jmin (total, (int) (ie * fs));
+            if (stopped()) return {};
+            const auto s0 = (juce::int64) (is * fs), s1 = juce::jmin (total, (juce::int64) (ie * fs));
             if (s1 - s0 < 4 * hop) continue;
             using RB = RubberBand::RubberBandStretcher;
-            const int len = s1 - s0;
+            const auto len = s1 - s0;
 
-            // 1. timing: offline stretch with keyframes on the note boundaries (exact placement)
-            juce::AudioBuffer<float> warped (nch, len);
-            for (int c = 0; c < nch; ++c) warped.copyFrom (c, 0, source, c, s0, len);
+            // 1. timing: offline stretch with keyframes on the note boundaries (exact placement), into a working file of its own
+            std::shared_ptr<DiskAudio> warped;
             bool anyTime = false;
             for (auto& [x, y] : time.anchors) if (x > is && x < ie && std::abs (x - y) > 1e-6) anyTime = true;
             if (anyTime)
             {
+                warped = DiskAudio::create (nch, len, fs, why);
+                if (warped == nullptr) return full();
                 RB off ((size_t) fs, (size_t) nch, RB::OptionEngineFiner | RB::OptionFormantPreserved | RB::OptionChannelsTogether);
                 off.setExpectedInputDuration ((size_t) len);
                 off.setTimeRatio (1.0);
                 std::map<size_t, size_t> keys;
                 for (auto& [x, y] : time.anchors)
                     if (x > is && x < ie)
-                        keys[(size_t) juce::jlimit (0, len, (int) std::round ((x - is) * fs))] = (size_t) juce::jlimit (0, len, (int) std::round ((y - is) * fs));
+                        keys[(size_t) juce::jlimit (0.0, (double) len, std::round ((x - is) * fs))] = (size_t) juce::jlimit (0.0, (double) len, std::round ((y - is) * fs));
                 off.setKeyFrameMap (keys);
-                std::vector<const float*> ip ((size_t) nch);
-                for (int c = 0; c < nch; ++c) ip[(size_t) c] = source.getReadPointer (c, s0);
-                off.study (ip.data(), (size_t) len, true);
-                juce::AudioBuffer<float> got (nch, len + 16384);
-                got.clear();
-                int pos = 0;
-                std::vector<float*> op ((size_t) nch);
+                Glide in (source);
+                for (juce::int64 at = 0; at < len; at += piece)
+                {
+                    const int n = (int) juce::jmin ((juce::int64) piece, len - at);
+                    const auto* const* p = in.at (s0 + at, n);
+                    if (p == nullptr) return full();
+                    off.study (p, (size_t) n, at + n >= len);
+                }
+                juce::int64 pos = 0;
+                bool written = true;
                 auto drain = [&]
                 {
                     for (int av = (int) off.available(); av > 0; av = (int) off.available())
                     {
-                        const int k = juce::jmin (av, got.getNumSamples() - pos);
-                        if (k <= 0) { std::vector<float> sink ((size_t) av); std::vector<float*> sp ((size_t) nch, sink.data()); off.retrieve (sp.data(), (size_t) av); continue; }
-                        for (int c = 0; c < nch; ++c) op[(size_t) c] = got.getWritePointer (c, pos);
-                        off.retrieve (op.data(), (size_t) k);
+                        const int k = juce::jmin (av, piece);
+                        for (int c = 0; c < nch; ++c) outPtr[(size_t) c] = got.getWritePointer (c);
+                        off.retrieve (outPtr.data(), (size_t) k);
+                        if (const int keep = (int) juce::jmin ((juce::int64) k, len - pos); keep > 0) written = written && warped->write (pos, got, 0, keep);
                         pos += k;
                     }
                 };
                 // feed in the sizes the stretcher asks for, collecting output as it comes
-                for (int fed = 0; fed < len;)
+                for (juce::int64 fed = 0; fed < len;)
                 {
-                    const int want = juce::jlimit (1, len - fed, (int) std::max ((size_t) 256, off.getSamplesRequired()));
-                    for (int c = 0; c < nch; ++c) ip[(size_t) c] = source.getReadPointer (c, s0 + fed);
+                    const int want = (int) juce::jlimit ((juce::int64) 1, len - fed, (juce::int64) std::max ((size_t) 256, off.getSamplesRequired()));
+                    const auto* const* p = in.at (s0 + fed, want);
+                    if (p == nullptr || ! written) return full();
+                    if (stopped()) return {};
                     fed += want;
-                    off.process (ip.data(), (size_t) want, fed >= len);
+                    off.process (p, (size_t) want, fed >= len);
                     drain();
                 }
                 for (int guard = 0; guard < 1000 && off.available() >= 0; ++guard) { drain(); if (off.available() == 0) juce::Thread::sleep (0); }
-                for (int c = 0; c < nch; ++c) warped.copyFrom (c, 0, got, c, 0, len);
+                if (! written) return full();
             }
+            const DiskAudio& moved = warped != nullptr ? *warped : source;
+            const auto m0 = warped != nullptr ? (juce::int64) 0 : s0;
+
+            // 3. (as 2 hands it over) spliced in with crossfades at both ends (the pads are unedited, so both sides agree)
+            juce::int64 placed = 0;
+            const auto splice = [&] (juce::AudioBuffer<float>& b, int n)
+            {
+                n = (int) juce::jmin ((juce::int64) n, len - placed);
+                if (n <= 0) return true;
+                if (! source.read (s0 + placed, n, original)) return false;
+                for (int c = 0; c < nch; ++c)
+                {
+                    auto* x = b.getWritePointer (c);
+                    const auto* o = original.getReadPointer (c);
+                    for (int k = 0; k < n; ++k)
+                    {
+                        const auto i = placed + k;
+                        float g = 1.0f;
+                        if (i < fade) g = (float) i / fade;
+                        else if (i >= len - fade) g = (float) (len - 1 - i) / fade;
+                        x[k] = o[k] + g * (x[k] - o[k]);
+                    }
+                }
+                if (! out.write (s0 + placed, b, 0, n)) return false;
+                placed += n;
+                return true;
+            };
 
             // 2. pitch: realtime-mode stretcher driven by the pitch curve, looked up through the time map
             bool anyPitch = false;
-            for (auto& n : notes) if (n.pitchEdited() && n.end > is && n.start < ie) anyPitch = true;
-            juce::AudioBuffer<float> rendered (warped);
+            for (auto& n : notes) if (n.pitchEdited() && n.end > is && n.start < ie) { anyPitch = true; break; }
             if (anyPitch)
             {
-            RB rb ((size_t) fs, (size_t) nch, RB::OptionProcessRealTime | RB::OptionEngineFiner | RB::OptionFormantPreserved
-                                              | RB::OptionPitchHighConsistency | RB::OptionChannelsTogether);
-            const int pre = (int) rb.getPreferredStartPad();
-            const int delay = (int) rb.getStartDelay();
-            rendered.clear();
-            int written = -delay;   // output samples to discard first
-            std::vector<const float*> inPtr ((size_t) nch);
-            std::vector<float*> outPtr ((size_t) nch);
-            juce::AudioBuffer<float> zeros (nch, juce::jmax (pre, 4 * hop));
-            zeros.clear();
-            juce::AudioBuffer<float> got (nch, 16384);
+                RB rb ((size_t) fs, (size_t) nch, RB::OptionProcessRealTime | RB::OptionEngineFiner | RB::OptionFormantPreserved
+                                                  | RB::OptionPitchHighConsistency | RB::OptionChannelsTogether);
+                const int pre = (int) rb.getPreferredStartPad();
+                const int delay = (int) rb.getStartDelay();
+                int discard = delay;                                    // output samples to leave out first
+                std::vector<const float*> inPtr ((size_t) nch);
+                juce::AudioBuffer<float> zeros (nch, juce::jmax (pre, 4 * hop));
+                zeros.clear();
 
-            auto pull = [&]
-            {
-                for (;;)
+                auto pull = [&]
                 {
-                    const int av = (int) rb.available();
-                    if (av <= 0) break;
-                    const int k = juce::jmin (av, got.getNumSamples());
-                    for (int c = 0; c < nch; ++c) outPtr[(size_t) c] = got.getWritePointer (c);
-                    rb.retrieve (outPtr.data(), (size_t) k);
-                    for (int i = 0; i < k; ++i, ++written)
-                        if (written >= 0 && written < rendered.getNumSamples())
-                            for (int c = 0; c < nch; ++c) rendered.setSample (c, written, got.getSample (c, i));
+                    for (;;)
+                    {
+                        const int av = (int) rb.available();
+                        if (av <= 0) return true;
+                        const int k = juce::jmin (av, piece);
+                        for (int c = 0; c < nch; ++c) outPtr[(size_t) c] = got.getWritePointer (c);
+                        rb.retrieve (outPtr.data(), (size_t) k);
+                        const int skip = juce::jmin (discard, k);
+                        discard -= skip;
+                        if (k > skip)
+                        {
+                            for (int c = 0; c < nch; ++c) outPtr[(size_t) c] = got.getWritePointer (c, skip);
+                            juce::AudioBuffer<float> rest (outPtr.data(), nch, k - skip);
+                            if (! splice (rest, k - skip)) return false;
+                        }
+                    }
+                };
+
+                if (pre > 0)
+                {
+                    for (int c = 0; c < nch; ++c) inPtr[(size_t) c] = zeros.getReadPointer (c);
+                    rb.setPitchScale (1.0);
+                    rb.process (inPtr.data(), (size_t) pre, false);
+                    if (! pull()) return full();
                 }
-            };
-
-            if (pre > 0)
-            {
-                for (int c = 0; c < nch; ++c) inPtr[(size_t) c] = zeros.getReadPointer (c);
-                rb.setPitchScale (1.0);
-                rb.process (inPtr.data(), (size_t) pre, false);
-                pull();
-            }
-            // Ratios set now act on audio that entered Rubber Band earlier (its start delay plus
-            // most of its analysis window): look the pitch curve up that far back.
-            // Measured: a +/-40 cent vibrato cancels to under 2 cents with this lead.
-            const double lead = -(delay + 0.7 * pre) / fs - (fs > 60000.0 ? 0.010 : 0.0) + pitchLeadRef();
-            for (int p = 0; p < len; p += hop)
-            {
-                const int blk = juce::jmin (hop, len - p);
-                const double tw = is + (p + 0.5 * blk) / fs + lead;      // time in the warped audio
-                const int f = a.frameAt (time.inverse (tw));            // where that came from
-                const double semis = f < (int) pitch.shift.size() ? pitch.shift[(size_t) f] : 0.0;
-                const double form = f < (int) pitch.formant.size() ? pitch.formant[(size_t) f] : 0.0;
-                rb.setPitchScale (std::pow (2.0, semis / 12.0));
-                rb.setFormantScale (form != 0.0 ? std::pow (2.0, form / 12.0) / std::pow (2.0, semis / 12.0) : 0.0);
-                for (int c = 0; c < nch; ++c) inPtr[(size_t) c] = warped.getReadPointer (c, p);
-                rb.process (inPtr.data(), (size_t) blk, false);
-                pull();
-            }
-            for (int k = 0; k < 8 && written < rendered.getNumSamples(); ++k)
-            {
-                for (int c = 0; c < nch; ++c) inPtr[(size_t) c] = zeros.getReadPointer (c);
-                rb.process (inPtr.data(), (size_t) zeros.getNumSamples(), k == 7);
-                pull();
-            }
-            }
-
-            // splice in with crossfades at both ends (the pads are unedited, so both sides agree)
-            for (int c = 0; c < nch; ++c)
-                for (int i = 0; i < len; ++i)
+                // Ratios set now act on audio that entered Rubber Band earlier (its start delay plus
+                // most of its analysis window): look the pitch curve up that far back.
+                // Measured: a +/-40 cent vibrato cancels to under 2 cents with this lead.
+                const double lead = -(delay + 0.7 * pre) / fs - (fs > 60000.0 ? 0.010 : 0.0) + pitchLeadRef();
+                Glide in (moved);
+                for (juce::int64 p = 0; p < len; p += hop)
                 {
-                    float g = 1.0f;
-                    if (i < fade) g = (float) i / fade;
-                    else if (i >= len - fade) g = (float) (len - 1 - i) / fade;
-                    const float orig = source.getSample (c, s0 + i);
-                    out.setSample (c, s0 + i, orig + g * (rendered.getSample (c, i) - orig));
+                    if ((p / hop) % 64 == 0 && stopped()) return {};
+                    const int blk = (int) juce::jmin ((juce::int64) hop, len - p);
+                    const double tw = is + ((double) p + 0.5 * blk) / fs + lead;      // time in the warped audio
+                    const int f = a.frameAt (back.map (tw));                // where that came from
+                    const double semis = f < (int) pitch.shift.size() ? pitch.shift[(size_t) f] : 0.0;
+                    const double form = f < (int) pitch.formant.size() ? pitch.formant[(size_t) f] : 0.0;
+                    rb.setPitchScale (std::pow (2.0, semis / 12.0));
+                    rb.setFormantScale (form != 0.0 ? std::pow (2.0, form / 12.0) / std::pow (2.0, semis / 12.0) : 0.0);
+                    const auto* const* x = in.at (m0 + p, blk);
+                    if (x == nullptr) return full();
+                    rb.process (x, (size_t) blk, false);
+                    if (! pull()) return full();
+                }
+                for (int k = 0; k < 8 && placed < len; ++k)
+                {
+                    for (int c = 0; c < nch; ++c) inPtr[(size_t) c] = zeros.getReadPointer (c);
+                    rb.process (inPtr.data(), (size_t) zeros.getNumSamples(), k == 7);
+                    if (! pull()) return full();
+                }
+                while (placed < len) { got.clear(); if (! splice (got, piece)) return full(); }
+            }
+            else
+                while (placed < len)
+                {
+                    if (stopped()) return {};
+                    const int n = (int) juce::jmin ((juce::int64) piece, len - placed);
+                    if (! moved.read (m0 + placed, n, got) || ! splice (got, n)) return full();
                 }
         }
 
@@ -802,17 +859,35 @@ namespace tonkori::notes
         for (auto& n : notes)
         {
             if (std::abs (n.gainDb) < 1e-6) continue;
+            if (stopped()) return {};
             const float g = juce::Decibels::decibelsToGain ((float) n.gainDb);
-            const int a0 = juce::jmax (0, (int) (time.map (n.start) * fs)), a1 = juce::jmin (total, (int) (time.map (n.end) * fs));
-            for (int i = a0; i < a1; ++i)
+            const auto a0 = juce::jmax ((juce::int64) 0, (juce::int64) (time.map (n.start) * fs)), a1 = juce::jmin (total, (juce::int64) (time.map (n.end) * fs));
+            for (auto at = a0; at < a1; at += piece)
             {
-                float w = 1.0f;
-                if (i - a0 < ramp) w = (float) (i - a0) / ramp;
-                if (a1 - 1 - i < ramp) w = juce::jmin (w, (float) (a1 - 1 - i) / ramp);
-                const float k = 1.0f + (g - 1.0f) * w;
-                for (int c = 0; c < nch; ++c) out.setSample (c, i, out.getSample (c, i) * k);
+                const int count = (int) juce::jmin ((juce::int64) piece, a1 - at);
+                if (! out.read (at, count, got)) return full();
+                for (int q = 0; q < count; ++q)
+                {
+                    const auto i = at + q;
+                    float w = 1.0f;
+                    if (i - a0 < ramp) w = (float) (i - a0) / ramp;
+                    if (a1 - 1 - i < ramp) w = juce::jmin (w, (float) (a1 - 1 - i) / ramp);
+                    const float k = 1.0f + (g - 1.0f) * w;
+                    for (int c = 0; c < nch; ++c) got.setSample (c, q, got.getSample (c, q) * k);
+                }
+                if (! out.write (at, got, 0, count)) return full();
             }
         }
+        return out.finish();
+    }
+
+    /** The same for audio that is in memory: a buffer the size of `source`; untouched regions are exact copies. */
+    inline juce::AudioBuffer<float> render (const juce::AudioBuffer<float>& source, double fs, const Analysis& a, const std::vector<Note>& notes)
+    {
+        juce::AudioBuffer<float> out;
+        out.makeCopyOf (source);
+        if (const auto disk = onDisk (source, fs); disk != nullptr)
+            if (const auto e = render (disk, a, notes); e != nullptr) e->read (0, out.getNumSamples(), out);
         return out;
     }
 

@@ -78,6 +78,14 @@ namespace tonkori::video::broadcast
         else { w = 1920; h = 1080; num = 60000; den = 1001; }
     }
 
+    AudioPull mixAt48k (const juce::File& wav)
+    {
+        const std::shared_ptr<juce::AudioFormatReader> r (tonkori::wavReader (wav));
+        if (r == nullptr || r->numChannels < 1 || r->sampleRate <= 0) return {};
+        const auto mix = AudioPull::of (r);
+        return std::abs (r->sampleRate - 48000.0) < 0.5 ? mix : RateReader<juce::WindowedSincInterpolator>::pull (mix, 48000.0);
+    }
+
     bool exportMxf (const Params& p, std::function<bool (double)> progress, juce::String& error)
     {
         juce::String why;
@@ -94,30 +102,15 @@ namespace tonkori::video::broadcast
         const int vbi = imx ? (p.ntsc ? 26 : 32) : 0;                  // lines of blanking above the picture
         const AVRational rate { num, den }, tb { den, num };
 
-        // audio: the mix, 24-bit at 48 kHz; D-10 carries four channels
-        juce::AudioBuffer<float> mix;
+        // audio: the mix, 24-bit at 48 kHz (resampled with a windowed sinc if need be), read along with the picture; D-10
+        // carries four channels
+        tonkori::AudioPull mix;
         if (p.audioWav.existsAsFile())
         {
-            std::unique_ptr<juce::AudioFormatReader> r (tonkori::wavReader (p.audioWav));
-            if (r == nullptr) { error = "Cannot read the mix " + p.audioWav.getFileName(); return false; }
-            juce::AudioBuffer<float> in ((int) r->numChannels, (int) r->lengthInSamples);
-            r->read (&in, 0, (int) r->lengthInSamples, 0, true, true);
-            if (std::abs (r->sampleRate - 48000.0) < 0.5) mix = std::move (in);
-            else
-            {
-                // MXF carries 48 kHz: the mix resampled (windowed sinc)
-                const double ratio = r->sampleRate / 48000.0;
-                const int outLen = (int) std::ceil (in.getNumSamples() / ratio);
-                mix.setSize (in.getNumChannels(), outLen);
-                for (int c = 0; c < in.getNumChannels(); ++c)
-                {
-                    juce::WindowedSincInterpolator interp;
-                    std::vector<float> padded ((size_t) in.getNumSamples() + 256, 0.0f);
-                    std::copy (in.getReadPointer (c), in.getReadPointer (c) + in.getNumSamples(), padded.begin());
-                    interp.process (ratio, padded.data(), mix.getWritePointer (c), outLen);
-                }
-            }
+            mix = mixAt48k (p.audioWav);
+            if (mix.channels < 1) { error = "Cannot read the mix " + p.audioWav.getFileName(); return false; }
         }
+        juce::AudioBuffer<float> heard;
         const int outChannels = imx ? 4 : 2;
 
         AVFormatContext* oc = nullptr;
@@ -230,7 +223,6 @@ namespace tonkori::video::broadcast
 
         const double fps = (double) num / den;
         const juce::int64 frames = (juce::int64) std::llround ((p.rangeEnd - p.rangeStart) * fps);
-        const int mixStart = 0;
         juce::int64 audioWritten = 0;
         juce::Image canvas (juce::Image::ARGB, w, h, true);
         bool ok = true;
@@ -268,12 +260,14 @@ namespace tonkori::video::broadcast
                 av_channel_layout_default (&af.f->ch_layout, outChannels);
                 av_frame_get_buffer (af.f, 0);
                 auto* d = reinterpret_cast<int32_t*> (af.f->data[0]);
+                heard.setSize (juce::jmax (1, mix.channels), n, false, false, true);
+                heard.clear();
+                if (mix.channels > 0 && audioWritten < mix.length && ! mix.read (audioWritten, n, heard)) { error = "Cannot read the mix " + p.audioWav.getFileName(); ok = false; break; }
                 for (int i = 0; i < n; ++i)
                     for (int c = 0; c < outChannels; ++c)
                     {
-                        const juce::int64 s = mixStart + audioWritten + i;
                         float x = 0;
-                        if (c < 2 && mix.getNumChannels() > 0 && s < mix.getNumSamples()) x = mix.getSample (juce::jmin (c, mix.getNumChannels() - 1), (int) s);
+                        if (c < 2 && mix.channels > 0 && audioWritten + i < mix.length) x = heard.getSample (juce::jmin (c, mix.channels - 1), i);
                         d[i * outChannels + c] = (int32_t) std::lrint (juce::jlimit (-1.0, 1.0 - 1.0 / 8388608.0, (double) x) * 8388608.0) * 256;
                     }
                 af.f->pts = audioWritten;

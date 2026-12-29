@@ -1,6 +1,10 @@
 #pragma once
 
-#include <JuceHeader.h>
+#if __has_include(<JuceHeader.h>)
+ #include <JuceHeader.h>
+#else
+ #include <juce_gui_basics/juce_gui_basics.h>
+#endif
 #include <algorithm>
 #include <deque>
 #include <vector>
@@ -124,9 +128,10 @@ namespace tonkori::perf
         if (task_info (mach_task_self(), TASK_VM_INFO, (task_info_t) &info, &count) == KERN_SUCCESS) return (size_t) info.phys_footprint;
         return 0;
        #else
-        long pages = 0, resident = 0;
-        if (auto* f = std::fopen ("/proc/self/statm", "r")) { if (std::fscanf (f, "%ld %ld", &pages, &resident) != 2) resident = 0; std::fclose (f); }
-        return (size_t) resident * (size_t) sysconf (_SC_PAGESIZE);
+        // (pages of files are the system's to take back: a Mac's figure leaves them out too)
+        long pages = 0, resident = 0, ofFiles = 0;
+        if (auto* f = std::fopen ("/proc/self/statm", "r")) { if (std::fscanf (f, "%ld %ld %ld", &pages, &resident, &ofFiles) != 3) resident = ofFiles = 0; std::fclose (f); }
+        return (size_t) (resident - ofFiles) * (size_t) sysconf (_SC_PAGESIZE);
        #endif
     }
 }

@@ -1066,6 +1066,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     routingWindow = nullptr;                                       // it shows the old session's tracks
     referenceWindow = nullptr;
     immersiveWindow = nullptr;                                     // it edits the old session's layout
+    ++referenceLoads.now->turn;                                            // one still being read was for the session that goes
     if (outputTap != nullptr) { outputTap->reference.listenB = false; outputTap->reference.setTrack (nullptr); }
     linkFollower = nullptr;                                        // it listens to the old session
     abletonLinkSync = nullptr;                                     // it is the old session's Link connection
@@ -5994,15 +5995,16 @@ void MainComponent::loadReference (const juce::File& f, double offsetSeconds, bo
     const double rate = engine.getDeviceManager().getSampleRate();
     statusBar.flashMessage ("Reading the reference " + f.getFileName() + "...");
     // read and measured off the message thread; handed to the output when ready
-    juce::Thread::launch ([safe = juce::Component::SafePointer<MainComponent> (this), f, rate]
+    juce::Thread::launch ([safe = juce::Component::SafePointer<MainComponent> (this), f, rate, loads = referenceLoads.now, turn = ++referenceLoads.now->turn]
     {
         juce::AudioFormatManager formats;
         formats.registerBasicFormats();
         juce::String error;
-        auto track = tonkori::reference::load (f, formats, rate, &error);
-        juce::MessageManager::callAsync ([safe, track, error, f]
+        auto track = tonkori::reference::load (f, formats, rate, &error, [&] (double) { return loads->turn == turn; });
+        if (loads->turn != turn) return;
+        juce::MessageManager::callAsync ([safe, track, error, f, loads, turn]
         {
-            if (safe == nullptr || safe->outputTap == nullptr) return;
+            if (loads->turn != turn || safe == nullptr || safe->outputTap == nullptr) return;
             if (track == nullptr) { safe->statusBar.flashMessage ("Reference: " + error); return; }
             safe->outputTap->reference.setTrack (track);
             safe->refWasPlaying = false;
