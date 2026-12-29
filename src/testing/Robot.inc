@@ -7748,7 +7748,23 @@ private:
                progressCancels = 0;
                stemsMayRun = false;               // handleModal presses Cancel 1.5 s into the job
                lastCancelAt = 0.0;
+               // the build Mac has 7 GB, less than any Mac sold, and after the exports before this step the app may hold 2.3 GB of
+               // them: refused there, as it should be (group 241), and then no Cancel is tried. So it is asked as on an 8 GB Mac
+               namespace st = tonkori::stems;
+               const auto real = st::machine();
+               const auto realTotal = tonkori::memory::total();
+               const auto asSold = juce::jmax (realTotal(), (juce::int64) 8 * 1024 * 1024 * 1024);
+               tonkori::memory::total() = [asSold] { return asSold; };      // the guard goes by the same
+               st::machine() = [this, real, realTotal, asSold] (const juce::File& f)
+               {
+                   auto m = real (f);
+                   log ("  the app holds " + tonkori::memory::amount (m.held) + " of this machine's " + tonkori::memory::amount (realTotal()));
+                   m.memory = asSold;
+                   return m;
+               };
                stemTracksMade = mc.runSeparateStems (0, 0.6, true, true);
+               st::machine() = real;
+               tonkori::memory::total() = realTotal;
                stemCancelSecs = lastCancelAt > 0.0 ? (now() - lastCancelAt) / 1000.0 : -1.0;
            },
            [this]
