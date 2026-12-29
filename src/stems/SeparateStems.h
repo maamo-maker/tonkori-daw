@@ -4,6 +4,7 @@
 #include "stems/StemPlan.h"
 #include "stems/StemFiles.h"
 #include "stems/Purify.h"
+#include "util/FloatWav.h"
 #include "midi/ClipStream.h"
 #include "model/Groups.h"
 #include "model/Consolidate.h"
@@ -354,8 +355,7 @@ namespace tonkori::stems
                     stem.length = n; stem.channels = 2; stem.sampleRate = rate;
                     stem.open = [file]() -> a2m::ClipStream::Read
                     {
-                        juce::WavAudioFormat wav;
-                        std::shared_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (file.createInputStream().release(), true));
+                        std::shared_ptr<juce::AudioFormatReader> reader (tonkori::wavReader (file));      // (null when the file has gone, with the disk it was on)
                         if (reader == nullptr) return {};
                         return [reader] (juce::int64 at, int m, float* const* to) { return reader->read (to, 2, at, m); };
                     };

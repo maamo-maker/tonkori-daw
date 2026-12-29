@@ -465,6 +465,18 @@ namespace stemslongtest
                        && folder.getNumberOfChildFiles (juce::File::findFilesAndDirectories) == 0,
                    "A model that cannot be loaded, one that fails and one whose stems are not numbers each stop the job with the reason, and no file stays (" + nan.error + ")");
         }
+        // the finished stems gone before their MIDI (the disk was taken out): said, where it ended the app
+        {
+            auto midi = o;
+            midi.toMidi = true;
+            const auto s = st::separateClip (m.clip (20.0), midi, {}, folder, [&] (double, const juce::String& what)
+            {
+                if (what.startsWith ("Converting"))
+                    for (auto& f : folder.findChildFiles (juce::File::findFiles, true, "*.wav")) f.deleteFile();
+                return true;
+            }, standIns());
+            check (s.error.contains ("could not be read back") && s.files.empty(), "Finished stems that vanish before their MIDI stop the job, and it says so (" + s.error + ")");
+        }
         // a folder left by an app that ended in the middle of a job goes when the next is made; one in use stays
         {
             const auto dead = folder.getChildFile (juce::String (st::WorkFolder::prefix) + "999999999-1"), alive = folder.getChildFile (juce::String (st::WorkFolder::prefix) + juce::String ((int) ::getpid()) + "-77");

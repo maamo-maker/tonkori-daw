@@ -53,8 +53,10 @@ namespace stretchlongtest
 
     inline juce::int64 samplesIn (const juce::File& f)
     {
+        auto stream = f.createInputStream();
+        if (stream == nullptr) return -1;
         juce::WavAudioFormat wav;
-        std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (f.createInputStream().release(), true));
+        std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (stream.release(), true));
         return r != nullptr ? r->lengthInSamples : -1;
     }
 
@@ -177,8 +179,10 @@ namespace stretchlongtest
                 }, 1.0 },
             { "Time and Pitch, Best", pitch (2), 1.1 },
             { "Time and Pitch, Better", pitch (1), 1.1 } };
+        const auto only = juce::SystemStats::getEnvironmentVariable ("TONKORI_STRETCH_WAY", {});       // one of them alone
         for (auto& w : ways)
         {
+            if (only.isNotEmpty() && ! juce::String (w.name).contains (only)) continue;
             double one = 0;
             for (const double minutes : lengths)
             {
