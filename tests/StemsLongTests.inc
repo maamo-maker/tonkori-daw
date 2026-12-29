@@ -7,11 +7,6 @@
 #include "../src/ui/ProgressJob.h"
 #include "PurifyBuild81.h"
 #include <csignal>
-#if JUCE_MAC
- #include <malloc/malloc.h>
-#elif JUCE_LINUX
- #include <malloc.h>
-#endif
 #include <sys/resource.h>
 
 namespace stemslongtest
@@ -49,14 +44,7 @@ namespace stemslongtest
     };
 
     /** Hands back what the allocator keeps after the last test, so that a peak is what this one takes. */
-    inline void settle()
-    {
-       #if JUCE_MAC
-        malloc_zone_pressure_relief (nullptr, 0);
-       #elif JUCE_LINUX
-        malloc_trim (0);
-       #endif
-    }
+    inline void settle() { tonkori::memory::handBack(); }
 
     //==============================================================================
     // Six instruments as functions of time, and what a separator would hand over for each: its own part, 6 % of the others and
@@ -548,6 +536,11 @@ namespace stemslongtest
         mac.memory = gb (8); mac.held = gb (6); mac.available = gb (1);
         const auto full = st::planFor (film, best, mac);
         check (! full.canRun() && st::wordsFor (full, {}).contains ("won't fit in memory"), "A session that already fills an 8 GB Mac: not begun, and the reason said");
+        // the build Mac: 7 GB, and the app holding 1.4 of them by the end of the robot's session. One chunk at a time runs there
+        // (3 GB): it was refused, for the margin in the figure that is shown (29 Dec 2026)
+        mac.memory = gb (7); mac.held = gb (1.45); mac.available = 0; mac.cores = 3;
+        const auto small = st::planFor ({ { (juce::int64) 5 * 48000, 48000.0 } }, fast, mac);
+        check (small.canRun() && small.threads == 1, "A 7 GB Mac with a session of 1.45 GB still separates, one chunk at a time");
         check (st::plan::time (7200) == "2 h" && st::plan::time (12000) == "3 h 20 min" && st::plan::time (45) == "45 s" && st::plan::time (600) == "10 min", "Times are said as people say them");
 
         // the pace this Mac shows is the pace of the next estimate
@@ -649,6 +642,21 @@ namespace stemslongtest
             presser.join();
             check (r.cancelled && took < 2.0 && workFoldersIn (audio) == 0, "Cancel in the middle of a model's layer of 3 s: stopped in " + fixed (took, 2) + " s, and its files are gone");
             std::this_thread::sleep_for (std::chrono::milliseconds (3200));      // the workers' own end, before the test's
+        }
+        // nor for a model that is slow to load
+        {
+            std::atomic<bool> stop { false };
+            double pressed = 0;
+            std::thread presser ([&] { std::this_thread::sleep_for (std::chrono::milliseconds (900)); pressed = juce::Time::getMillisecondCounterHiRes(); stop = true; });
+            const auto r = st::separateClip (source, o, {}, audio, [&] (double, const juce::String&) { return ! stop; }, [] (const st::ModelFile&, juce::String&) -> std::shared_ptr<st::Model>
+            {
+                std::this_thread::sleep_for (std::chrono::milliseconds (4000));
+                return std::make_shared<StandIn> (6, 1, 0);
+            });
+            const auto took = (juce::Time::getMillisecondCounterHiRes() - pressed) / 1000.0;
+            presser.join();
+            check (r.cancelled && r.error.isEmpty() && took < 2.0 && workFoldersIn (audio) == 0, "Cancel while a model takes 4 s to load: stopped in " + fixed (took, 2) + " s");
+            std::this_thread::sleep_for (std::chrono::milliseconds (4200));
         }
 
         // placed: the finished files move into Audio Files, and one Undo takes the tracks away
@@ -836,6 +844,24 @@ namespace stemslongtest
                    "Fast on " + fixed (clip.seconds(), 0) + " s with the real models, " + juce::String (workers) + (workers == 1 ? " chunk" : " chunks") + " at a time: " + fixed (most, 2) + " GB (" + fixed (overLeast, 2) + " with what runs before it left), under the " + fixed (said, 2) + " GB the dialog says; "
                        + fixed (s.modelSeconds, 0) + " s in the models (a pace of " + fixed (st::Pace::measuredPace (s.modelSeconds, s.modelAudio, s.workers), 1) + ", first guess " + fixed (st::Pace().fast, 1) + ")" + (s.error.isNotEmpty() ? "; " + s.error : juce::String()));
             check (gap < 1500.0, "and asked whether to go on at least every " + fixed (gap / 1000.0, 2) + " s");
+        }
+
+        // one job after another: what the app holds does not grow with each
+        {
+            std::vector<double> kept;
+            juce::String each_;
+            const auto before = (double) tonkori::perf::memoryBytes();
+            for (int k = 0; k < 4; ++k)
+            {
+                st::SeparateOptions o;
+                o.threads = 1;
+                { const auto s = st::separateClip (m.clip (6.0), o, st::modelFolder(), folder, {}); }
+                const double raw = gigabytes ((double) tonkori::perf::memoryBytes() - before);
+                settle();
+                kept.push_back (gigabytes ((double) tonkori::perf::memoryBytes() - before));
+                each_ << (k > 0 ? ", " : "") << fixed (kept.back(), 2) << " (" << fixed (raw, 2) << " before it is asked to give back)";
+            }
+            check (kept[3] < kept[1] + 0.15, "Four jobs one after another: the app holds " + each_ + " GB more after each: it does not grow");
         }
         folder.deleteRecursively();
     }

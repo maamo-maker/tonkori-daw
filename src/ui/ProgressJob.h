@@ -114,6 +114,7 @@ namespace tonkori
             finished = job.runThread();
         }
         if (guard.finish() > 0) { finished = false; memory::say() (guard.words (title)); }
+        memory::handBack();
         progressCancelledFlag() = ! finished;
         return finished;
     }

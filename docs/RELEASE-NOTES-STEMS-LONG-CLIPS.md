@@ -20,7 +20,7 @@ On 28 Dec 2026 the app reached 129 GB on a 32 GB Mac and the system restarted. A
 | A look before it starts | The dialog shows the clip's length and what the job takes on this Mac: memory, disk while it works and after, and time. It is worked out again with every change of a choice | 241 (120 minutes on a 32 GB Mac, simulated) |
 | Work in Sections | When the disk has no room for the whole clip at once, the dialog says so and offers sections, joined with crossfades. When it won't fit that way either, it says how much space to free, and the job can't be started | 241 |
 | Time that goes by your Mac | The first estimate is a guess from the build Mac. After a job of half a minute or more it goes by yours. The window shows how long is left | 241 |
-| A memory guard for every job behind a progress window | If the app passes 65 % of the Mac's memory during a job (75 % on 16 GB or less; more for a session that already holds a lot, never past 85 %), the job is stopped as Cancel stops it, the session is kept, and a message says why. Exports, renders, imports, stems, MIDI, time and pitch, warping | 241 (a job that takes memory without end) |
+| A memory guard for every job behind a progress window | If the app passes 65 % of the Mac's memory during a job (75 % on 16 GB or less; more for a session that already holds a lot, never past 85 %), the job is stopped as Cancel stops it, the session is kept, and a message says why. After each job the app hands the memory it freed back to the Mac. Exports, renders, imports, stems, MIDI, time and pitch, warping | 241 (a job that takes memory without end) |
 
 ## What changes in the sound
 

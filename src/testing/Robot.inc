@@ -7754,7 +7754,7 @@ private:
            [this]
            {
                if (tonkori::stems::missingFor (tonkori::stems::Quality::fast).size() > 0) return juce::String ("no stem models on this machine (set TONKORI_DEMUCS_MODELS)");
-               if (progressCancels == 0) return juce::String ("Cancel was not pressed");
+               if (progressCancels == 0) return "Cancel was not pressed (" + mc.statusBar.lastMessage() + ")";
                if (stemTracksMade != 0) return "stem tracks made after Cancel: " + juce::String (stemTracksMade);
                if (tracks().size() != stemTracksBefore) return "tracks: " + juce::String (tracks().size()) + ", before " + juce::String (stemTracksBefore);
                for (auto* c : tracks()[0]->getClips()) if (c->isMuted()) return juce::String ("the phrase was muted");

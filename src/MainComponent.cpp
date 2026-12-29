@@ -3724,6 +3724,7 @@ int MainComponent::runSeparateStems (int qualityIndex, double purity, bool resid
     if (! plan.canRun())
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Separate Stems", st::wordsFor (plan, pace));
+        statusBar.flashMessage (plan.memoryFits ? "Separate Stems: the disk has no room for it" : "Separate Stems: this Mac's memory has no room for it, with " + tonkori::memory::amount (plan.on.held) + " held by the session");
         return 0;
     }
     o.threads = plan.threads;

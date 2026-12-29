@@ -3,6 +3,11 @@
 #include <JuceHeader.h>
 #include "engine/PerfWatch.h"
 #include <thread>
+#if JUCE_MAC
+ #include <malloc/malloc.h>
+#elif JUCE_LINUX
+ #include <malloc.h>
+#endif
 
 /*  Keeps a long job from taking the Mac's memory (28 Dec 2026: Separate Stems on a long clip reached 129 GB on a 32 GB
     Mac, and the system restarted). While a job runs behind its progress window, a thread of its own reads what the app
@@ -25,6 +30,17 @@ namespace tonkori::memory
         const auto usual = juce::jmax (all / 100 * 65, juce::jmin (all / 100 * 75, (juce::int64) 12 * 1024 * 1024 * 1024));
         const auto share = juce::jmin (all / 100 * 85, juce::jmax (usual, atStart + all / 4));
         return juce::jmax (share, atStart + all / 20);
+    }
+
+    /** Asks the allocator to give the system back what it keeps of memory that was freed: after a large job that can be most of
+        a gigabyte, which would count against the next one. */
+    inline void handBack()
+    {
+       #if JUCE_MAC
+        malloc_zone_pressure_relief (nullptr, 0);
+       #elif JUCE_LINUX
+        malloc_trim (0);
+       #endif
     }
 
     /** "17 GB", "2.4 GB", "350 MB". */

@@ -309,7 +309,7 @@ namespace tonkori::stems
             uses.push_back ({ files[2], { { 3, 2 } } });                                    // fine-tuned vocals
             uses.push_back ({ files[3], { { 4, 3 }, { 5, 4 }, { 2, 5 } } });                // 6-stem: guitar, piano, other
         }
-        const auto make = job.model ? job.model : ModelMaker ([&folder] (const ModelFile& f, juce::String& error) -> std::shared_ptr<Model>
+        const auto make = job.model ? job.model : ModelMaker ([folder] (const ModelFile& f, juce::String& error) -> std::shared_ptr<Model>
         {
             auto m = std::make_shared<Demucs>();
             if (demucscpp::load_demucs_model (folder.getChildFile (f.file).getFullPathName().toStdString(), &m->net)) return m;
@@ -325,7 +325,30 @@ namespace tonkori::stems
             round->in = in;
             round->chunks = chunks;
             round->map = uses[u].map;
-            round->model = make (uses[u].file, res.error);
+            // loaded on a thread of its own: from a slow disk that takes seconds, and a Cancel does not wait for it
+            struct Loading { std::mutex lock; std::condition_variable there; bool done = false; std::shared_ptr<Model> model; juce::String error; };
+            auto loading = std::make_shared<Loading>();
+            std::thread ([loading, make, file = uses[u].file]
+            {
+                std::shared_ptr<Model> m;
+                juce::String error;
+                try { m = make (file, error); }
+                catch (const std::exception& e) { error = juce::String ("The model could not be loaded: ") + e.what(); }
+                const std::lock_guard<std::mutex> l (loading->lock);
+                loading->model = std::move (m);
+                loading->error = error;
+                loading->done = true;
+                loading->there.notify_all();
+            }).detach();
+            for (bool there = false; ! there;)
+            {
+                {
+                    std::unique_lock<std::mutex> l (loading->lock);
+                    there = loading->there.wait_for (l, std::chrono::milliseconds (40), [&] { return loading->done; });
+                    if (there) { round->model = std::move (loading->model); res.error = loading->error; }
+                }
+                if (! step (shown (0.0))) { res.cancelled = true; res.error = {}; return res; }
+            }
             if (round->model == nullptr) { if (res.error.isEmpty()) res.error = "The model could not be loaded"; return res; }
             const int workers = juce::jmin (threads, (int) chunks.size());
             round->ahead = workers + 2;

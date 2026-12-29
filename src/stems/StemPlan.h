@@ -41,6 +41,7 @@ namespace tonkori::stems
         static std::function<Machine (const juce::File&)> f = [] (const juce::File& folder)
         {
             Machine m;
+            memory::handBack();                 // what the last job left with the allocator is not held
             m.memory = memory::total()();
             m.available = llm::memoryNow().available;
             m.held = (juce::int64) perf::memoryBytes();
@@ -98,6 +99,10 @@ namespace tonkori::stems
         /** What the job takes whatever its length and the number of chunks: the cleaning and the finished stems (measured: 0.2 GB
             with six), and what a Mac keeps aside while the models run (about 1.2 GB, see bytesPerWorker). */
         inline constexpr juce::int64 besides = 1400 * megabyte;
+        /** The most one chunk at a time has been measured to take on a Mac (3.0 to 3.3 GB). The figure that is shown has a margin
+            over it; whether a job is refused goes by this, or a small Mac would be refused what it can do. (The guard is there if
+            it ever took more.) */
+        inline constexpr juce::int64 oneChunk = 3300 * megabyte;
         /** Left free on the disk, so that the session can still be saved. */
         inline constexpr juce::int64 diskSpare = 1024 * megabyte;
         /** What a section hears on each side of itself, and how long two sections crossfade. */
@@ -136,7 +141,7 @@ namespace tonkori::stems
         p.threads = (int) juce::jlimit<juce::int64> (1, most, room / bytesPerWorker);
         const int workers = juce::jmin (p.threads, juce::jmax (1, chunksIn (longest, p.threads)));
         p.memory = fixed + workers * bytesPerWorker;
-        p.memoryFits = m.memory <= 0 || m.held + p.memory <= limit;
+        p.memoryFits = m.memory <= 0 || m.held + juce::jmin (p.memory, plan::oneChunk) <= limit;
 
         // disk: whole clips first, then the longest sections that fit
         for (auto& c : clips) p.diskAfter += plan::stereoBytes (c.seconds(), c.rate) * tracks;
