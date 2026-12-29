@@ -16,6 +16,15 @@ The last clip tools that held a whole file in memory now read it a stretch at a 
 | Detect Tempo on a clip at another speed | It gave the file's tempo | It gives the tempo you hear: a 100 BPM file played a quarter faster is 125 | 242 |
 | Files that vanish in the middle of a job | Separate Stems with MIDI, and the DSD export, ended the app when a file they had just made was gone (its disk taken out) | They stop, and say so | 241 |
 
+## Fixed: the clip launcher
+
+Found by this pull request's own Mac run. Both were in the app before it.
+
+| Item | What was wrong | Now | Tested by |
+| --- | --- | --- | --- |
+| Back to Arrangement could leave a track silent | When no audio was played for about a tenth of a second after the click (a very large buffer, a busy Mac), the track went back to its slots, which then stopped. Neither was heard | The track stays with its arrangement until its slots have stopped, however long that takes (engine patch 0045) | 110 |
+| A scene launched straight after Back to Arrangement didn't start | Within a tenth of a second, the first click cancelled the launch | The launch counts | 110 |
+
 ## What stays the same
 
 Tempo and first beat, warped audio, and stretched or shifted audio in Good, Better and Best are bit for bit what Build 81 gave: its own code is kept in the tests and compared.

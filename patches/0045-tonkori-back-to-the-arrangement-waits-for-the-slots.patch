@@ -1,0 +1,48 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ArrangerLauncherSwitchingNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_ArrangerLauncherSwitchingNode.cpp
+index 9e120fa..8a48745 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ArrangerLauncherSwitchingNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_ArrangerLauncherSwitchingNode.cpp
+@@ -324,6 +324,17 @@ void ArrangerLauncherSwitchingNode::sortPlayingOrQueuedClipsFirst()
+     ranked.clear();
+ }
+ 
++bool ArrangerLauncherSwitchingNode::slotsWaitToStop() const
++{
++    for (auto& n : launcherNodesCopy)
++        if (auto lh = n->getLaunchHandleIfNotUnique())
++            if (lh->getPlayingStatus() == LaunchHandle::PlayState::playing
++                 && lh->getQueuedStatus() == LaunchHandle::QueueState::stopQueued)
++                return true;
++
++    return false;
++}
++
+ void ArrangerLauncherSwitchingNode::updatePlaySlotsState()
+ {
+     for (auto& n : launcherNodesCopy)
+@@ -400,6 +411,13 @@ void ArrangerLauncherSwitchingNode::sharedTimerCallback()
+     if (track->returnToArrangementRequested.exchange (false, std::memory_order_acq_rel))
+     {
+         track->playSlotClips = false;
++
++        // Tonkori (patch 0045): the request stands until the clips have stopped. They stop in the next block, and with a
++        // large buffer, a long rebuild or a busy computer that is later than the next look: the clips, still playing then,
++        // took the track back, stopped, and left it silent
++        if (slotsWaitToStop())
++            track->returnToArrangementRequested.store (true, std::memory_order_release);
++
+         return;
+     }
+ 
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ArrangerLauncherSwitchingNode.h b/modules/tracktion_engine/playback/graph/tracktion_ArrangerLauncherSwitchingNode.h
+index f0730b2..44719f6 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ArrangerLauncherSwitchingNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_ArrangerLauncherSwitchingNode.h
+@@ -157,6 +157,7 @@ private:
+ 
+     void sortPlayingOrQueuedClipsFirst();
+     void updatePlaySlotsState();
++    bool slotsWaitToStop() const;           // Tonkori (patch 0045)
+ 
+     //==============================================================================
+     static choc::buffer::FrameCount beatToSamplePosition (std::optional<BeatDuration> beat, BeatDuration numBeats, choc::buffer::FrameCount);
