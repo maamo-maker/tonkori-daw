@@ -133,8 +133,13 @@ namespace tonkori::launcher
     }
 
     /** The track plays its slots rather than its arrangement. Set as a launch is made, so the switch is in place before
-        the launch lands (the engine would otherwise switch only once a slot clip is already playing, a little late). */
-    inline void playSlots (te::AudioTrack& t) { if (! t.playSlotClips.get()) t.playSlotClips = true; }
+        the launch lands (the engine would otherwise switch only once a slot clip is already playing, a little late). A Back
+        to Arrangement the engine hasn't seen yet is over: it would cancel the launch. */
+    inline void playSlots (te::AudioTrack& t)
+    {
+        t.returnToArrangementRequested = false;
+        if (! t.playSlotClips.get()) t.playSlotClips = true;
+    }
 
     /** The clip in one slot starts at the next launch position; whatever else plays on its track stops there. */
     inline bool launchSlot (te::AudioTrack& t, int scene)

@@ -38,7 +38,7 @@ namespace musictoolstest
         std::mutex lock;
         std::vector<float> out;
         std::vector<double> blockStart;       // session seconds at each block's first sample
-        std::atomic<bool> stopping { false };
+        std::atomic<bool> stopping { false }, held { false };       // held: no block is played, as with a large buffer or a busy Mac
         std::thread audio;
 
         Player (te::Edit& e, double r, int b) : edit (e), rate (r), block (b)
@@ -52,6 +52,7 @@ namespace musictoolstest
                 juce::MidiBuffer midi;
                 while (! stopping.load())
                 {
+                    if (held.load()) { std::this_thread::sleep_for (std::chrono::milliseconds (1)); continue; }
                     const double before = now();
                     buf.clear();
                     hosted.processBlock (buf, midi);
@@ -211,10 +212,45 @@ namespace musictoolstest
         pumpFor (300);                                           // the engine's own switching timer has run
         const float arrLevel = p.valueAt (10.1);
         const bool switched = ! la::playingSlots (*tr[0]) && ! la::playingSlots (*tr[1]) && la::slotState (*tr[0], 0) == 1 && la::slotState (*tr[1], 0) == 1;
-        transport.stop (false, false);
         check (arr != nullptr && slotsLevel > 0.7f && switched && arrLevel > 0.055f && arrLevel < 0.07f,
                "Back to Arrangement: the slot clips stop and the tracks play their arrangement again (level " + juce::String (slotsLevel, 3)
-               + " from the slots, then " + juce::String (arrLevel, 4) + " from the arrangement clip)");
+               + " from the slots, then " + juce::String (arrLevel, 4) + " from the arrangement clip" + (switched ? "" : ", but a track still plays its slots")
+               + (p.holds (10.1) ? "" : ", and nothing was played at that moment") + ")");
+
+        // The same with no block played for a third of a second after it (a large buffer, a long rebuild, a busy Mac). The engine
+        // looks ten times a second whether a slot plays: it saw the clips still waiting for their stop, and gave the track back to
+        // its slots, which then stopped. The track stayed silent (seen once on the build Mac, 29 December)
+        la::launchScene (*edit, 0);
+        for (int i = 0; i < 400 && la::slotState (*tr[0], 0) != 3; ++i) pumpFor (5);
+        const bool playingAgain = la::slotState (*tr[0], 0) == 3 && la::playingSlots (*tr[0]);
+        p.held = true;
+        pumpFor (30);
+        la::backToArrangement (*edit);
+        pumpFor (350);
+        p.held = false;
+        const double from = p.now();
+        p.runTo (from + 0.6);
+        pumpFor (250);
+        const float lateLevel = p.valueAt (from + 0.5);
+        const bool bothBack = ! la::playingSlots (*tr[0]) && ! la::playingSlots (*tr[1]);
+        check (playingAgain && bothBack && lateLevel > 0.055f && lateLevel < 0.07f,
+               "Back to Arrangement while no audio is played for a third of a second: both tracks play their arrangement afterwards (level "
+               + juce::String (lateLevel, 4) + (bothBack ? "" : ", a track went back to its slots") + ")");
+
+        // and a clip launched straight after Back to Arrangement plays: the request that is still waiting doesn't cancel it
+        la::launchScene (*edit, 0);
+        for (int i = 0; i < 400 && la::slotState (*tr[0], 0) != 3; ++i) pumpFor (5);
+        la::backToArrangement (*edit);
+        const int relaunched = la::launchScene (*edit, 0);
+        const double again2 = p.now();
+        p.runTo (again2 + 1.2);
+        pumpFor (150);
+        const float relaunchLevel = p.valueAt (again2 + 1.1);
+        check (relaunched == 2 && relaunchLevel > 0.7f && la::playingSlots (*tr[0]) && la::slotState (*tr[0], 0) == 3,
+               "A scene launched straight after Back to Arrangement plays (level " + juce::String (relaunchLevel, 3) + ")");
+        la::backToArrangement (*edit);
+        pumpFor (250);
+        transport.stop (false, false);
 
         // the launcher is part of the session
         te::EditFileOperations (*edit).save (true, true, false);

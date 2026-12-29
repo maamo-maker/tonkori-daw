@@ -215,7 +215,7 @@ Removes the line's points from the selected clips. The clip's own gain stays.
 
 ### {{Clip > Time & Pitch > Time and Pitch, Offline...}}
 
-Asks for a length in per cent and a shift in semitones and cents, and writes the result as a new file. The clip then plays that.
+Asks for a length in per cent and a shift in semitones and cents, and writes the result as a new file. The clip then plays that. A clip of any length takes the same memory. **Cancel** stops it at once: the clip is as it was, and nothing of the new file stays.
 
 ### {{Clip > Time & Pitch > Restore the Original Audio}}
 
@@ -370,6 +370,19 @@ Takes a mix apart into instruments, on this Mac. Each stem goes on a new track u
 | MIDI | Audio stems only; Also convert each stem to MIDI | Drums, melody and harmony are each converted with their own method |
 
 The models are fetched once, about 390 MB for Best, and each is checked before use. The dialog says whether a quality is ready or what it still needs. One Undo takes everything away.
+
+**What it takes.** Under the introduction, the dialog works out the job for this Mac, and again each time you change a choice:
+
+| Line | What it tells you |
+|---|---|
+| Length | How much audio is selected |
+| Memory | The most the app will hold while it works. It goes with the Mac, not with the clip: a film takes no more than a song |
+| Disk | What the working files take, what the finished stems take, and what is free. The working files are removed when the job is done, is cancelled or fails |
+| Time | A first guess. After you have separated half a minute or more, it goes by how fast your Mac was |
+
+**When it won't fit.** If the disk has no room for the whole clip at once, the dialog says so and the button reads **Work in Sections**: the clip is separated a stretch at a time, and the stretches are joined with crossfades. If it won't fit that way either, the button stays grey and the dialog says how much space to free.
+
+**While it works**, the window shows how far it is and about how long is left. **Cancel** stops it within two seconds at any stage, and the session is as it was.
 
 ## Convert to MIDI
 

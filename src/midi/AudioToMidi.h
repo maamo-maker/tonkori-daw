@@ -1,6 +1,8 @@
 #pragma once
 // Audio to MIDI: melody (one voice), harmony (chords, several voices) and drums (kick, snare, hi-hat).
-// Pure DSP on a mono buffer; the app turns the results into a MIDI clip on a new instrument track.
+// Pure DSP on mono audio read a stretch at a time, so a clip of any length can be converted: what is kept of it is its
+// pitch, its levels or the strength of each note, a small record a frame (28 Dec 2026: the spectra of a whole clip took
+// about 140 MB a minute). The app turns the results into a MIDI clip on a new instrument track.
 
 #include "notes/NotesCore.h"
 
@@ -22,56 +24,81 @@ namespace tonkori::a2m
     }
 
     //==============================================================================
-    /** Short-time spectra, shared by the analysers. */
-    struct Stft
+    /** Short-time spectra of a stream, one frame after another, shared by the analysers. */
+    struct Spectra
     {
         int size = 0, hop = 0, numFrames = 0, bins = 0;
         double fs = 48000;
-        std::vector<float> mag;   // numFrames x bins, linear magnitude
 
-        float* frame (int f)             { return mag.data() + (size_t) f * (size_t) bins; }
-        const float* frame (int f) const { return mag.data() + (size_t) f * (size_t) bins; }
         double binHz (double k) const    { return k * fs / size; }
         double frameTime (int f) const   { return ((double) f * hop + size * 0.5) / fs; }   // window centre
 
-        Stft (const float* x, juce::int64 n, double sampleRate, int order, int hopSize)
-            : size (1 << order), hop (hopSize), fs (sampleRate)
+        /** The frames whose centres can lie between two times, a frame to spare each side. */
+        juce::Range<int> framesIn (double t0, double t1) const
+        {
+            const auto at = [this] (double t) { return (t * fs - size * 0.5) / hop; };
+            const int from = (int) juce::jlimit (0.0, (double) numFrames, std::floor (at (t0)) - 1.0);
+            return { from, juce::jmax (from, (int) juce::jlimit (0.0, (double) numFrames, std::ceil (at (t1)) + 2.0)) };
+        }
+
+        Spectra (juce::int64 n, double sampleRate, int order, int hopSize)
+            : size (1 << order), hop (hopSize), fs (sampleRate), fftOrder (order)
         {
             bins = size / 2 + 1;
             numFrames = n >= size ? (int) ((n - size) / hop + 1) : (n > 0 ? 1 : 0);
-            mag.assign ((size_t) numFrames * (size_t) bins, 0.0f);
-            juce::dsp::FFT fft (order);
+        }
+
+        /** Gives each frame's magnitudes (linear, `bins` of them) in turn. False if stopped. */
+        template <typename Frame>
+        bool each (const tn::MonoSource& x, const tn::KeepGoing& keepGoing, Frame&& frame) const
+        {
+            juce::dsp::FFT fft (fftOrder);
             std::vector<float> win ((size_t) size), buf ((size_t) size * 2);
             for (int i = 0; i < size; ++i) win[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) size);
-            for (int f = 0; f < numFrames; ++f)
+            const int stretch = juce::jmax (1, 65536 / hop);
+            std::vector<float> audio ((size_t) (stretch - 1) * (size_t) hop + (size_t) size);
+            for (int from = 0; from < numFrames; from += stretch)
             {
-                std::fill (buf.begin(), buf.end(), 0.0f);
-                const auto s0 = (juce::int64) f * hop;
-                for (int i = 0; i < size; ++i)
-                    if (s0 + i < n) buf[(size_t) i] = x[s0 + i] * win[(size_t) i];
-                fft.performFrequencyOnlyForwardTransform (buf.data(), true);
-                std::copy (buf.begin(), buf.begin() + bins, frame (f));
+                if (keepGoing && ! keepGoing()) return false;
+                const int count = juce::jmin (stretch, numFrames - from);
+                x.read ((juce::int64) from * hop, (count - 1) * hop + size, audio.data());
+                for (int f = 0; f < count; ++f)
+                {
+                    const auto* a = audio.data() + (size_t) f * (size_t) hop;
+                    for (int i = 0; i < size; ++i) buf[(size_t) i] = a[i] * win[(size_t) i];
+                    std::fill (buf.begin() + size, buf.end(), 0.0f);
+                    fft.performFrequencyOnlyForwardTransform (buf.data(), true);
+                    frame (from + f, buf.data());
+                }
             }
+            return true;
         }
+
+    private:
+        int fftOrder;
     };
 
-    /** Onset times (seconds) from positive spectral flux, with an adaptive threshold. */
-    inline std::vector<double> onsets (const float* x, juce::int64 n, double fs, double minGapSeconds = 0.03)
+    /** Onset times (seconds) from positive spectral flux, with an adaptive threshold. False if stopped. */
+    inline bool onsets (const tn::MonoSource& x, double fs, double minGapSeconds, std::vector<double>& out, const tn::KeepGoing& keepGoing = {})
     {
-        Stft s (x, n, fs, fs > 60000 ? 12 : 11, fs > 60000 ? 512 : 256);
+        out.clear();
+        const Spectra s (x.length, fs, fs > 60000 ? 12 : 11, fs > 60000 ? 512 : 256);
         std::vector<float> flux ((size_t) s.numFrames, 0.0f);
-        for (int f = 1; f < s.numFrames; ++f)
-        {
-            double sum = 0;
-            const float *a = s.frame (f), *b = s.frame (f - 1);
-            for (int k = 1; k < s.bins; ++k)
-                sum += juce::jmax (0.0, std::log1p (100.0 * a[k]) - std::log1p (100.0 * b[k]));
-            flux[(size_t) f] = (float) sum;
-        }
+        std::vector<double> before ((size_t) s.bins, 0.0);          // the last frame's levels
+        if (! s.each (x, keepGoing, [&] (int f, const float* a)
+            {
+                double sum = 0;
+                for (int k = 1; k < s.bins; ++k)
+                {
+                    const double now = std::log1p (100.0 * a[k]);
+                    sum += juce::jmax (0.0, now - before[(size_t) k]);
+                    before[(size_t) k] = now;
+                }
+                if (f > 0) flux[(size_t) f] = (float) sum;
+            })) return false;
         float peak = 0;
         for (auto v : flux) peak = juce::jmax (peak, v);
-        std::vector<double> out;
-        if (peak <= 0) return out;
+        if (peak <= 0) return true;
         const int w = 16;
         double last = -1e9;
         for (int f = 1; f + 1 < s.numFrames; ++f)
@@ -87,16 +114,18 @@ namespace tonkori::a2m
             out.push_back (juce::jmax (0.0, t));
             last = t;
         }
-        return out;
+        return true;
     }
 
     //==============================================================================
     /** One voice: the Tonkori Notes pitch tracker and note segmentation. */
-    inline std::vector<Event> melody (const float* x, juce::int64 n, double fs)
+    inline bool melody (const tn::MonoSource& x, double fs, std::vector<Event>& out, const tn::KeepGoing& keepGoing = {})
     {
-        const auto a = tn::trackPitch (x, n, fs);
-        const auto notes = tn::segment (a);
-        std::vector<Event> out;
+        out.clear();
+        tn::Analysis a;
+        if (! tn::trackPitch (x, fs, a, keepGoing)) return false;
+        const auto notes = tn::segment (a, keepGoing);
+        if (keepGoing && ! keepGoing()) return false;
         for (auto& note : notes)
         {
             float peak = -120.0f;
@@ -108,17 +137,18 @@ namespace tonkori::a2m
             e.velocity = juce::jlimit (12, 127, (int) std::lround (127.0 * (1.0 + juce::jlimit (-48.0, 0.0, (double) peak + 3.0) / 48.0)));
             out.push_back (e);
         }
-        return out;
+        return true;
     }
 
     //==============================================================================
     /** Several voices: iterative harmonic-sum pitch estimation with spectral subtraction per frame
         (after Klapuri), then note tracking, with note starts snapped to detected onsets. */
-    inline std::vector<Event> harmony (const float* x, juce::int64 n, double fs, int maxVoices = 6)
+    inline bool harmony (const tn::MonoSource& x, double fs, std::vector<Event>& out, const tn::KeepGoing& keepGoing = {}, int maxVoices = 6)
     {
+        out.clear();
         const int order = fs > 60000 ? 15 : 14;                 // ~340 ms: semitones resolved down to C2
         const int hop = (1 << order) / 16;
-        Stft s (x, n, fs, order, hop);
+        const Spectra s (x.length, fs, order, hop);
         constexpr int lowP = 36, highP = 96, numP = highP - lowP + 1, harmonics = 10;
         std::vector<std::array<float, numP>> act ((size_t) s.numFrames), raw ((size_t) s.numFrames);
         std::vector<float> y ((size_t) s.bins);
@@ -140,11 +170,10 @@ namespace tonkori::a2m
             return (float) sum;
         };
 
-        for (int f = 0; f < s.numFrames; ++f)
+        const auto voices = [&] (int f, const float* m)
         {
             auto& a = act[(size_t) f];
             a.fill (0.0f);
-            const float* m = s.frame (f);
             for (int k = 0; k < s.bins; ++k) y[(size_t) k] = std::pow (m[k], 0.6f);   // compressed magnitude
             for (int p = lowP; p <= highP; ++p) raw[(size_t) f][(size_t) (p - lowP)] = salience (p, y);
             float first = 0;
@@ -171,22 +200,25 @@ namespace tonkori::a2m
                     for (int j = k0; j <= k1; ++j) y[(size_t) j] *= 0.1f;
                 }
             }
-        }
-        if (globalMax <= 0) return {};
+        };
+        if (! s.each (x, keepGoing, voices)) return false;
+        if (globalMax <= 0) return true;
 
         // Notes live between onsets: in each stretch between two onsets, a pitch is on if it is
         // present through the stretch's middle (where the long window sees only that stretch); it
         // starts a new note if it was off before, or if it got stronger at the onset (struck again).
         const float gate = 0.08f * globalMax;
-        auto ons = onsets (x, n, fs, 0.08);
-        const double total = (double) n / fs;
+        std::vector<double> ons;
+        if (! onsets (x, fs, 0.08, ons, keepGoing)) return false;
+        const double total = (double) x.length / fs;
         if (ons.empty() || ons.front() > 0.05) ons.insert (ons.begin(), 0.0);
         ons.push_back (total);
         const double half = (double) s.size * 0.5 / fs;
         auto meanAct = [&] (int p, double t0, double t1, int* activeOut = nullptr, int* countOut = nullptr, bool useRaw = false)
         {
             double sum = 0; int c = 0, active = 0;
-            for (int f = 0; f < s.numFrames; ++f)
+            const auto near = s.framesIn (t0, t1);                     // (looking through every frame took hours on a long clip)
+            for (int f = near.getStart(); f < near.getEnd(); ++f)
             {
                 const double t = s.frameTime (f);
                 if (t < t0 || t > t1) continue;
@@ -199,10 +231,10 @@ namespace tonkori::a2m
             return c > 0 ? (float) (sum / c) : 0.0f;
         };
 
-        std::vector<Event> out;
         const int segs = (int) ons.size() - 1;
         for (int p = 0; p < numP; ++p)
         {
+            if (keepGoing && ! keepGoing()) return false;
             Event cur; bool open = false; float curPeak = 0;
             bool prevOn = false;
             for (int si = 0; si < segs; ++si)
@@ -228,7 +260,8 @@ namespace tonkori::a2m
                     double end = a;
                     if (! on)
                     {
-                        for (int f = 0; f < s.numFrames; ++f)
+                        const auto near = s.framesIn (a, b);
+                        for (int f = near.getStart(); f < near.getEnd(); ++f)
                         {
                             const double t = s.frameTime (f);
                             if (t >= a && t <= b && act[(size_t) f][(size_t) p] >= gate) end = juce::jmin (b, t + half * 0.6);
@@ -260,7 +293,7 @@ namespace tonkori::a2m
             }
         }
         std::sort (out.begin(), out.end(), [] (const Event& a, const Event& b) { return a.start != b.start ? a.start < b.start : a.pitch < b.pitch; });
-        return out;
+        return true;
     }
 
     //==============================================================================
@@ -268,8 +301,10 @@ namespace tonkori::a2m
         as kick (36), snare (38) or closed hi-hat (42). Several can sound at once (kick + hat). */
     struct DrumSettings { int kick = 36, snare = 38, hat = 42; };
 
-    inline std::vector<Event> drums (const float* x, juce::int64 n, double fs, DrumSettings ds = {})
+    inline bool drums (const tn::MonoSource& x, double fs, std::vector<Event>& out, const tn::KeepGoing& keepGoing = {}, DrumSettings ds = {})
     {
+        out.clear();
+        const auto n = x.length;
         enum { L, B, W, H, numBands };
         // band filters: 24 dB/octave edges
         auto design = [fs] (int band)
@@ -289,26 +324,43 @@ namespace tonkori::a2m
         };
         const int step = juce::jmax (1, (int) std::lround (fs / 1000.0));     // 1 ms
         const int frames = (int) (n / step);
-        if (frames < 40) return {};
+        if (frames < 40) return true;
         std::vector<std::array<float, numBands>> env ((size_t) frames);
-        std::vector<float> tmp ((size_t) n);
-        for (int b = 0; b < numBands; ++b)
         {
-            std::copy (x, x + n, tmp.begin());
-            for (auto& c : design (b))
+            // each band's RMS over 5 ms, every 1 ms; the audio goes by a stretch at a time through filters that remember
+            const int win = 5 * step, stretch = 64 * juce::jmax (win, 1024);
+            std::vector<juce::IIRFilter> filters[numBands];
+            for (int b = 0; b < numBands; ++b) for (auto& c : design (b)) { filters[b].emplace_back(); filters[b].back().setCoefficients (c); }
+            std::vector<float> audio ((size_t) stretch), band[numBands];         // band: the filtered audio from sample `held` on
+            for (auto& b : band) b.reserve ((size_t) stretch + (size_t) win);
+            juce::int64 held = 0;
+            int fr = 0;
+            for (juce::int64 at = 0; at < n; at += stretch)
             {
-                juce::IIRFilter f;
-                f.setCoefficients (c);
-                f.processSamples (tmp.data(), (int) n);
-            }
-            // RMS over 5 ms, every 1 ms
-            const int win = 5 * step;
-            for (int fr = 0; fr < frames; ++fr)
-            {
-                double sum = 0;
-                const auto s0 = (juce::int64) fr * step;
-                for (int i = 0; i < win && s0 + i < n; ++i) sum += (double) tmp[(size_t) (s0 + i)] * tmp[(size_t) (s0 + i)];
-                env[(size_t) fr][(size_t) b] = (float) (10.0 * std::log10 (sum / win + 1e-14));
+                if (keepGoing && ! keepGoing()) return false;
+                const int now = (int) juce::jmin ((juce::int64) stretch, n - at);
+                x.read (at, now, audio.data());
+                for (int b = 0; b < numBands; ++b)
+                {
+                    const auto from = band[b].size();
+                    band[b].insert (band[b].end(), audio.begin(), audio.begin() + now);
+                    for (auto& f : filters[b]) f.processSamples (band[b].data() + from, now);
+                }
+                const auto here = at + now;
+                for (; fr < frames && ((juce::int64) fr * step + win <= here || here >= n); ++fr)
+                {
+                    const auto s0 = (juce::int64) fr * step;
+                    for (int b = 0; b < numBands; ++b)
+                    {
+                        double sum = 0;
+                        const auto* d = band[b].data() + (s0 - held);
+                        for (int i = 0; i < win && s0 + i < n; ++i) sum += (double) d[i] * d[i];
+                        env[(size_t) fr][(size_t) b] = (float) (10.0 * std::log10 (sum / win + 1e-14));
+                    }
+                }
+                const auto keepFrom = juce::jmin (here, (juce::int64) fr * step);
+                for (auto& b : band) b.erase (b.begin(), b.begin() + (std::ptrdiff_t) (keepFrom - held));
+                held = keepFrom;
             }
         }
         float peak[numBands];
@@ -341,14 +393,13 @@ namespace tonkori::a2m
         std::vector<int> all;
         for (auto& a : attacks) all.insert (all.end(), a.begin(), a.end());
         std::sort (all.begin(), all.end());
-        std::vector<Event> out;
         size_t i = 0;
         while (i < all.size())
         {
             size_t j = i;
             while (j + 1 < all.size() && all[j + 1] - all[i] <= 15) ++j;
             const int t0 = all[i], t1 = all[j];
-            auto has = [&] (int b) { for (int a : attacks[(size_t) b]) if (a >= t0 && a <= t1) return true; return false; };
+            auto has = [&] (int b) { auto& a = attacks[(size_t) b]; const auto it = std::lower_bound (a.begin(), a.end(), t0); return it != a.end() && *it <= t1; };
             float post[numBands];
             for (int b = 0; b < numBands; ++b)
             {
@@ -373,17 +424,36 @@ namespace tonkori::a2m
             if (hat)   add (ds.hat, post[H], peak[H]);
             i = j + 1;
         }
-        return out;
+        return true;
     }
 
-    inline std::vector<Event> convert (Kind k, const float* x, juce::int64 n, double fs)
+    /** Converts audio of any length. False if stopped (keepGoing is asked about five times a second or more). */
+    inline bool convert (Kind k, const tn::MonoSource& x, double fs, std::vector<Event>& out, const tn::KeepGoing& keepGoing = {})
     {
         switch (k)
         {
-            case Kind::melody:  return melody (x, n, fs);
-            case Kind::harmony: return harmony (x, n, fs);
-            case Kind::drums:   return drums (x, n, fs);
+            case Kind::melody:  return melody (x, fs, out, keepGoing);
+            case Kind::harmony: return harmony (x, fs, out, keepGoing);
+            case Kind::drums:   return drums (x, fs, out, keepGoing);
         }
-        return {};
+        return true;
+    }
+
+    // the same for audio in memory
+    inline std::vector<double> onsets (const float* x, juce::int64 n, double fs, double minGapSeconds = 0.03)
+    {
+        std::vector<double> out;
+        onsets (tn::MonoSource::of (x, n), fs, minGapSeconds, out);
+        return out;
+    }
+    inline std::vector<Event> melody (const float* x, juce::int64 n, double fs)                      { std::vector<Event> e; melody (tn::MonoSource::of (x, n), fs, e); return e; }
+    inline std::vector<Event> harmony (const float* x, juce::int64 n, double fs, int maxVoices = 6)  { std::vector<Event> e; harmony (tn::MonoSource::of (x, n), fs, e, {}, maxVoices); return e; }
+    inline std::vector<Event> drums (const float* x, juce::int64 n, double fs, DrumSettings ds = {}) { std::vector<Event> e; drums (tn::MonoSource::of (x, n), fs, e, {}, ds); return e; }
+
+    inline std::vector<Event> convert (Kind k, const float* x, juce::int64 n, double fs)
+    {
+        std::vector<Event> out;
+        convert (k, tn::MonoSource::of (x, n), fs, out);
+        return out;
     }
 }

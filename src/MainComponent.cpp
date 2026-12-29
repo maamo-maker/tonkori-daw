@@ -3446,13 +3446,22 @@ void MainComponent::tabToTransient (bool forward)
                 if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && clip == nullptr && c->getPosition().time.containsInclusive (at)) clip = ac;
     if (clip == nullptr) { statusBar.flashMessage ("Tab to Transient: select an audio clip first"); return; }
     const auto pos = clip->getPosition();
-    const auto key = clip->itemID.toString() + "|" + tonkori::tempo::originalOf (*clip).getFullPathName() + "|" + juce::String (pos.getStart().inSeconds(), 6)
+    const auto key = clip->itemID.toString() + "|" + tonkori::tempo::originalOf (*clip).getFullPathName() + "|" + tonkori::tempo::textOf (tonkori::tempo::markers (*clip)) + (clip->getIsReversed() ? "|r|" : "|") + juce::String (pos.getStart().inSeconds(), 6)
                    + "|" + juce::String (pos.getOffset().inSeconds(), 6) + "|" + juce::String (pos.getLength().inSeconds(), 6) + "|" + juce::String (clip->getSpeedRatio(), 6);
     auto it = attackCache.find (key);
     if (it == attackCache.end())
     {
+        namespace tp = tonkori::tempo;
+        tp::AttackSearch search;
+        std::vector<tp::Attack> found;
+        const te::Clip::Ptr keep (clip);
+        if (! tp::attackSearch (*clip, search)) { statusBar.flashMessage ("Tab to Transient: the clip's audio could not be read"); return; }
+        if (! tonkori::runListening ("Finding the attacks...", search.source.seconds(), [&] (std::function<bool (double)> progress) { return tp::attacks (search, 0.08, found, progress); })
+            || edit == nullptr) return;
+        std::vector<double> times;
+        for (auto& a : found) times.push_back (a.edit);
         if (attackCache.size() > 64) attackCache.clear();
-        it = attackCache.emplace (key, tonkori::tempo::attackTimes (*clip)).first;
+        it = attackCache.emplace (key, std::move (times)).first;
     }
     if (auto t = tonkori::tempo::attackFrom (it->second, at.inSeconds(), forward)) setInsertMarker (te::TimePosition::fromSeconds (*t));
     else setInsertMarker (forward ? pos.getEnd() : pos.getStart());      // past the last attack: the clip's edge, as Pro Tools does
@@ -3481,31 +3490,40 @@ void MainComponent::convertToMidi (int kindIndex)
 
     struct Job : public tonkori::ProgressWindow
     {
-        Job (a2m::Kind k, std::vector<a2m::ClipAudio>& a, std::vector<std::vector<a2m::Event>>& r)
+        Job (a2m::Kind k, std::vector<a2m::ClipStream>& a, std::vector<std::vector<a2m::Event>>& r)
             : ProgressWindow ("Converting " + a2m::kindName (k).toLowerCase() + " to MIDI...", true, true), kind (k), audio (a), results (r) {}
         void run() override
         {
+            // each clip is read from its file as it is needed: a long one takes no more memory than a short one
             for (size_t i = 0; i < audio.size() && ! threadShouldExit(); ++i)
             {
-                setProgress ((double) i / (double) audio.size());
-                results[i] = a2m::convert (kind, audio[i].mono.getReadPointer (0), audio[i].mono.getNumSamples(), audio[i].sampleRate);
+                const auto source = audio[i].mono (unread);
+                juce::int64 reached = 0;
+                const tonkori::notes::MonoSource watched { source.length, [&] (juce::int64 at, int n, float* to) { source.read (at, n, to); reached = juce::jmax (reached, at + n); } };
+                if (! a2m::convert (kind, watched, audio[i].sampleRate, results[i], [&]
+                    {
+                        setProgress (((double) i + juce::jlimit (0.0, 1.0, (double) reached / (double) juce::jmax ((juce::int64) 1, source.length))) / (double) audio.size());
+                        return ! threadShouldExit();
+                    })) return;
             }
         }
         a2m::Kind kind;
-        std::vector<a2m::ClipAudio>& audio;
+        std::shared_ptr<std::atomic<bool>> unread = std::make_shared<std::atomic<bool>> (false);       // a file stopped answering
+        std::vector<a2m::ClipStream>& audio;
         std::vector<std::vector<a2m::Event>>& results;
     };
 
-    std::vector<a2m::ClipAudio> audio (clips.size());
+    std::vector<a2m::ClipStream> audio (clips.size());
     std::vector<te::AudioClipBase*> ok;
     for (int i = 0; i < clips.size(); ++i)
-        if (a2m::readClip (*clips[i], audio[(size_t) ok.size()])) ok.push_back (clips[i]);
+        if (a2m::ClipStream::of (*clips[i], audio[(size_t) ok.size()])) ok.push_back (clips[i]);
     audio.resize (ok.size());
     if (ok.empty()) { statusBar.flashMessage ("Could not read the selected clip's audio"); return; }
 
     std::vector<std::vector<a2m::Event>> results (ok.size());
     Job job (kind, audio, results);
-    if (! tonkori::runCancellable (job)) return;   // cancelled (or the app is quitting)
+    if (! tonkori::runCancellable (job)) return;   // cancelled (or the app is quitting, or the memory ran short)
+    if (*job.unread) { statusBar.flashMessage ("Convert to MIDI: a clip's audio could not be read to its end; nothing changed"); return; }
 
     edit->getUndoManager().beginNewTransaction ("Convert " + a2m::kindName (kind) + " to MIDI");
     int notes = 0;
@@ -3519,7 +3537,7 @@ void MainComponent::convertToMidi (int kindIndex)
         auto* src = dynamic_cast<te::AudioTrack*> (ok[i]->getTrack());
         auto* into = src != nullptr && madeFor.count (src) ? madeFor[src] : nullptr;
         const auto name = src != nullptr && (wholeTracks || clipsOn[src] > 1) ? src->getName() + " - " + a2m::kindName (kind) + " MIDI" : juce::String();
-        if (auto* mc = a2m::apply (*ok[i], kind, results[i], audio[i], into, name))
+        if (auto* mc = a2m::apply (*ok[i], kind, results[i], audio[i].timing(), into, name))
         {
             made.add (mc);
             if (src != nullptr) madeFor[src] = dynamic_cast<te::AudioTrack*> (mc->getTrack());
@@ -3545,15 +3563,33 @@ void MainComponent::convertToMidi (int kindIndex)
             "Separate Stems; for chords, use Convert Harmony; for beats, Convert Drums.");
 }
 
-void MainComponent::separateStems()
+juce::Array<te::AudioClipBase*> MainComponent::clipsForStems()
 {
-    namespace st = tonkori::stems;
-    if (edit == nullptr) return;
-    auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::AudioClipBase>();
+    juce::Array<te::AudioClipBase*> clips;
+    for (auto* c : selectionManager.getSelectedObjects().getItemsOfType<te::AudioClipBase>()) clips.add (c);
     if (clips.isEmpty())
         for (auto* t : selectionManager.getSelectedObjects().getItemsOfType<te::AudioTrack>())
             for (auto* c : t->getClips())
                 if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && ! ac->isMuted()) clips.add (ac);
+    return clips;
+}
+
+// How fast this Mac separates, as its own runs have shown (stems/StemPlan.h).
+static tonkori::stems::Pace stemPace (juce::PropertiesFile& p, tonkori::stems::Quality q)
+{
+    tonkori::stems::Pace pace;
+    const auto known = p.getDoubleValue (q == tonkori::stems::Quality::best ? "tkStemsPaceBest" : "tkStemsPaceFast", 0.0);
+    if (known <= 0.0) return pace;
+    (q == tonkori::stems::Quality::best ? pace.best : pace.fast) = known;
+    pace.measured = true;
+    return pace;
+}
+
+void MainComponent::separateStems()
+{
+    namespace st = tonkori::stems;
+    if (edit == nullptr) return;
+    const auto clips = clipsForStems();
     if (clips.isEmpty()) { statusBar.flashMessage ("Separate Stems: select an audio clip (or a track) first"); return; }
 
     auto& p = props();
@@ -3563,11 +3599,14 @@ void MainComponent::separateStems()
         const auto n = st::bytesToFetch (k);
         return n == 0 ? juce::String ("ready") : "needs " + tonkori::numbers::whole ((double) n / 1.0e6) + " MB, fetched once and checked";
     };
-    auto* aw = new juce::AlertWindow ("Separate Stems",
-        juce::String (clips.size()) + (clips.size() == 1 ? " clip" : " clips") + " into instruments, each on a new track under its own, in a group; "
+    const auto intro = juce::String (clips.size()) + (clips.size() == 1 ? " clip" : " clips") + " into instruments, each on a new track under its own, in a group; "
         "the clip is muted. One Undo brings it all back.\n\nFast: drums, bass, vocals, other (" + status (st::Quality::fast) + ").\n"
-        "Best: drums, bass, vocals, guitar, piano, other, about five times as long (" + status (st::Quality::best) + ").",
-        juce::MessageBoxIconType::NoIcon, this);
+        "Best: drums, bass, vocals, guitar, piano, other, about five times as long (" + status (st::Quality::best) + ").\n\n";
+    std::vector<st::ClipLength> lengths;
+    for (auto* c : clips) if (tonkori::a2m::ClipStream s; tonkori::a2m::ClipStream::of (*c, s)) lengths.push_back ({ s.length, s.sampleRate });
+    if (lengths.empty()) { statusBar.flashMessage ("Separate Stems: could not read the clip's audio"); return; }
+    const auto on = st::machine() (tonkori::consolidate::audioFolder (*edit));
+    auto* aw = new juce::AlertWindow ("Separate Stems", intro, juce::MessageBoxIconType::NoIcon, this);
     aw->addComboBox ("quality", { "Fast", "Best" }, "Quality");
     aw->getComboBoxComponent ("quality")->setSelectedItemIndex (q, juce::dontSendNotification);
     aw->addComboBox ("purity", { "Off (the separator's stems)", "Light (30 %)", "Standard (60 %)", "Strong (90 %)" }, "Purity: bleed and noise cleaned out");
@@ -3579,14 +3618,41 @@ void MainComponent::separateStems()
     aw->getComboBoxComponent ("midi")->setSelectedItemIndex (p.getBoolValue ("tkStemsMidi", false) ? 1 : 0, juce::dontSendNotification);
     aw->addButton ("Separate", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    tonkori::ui::roomForButtons (*aw);
-    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
+    const auto chosen = [aw]
+    {
+        st::SeparateOptions o;
+        o.quality = aw->getComboBoxComponent ("quality")->getSelectedItemIndex() == 1 ? st::Quality::best : st::Quality::fast;
+        o.purity = std::array<double, 4> { 0.0, 0.3, 0.6, 0.9 }[(size_t) juce::jlimit (0, 3, aw->getComboBoxComponent ("purity")->getSelectedItemIndex())];
+        o.residual = aw->getComboBoxComponent ("residual")->getSelectedItemIndex() == 0;
+        o.toMidi = aw->getComboBoxComponent ("midi")->getSelectedItemIndex() == 1;
+        return o;
+    };
+    // what the choices take on this Mac, worked out again with every change of them; a job that does not fit is offered in
+    // sections, and one that does not fit in sections either cannot be begun
+    auto* go = dynamic_cast<juce::TextButton*> (aw->getButton (0));
+    const auto look = [aw, go, intro, lengths, on, chosen, &p]
+    {
+        const auto o = chosen();
+        const auto pace = stemPace (p, o.quality);
+        const auto plan = st::planFor (lengths, o, on, pace);
+        if (go != nullptr)
+        {
+            go->setButtonText (plan.canRun() && ! plan.fits() ? "Work in Sections" : "Separate");
+            go->changeWidthToFitText (go->getHeight());
+            go->setEnabled (plan.canRun());
+        }
+        aw->setMessage (intro + st::wordsFor (plan, pace));
+        tonkori::ui::roomForButtons (*aw);
+    };
+    for (auto* name : { "quality", "purity", "residual", "midi" }) aw->getComboBoxComponent (name)->onChange = look;
+    look();
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, chosen] (int r)
     {
         if (r == 0 || edit == nullptr) return;
-        const int quality = aw->getComboBoxComponent ("quality")->getSelectedItemIndex();
-        const double purity = std::array<double, 4> { 0.0, 0.3, 0.6, 0.9 }[(size_t) juce::jlimit (0, 3, aw->getComboBoxComponent ("purity")->getSelectedItemIndex())];
-        const bool residual = aw->getComboBoxComponent ("residual")->getSelectedItemIndex() == 0;
-        const bool midi = aw->getComboBoxComponent ("midi")->getSelectedItemIndex() == 1;
+        const auto o = chosen();
+        const int quality = o.quality == st::Quality::best ? 1 : 0;
+        const double purity = o.purity;
+        const bool residual = o.residual, midi = o.toMidi;
         auto& pp = props();
         pp.setValue ("tkStemsQuality", quality); pp.setValue ("tkStemsPurity", purity);
         pp.setValue ("tkStemsResidual", residual); pp.setValue ("tkStemsMidi", midi);
@@ -3603,11 +3669,7 @@ int MainComponent::runSeparateStems (int qualityIndex, double purity, bool resid
     namespace st = tonkori::stems;
     if (edit == nullptr) return 0;
     const auto quality = qualityIndex == 1 ? st::Quality::best : st::Quality::fast;
-    auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::AudioClipBase>();
-    if (clips.isEmpty())
-        for (auto* t : selectionManager.getSelectedObjects().getItemsOfType<te::AudioTrack>())
-            for (auto* c : t->getClips())
-                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && ! ac->isMuted()) clips.add (ac);
+    const auto clips = clipsForStems();
     if (clips.isEmpty()) return 0;
 
     // the models, once: fetched (and checked) with a progress window
@@ -3643,34 +3705,58 @@ int MainComponent::runSeparateStems (int qualityIndex, double purity, bool resid
 
     st::SeparateOptions o;
     o.quality = quality; o.purity = purity; o.residual = residual; o.toMidi = toMidi;
-    std::vector<st::ClipStereo> audio (clips.size());
-    std::vector<te::AudioClipBase*> ok;
-    for (auto* c : clips) if (st::readClipStereo (*c, audio[ok.size()])) ok.push_back (c);
-    audio.resize (ok.size());
+    std::vector<tonkori::a2m::ClipStream> audio;
+    std::vector<te::Clip::Ptr> ok;                  // held: the job can take hours
+    std::vector<st::ClipLength> lengths;
+    for (auto* c : clips)
+        if (tonkori::a2m::ClipStream s; tonkori::a2m::ClipStream::of (*c, s))
+        {
+            lengths.push_back ({ s.length, s.sampleRate });
+            audio.push_back (std::move (s));
+            ok.push_back (c);
+        }
     if (ok.empty()) { statusBar.flashMessage ("Separate Stems: could not read the clip's audio"); return 0; }
+
+    // a last look, now that the models are here: nothing is begun that this Mac has no room for
+    const auto beside = tonkori::consolidate::audioFolder (*edit);
+    const auto pace = stemPace (props(), quality);
+    const auto plan = st::planFor (lengths, o, st::machine() (beside), pace);
+    if (! plan.canRun())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Separate Stems", st::wordsFor (plan, pace));
+        statusBar.flashMessage (plan.memoryFits ? "Separate Stems: the disk has no room for it" : "Separate Stems: this Mac's memory has no room for it, with " + tonkori::memory::amount (plan.on.held) + " held by the session");
+        return 0;
+    }
+    o.threads = plan.threads;
+    o.section = plan.way().section;
 
     struct Work : public tonkori::ProgressWindow
     {
-        Work (std::vector<st::ClipStereo>& a, const st::SeparateOptions& oo, juce::File f)
-            : ProgressWindow ("Separating stems...", true, true, 30000), audio (a), o (oo), folder (f), results (a.size()) {}
+        // the window waits for the work however long that takes, and never ends its thread by force (that ends the app); the
+        // work hears a Cancel within a second or two (self-test group 241)
+        Work (const std::vector<tonkori::a2m::ClipStream>& a, const st::SeparateOptions& oo, juce::File models, juce::File to)
+            : ProgressWindow ("Separating stems...", true, true, -1), audio (a), o (oo), folder (models), beside (to), results (a.size()) {}
         void run() override
         {
+            const auto began = juce::Time::getMillisecondCounterHiRes();
             for (size_t i = 0; i < audio.size() && ! threadShouldExit(); ++i)
             {
-                results[i] = st::separateClip (audio[i], o, folder, [this, i] (double p, const juce::String& what)
+                results[i] = st::separateClip (audio[i], o, folder, beside, [this, i, began] (double p, const juce::String& what)
                 {
-                    setProgress (((double) i + p) / (double) audio.size());
-                    setStatusMessage (what + (audio.size() > 1 ? "  (clip " + juce::String ((int) i + 1) + " of " + juce::String ((int) audio.size()) + ")" : juce::String()));
+                    const double all = ((double) i + p) / (double) audio.size(), taken = (juce::Time::getMillisecondCounterHiRes() - began) / 1000.0;
+                    setProgress (all);
+                    setStatusMessage (what + (audio.size() > 1 ? "  (clip " + juce::String ((int) i + 1) + " of " + juce::String ((int) audio.size()) + ")" : juce::String())
+                                      + (taken > 20.0 && all > 0.04 ? "\nAbout " + st::plan::time (taken * (1.0 - all) / all) + " left" : juce::String()));
                     return ! threadShouldExit();
                 });
-                if (results[i].cancelled) return;
+                if (results[i].cancelled || results[i].error.isNotEmpty()) return;
             }
         }
-        std::vector<st::ClipStereo>& audio;
+        const std::vector<tonkori::a2m::ClipStream>& audio;
         st::SeparateOptions o;
-        juce::File folder;
+        juce::File folder, beside;
         std::vector<st::Separated> results;
-    } work (audio, o, folder);
+    } work (audio, o, folder, beside);
     const auto t0 = juce::Time::getMillisecondCounterHiRes();
     if (! tonkori::runCancellable (work)) { statusBar.flashMessage ("Separate Stems cancelled: nothing changed"); return 0; }
     for (auto& r : work.results)
@@ -3680,13 +3766,21 @@ int MainComponent::runSeparateStems (int qualityIndex, double purity, bool resid
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Separate Stems", r.error);
             return 0;
         }
+    // how fast this Mac was, for the next estimate (a short clip says little: the models work in pieces of eight seconds)
+    if (double seconds = 0, heard = 0; ! work.results.empty())
+    {
+        for (auto& r : work.results) { seconds += r.modelSeconds; heard += r.modelAudio; }
+        if (heard >= 30.0) props().setValue (quality == st::Quality::best ? "tkStemsPaceBest" : "tkStemsPaceFast", st::Pace::measuredPace (seconds, heard, work.results.front().workers));
+    }
 
     edit->getUndoManager().beginNewTransaction ("Separate Stems");
     int made = 0, notes = 0;
     te::SelectableList groupsMade;
     for (size_t i = 0; i < ok.size(); ++i)
     {
-        auto placed = st::place (*ok[i], audio[i], work.results[i]);
+        auto* clip = dynamic_cast<te::AudioClipBase*> (ok[i].get());
+        if (clip == nullptr) continue;
+        auto placed = st::place (*clip, audio[i], work.results[i]);
         if (placed.error.isNotEmpty()) { statusBar.flashMessage ("Separate Stems: " + placed.error); continue; }
         made += placed.stemTracks.size();
         notes += placed.notes;
@@ -5836,7 +5930,11 @@ void MainComponent::showBeatDetective()
         te::TimeRange range { te::TimePosition(), edit->getLength() + te::TimeDuration::fromSeconds (1.0) };
         if (hasRange && aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 0 && view && view->timeSelection)
             range = *view->timeSelection;
-        const auto beats = bd::analyse (group, range);
+        const auto plan = bd::plan (group, range);
+        std::vector<double> beats;
+        if (! tonkori::runListening ("Finding the beats...", plan.seconds(), [&] (std::function<bool (double)> progress) { return bd::listen (plan, beats, progress); }))
+            { statusBar.flashMessage ("Beat Detective cancelled: nothing changed"); return; }
+        if (edit == nullptr) return;
         if (beats.empty()) { statusBar.flashMessage ("Beat Detective found no attacks on these tracks in that range"); return; }
         edit->getUndoManager().beginNewTransaction ("Beat Detective");
         const int moved = bd::conform (*edit, group, beats, s);

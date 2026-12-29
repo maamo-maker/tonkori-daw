@@ -7,6 +7,7 @@
  #include <juce_dsp/juce_dsp.h>
 #endif
 #include <rubberband/rubberband/RubberBandStretcher.h>
+#include "util/Crew.h"
 
 /*  Tonkori Notes: the engine behind the note editor (no UI, no plug-in code; tested headless).
 
@@ -80,7 +81,6 @@ namespace tonkori::notes
         int frameAt (double t) const            { return juce::jlimit (0, juce::jmax (0, (int) frames.size() - 1), (int) std::round ((t * sampleRate - window / 2) / hop)); }
     };
 
-    /** YIN pitch tracker over a whole mono signal. */
     /** One YIN pitch estimate over `window` samples; all memory is allocated up front, so it is
         safe on the audio thread (live correction) as well as in offline analysis. */
     class FramePitch
@@ -163,22 +163,58 @@ namespace tonkori::notes
         int minLag, maxLag;
     };
 
-    inline Analysis trackPitch (const float* x, juce::int64 n, double fs)
+    /** Mono audio read a stretch at a time, so that a clip of any length can be analysed without being held in memory.
+        What lies outside it reads as silence. Read from one thread at a time. */
+    struct MonoSource
     {
-        Analysis a;
+        juce::int64 length = 0;
+        std::function<void (juce::int64 start, int n, float* to)> read;
+
+        static MonoSource of (const float* x, juce::int64 n)
+        {
+            return { n, [x, n] (juce::int64 start, int count, float* to)
+            {
+                for (int i = 0; i < count; ++i) { const auto k = start + i; to[i] = k >= 0 && k < n ? x[k] : 0.0f; }
+            } };
+        }
+    };
+
+    /** Asked many times during long work: false stops it. */
+    using KeepGoing = std::function<bool()>;
+
+    /** The pitch of a whole signal. It is read a few seconds at a time and only the pitch of each frame is kept (about
+        11 MB an hour at 48 kHz). False if stopped. */
+    inline bool trackPitch (const MonoSource& x, double fs, Analysis& a, const KeepGoing& keepGoing = {}, Crew* crew = nullptr)
+    {
+        const auto n = x.length;
+        a = {};
         a.sampleRate = fs;
         a.numSamples = n;
         const int numFrames = (int) juce::jmax ((juce::int64) 0, (n - window) / hop + 1);
         a.frames.resize ((size_t) numFrames);
-        FramePitch fp (fs);
-        for (int f = 0; f < numFrames; ++f)
+        const int parts = crew != nullptr ? crew->size() : 1, stretch = 512;       // frames read at a time (2.7 s at 48 kHz)
+        std::vector<std::unique_ptr<FramePitch>> trackers;
+        for (int p = 0; p < parts; ++p) trackers.push_back (std::make_unique<FramePitch> (fs));
+        std::vector<float> audio ((size_t) (stretch - 1) * hop + window);
+        for (int from = 0; from < numFrames; from += stretch)
         {
-            auto& fr = a.frames[(size_t) f];
-            fp.analyse (x + (juce::int64) f * hop, fr.levelDb, fr.midi, fr.confidence);
-            const auto* c = x + (juce::int64) f * hop + window / 2 - hop / 2;
-            double e = 0;
-            for (int i = 0; i < hop; ++i) e += (double) c[i] * c[i];
-            fr.fineDb = (float) (10.0 * std::log10 (e / hop + 1.0e-12));
+            if (keepGoing && ! keepGoing()) return false;
+            const int count = juce::jmin (stretch, numFrames - from);
+            x.read ((juce::int64) from * hop, (count - 1) * hop + window, audio.data());
+            const std::function<void (int)> part = [&] (int p)
+            {
+                for (int k = count * p / parts; k < count * (p + 1) / parts; ++k)
+                {
+                    auto& fr = a.frames[(size_t) (from + k)];
+                    const auto* w = audio.data() + (size_t) k * hop;
+                    trackers[(size_t) p]->analyse (w, fr.levelDb, fr.midi, fr.confidence);
+                    const auto* c = w + window / 2 - hop / 2;
+                    double e = 0;
+                    for (int i = 0; i < hop; ++i) e += (double) c[i] * c[i];
+                    fr.fineDb = (float) (10.0 * std::log10 (e / hop + 1.0e-12));
+                }
+            };
+            if (crew != nullptr) crew->run (parts, part); else part (0);
         }
 
         // repair: isolated octave jumps and single-frame dropouts; then a 5-frame median
@@ -208,6 +244,13 @@ namespace tonkori::notes
             if (fs_[i].midi > 0 && k >= 3) { std::sort (v, v + k); med[i] = v[k / 2]; } else med[i] = fs_[i].midi;
         }
         for (size_t i = 0; i < fs_.size(); ++i) fs_[i].midi = med[i];
+        return true;
+    }
+
+    inline Analysis trackPitch (const float* x, juce::int64 n, double fs)
+    {
+        Analysis a;
+        trackPitch (MonoSource::of (x, n), fs, a);
         return a;
     }
 
@@ -244,7 +287,7 @@ namespace tonkori::notes
         about one vibrato cycle (180 ms): a sung or bowed vibrato of a semitone or more, scoops into a note and slow
         drift stay inside one note, while any note of 90 ms or more still has its own median. A note of the same pitch
         played again is found by its re-attack (the level dips, then rises). */
-    inline std::vector<Note> segment (const Analysis& a)
+    inline std::vector<Note> segment (const Analysis& a, const KeepGoing& keepGoing = {})
     {
         std::vector<Note> notes;
         const auto& fr = a.frames;
@@ -288,6 +331,7 @@ namespace tonkori::notes
         int i = 0;
         while (i < n)
         {
+            if (keepGoing && ! keepGoing()) return notes;          // stopped: the caller asks again and drops what there is
             while (i < n && fr[(size_t) i].midi <= 0) ++i;
             if (i >= n) break;
             int runStart = i;
@@ -304,7 +348,10 @@ namespace tonkori::notes
             // the slow pitch: a moving median inside this run
             std::vector<float> slow ((size_t) (runEnd - runStart), 0.0f);
             for (int k = runStart; k < runEnd; ++k)
+            {
+                if (keepGoing && (k & 4095) == 0 && ! keepGoing()) return notes;
                 slow[(size_t) (k - runStart)] = medianOf (juce::jmax (runStart, k - half), juce::jmin (runEnd, k + half + 1));
+            }
             auto slowAt = [&] (int k) { return slow[(size_t) (k - runStart)]; };
 
             int segStart = runStart;

@@ -70,6 +70,8 @@ Right-click an audio clip or track and choose **Separate Stems...** [[Opt Shift 
 | Residual | What is left over. The stems and the Residual add up to the clip exactly |
 | MIDI | Also convert each stem to MIDI, on a MIDI track under its stem |
 
+A clip of any length can be separated: a song or a two-hour film takes the same memory. Under the choices, the dialog shows what the job takes on this Mac before you start it: memory, disk space and time. See [Separate Stems](#menu-clip--separate-stems).
+
 The models (84 MB for Fast, about 390 MB for Best) are fetched once, the first time they are needed, and each file is checked before it is kept. The separation runs on the Mac. Nothing is sent anywhere.
 
 ## Speech to text

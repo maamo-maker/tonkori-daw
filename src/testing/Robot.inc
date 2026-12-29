@@ -6307,6 +6307,7 @@ private:
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
     double stemCancelSecs = -1.0;
+    juce::String stemPlanSaid;
     juce::String stemNull, stemLevels, stemAlone;
 
     void buildStemSteps()
@@ -7689,7 +7690,52 @@ private:
                tonkori::safe::setArmLocked (*t, false, nullptr);
            },
            [this] { return lockRecorded ? juce::String ("the track was armed") : juce::String(); }, 600);
-        S ("Separate Stems, Cancel while it runs: it stops within 10 s (it used to wait for the model and end the app), and nothing changes", [this]
+        S ("Separate Stems on a long clip with the disk nearly full: the dialog says what the job takes, offers sections, and with less room still can't be started", [this]
+           {
+               namespace st = tonkori::stems;
+               stemPlanSaid = "no dialog";
+               const auto wav = opt.dir.getChildFile ("long.wav");
+               {
+                   juce::WavAudioFormat f;
+                   std::unique_ptr<juce::AudioFormatWriter> w (f.createWriterFor (wav.createOutputStream().release(), 48000.0, 2, 16, {}, 0));
+                   juce::AudioBuffer<float> b (2, 48000);
+                   for (int i = 0; i < 48000; ++i) for (int ch = 0; ch < 2; ++ch) b.setSample (ch, i, 0.2f * (float) std::sin (i * 0.03));
+                   for (int k = 0; w != nullptr && k < 150; ++k) w->writeFromAudioSampleBuffer (b, 0, 48000);
+               }
+               auto* t = tracks().getLast();
+               auto clip = t != nullptr ? t->insertWaveClip ("Long", wav, { { te::TimePosition::fromSeconds (600.0), te::TimePosition::fromSeconds (750.0) }, te::TimeDuration() }, false) : nullptr;
+               if (clip == nullptr) return;
+               mc.selectionManager.selectOnly (clip.get());
+               const auto real = st::machine();
+               juce::StringArray said;
+               for (const int free : { 100000, 1700, 1100 })                       // megabytes
+               {
+                   st::machine() = [real, free] (const juce::File& f) { auto m = real (f); m.disk = (juce::int64) free * 1024 * 1024; m.memory = (juce::int64) 32 * 1024 * 1024 * 1024; m.available = 0; m.held = (juce::int64) 1024 * 1024 * 1024; return m; };
+                   mc.separateStems();
+                   auto* mcm = juce::ModalComponentManager::getInstance();
+                   auto* aw = mcm->getNumModalComponents() > 0 ? dynamic_cast<juce::AlertWindow*> (mcm->getModalComponent (0)) : nullptr;
+                   if (aw == nullptr) { said.add ("no dialog"); continue; }
+                   aw->getComboBoxComponent ("quality")->setSelectedItemIndex (1, juce::sendNotificationSync);
+                   auto* go = aw->getButton (0);
+                   bool overlap = false;
+                   for (auto* c : aw->getChildren()) if (auto* box = dynamic_cast<juce::ComboBox*> (c)) overlap = overlap || (go != nullptr && box->getBottom() > go->getY());
+                   said.add (go != nullptr ? go->getButtonText() + (go->isEnabled() ? "" : ", grey") + (overlap ? ", over a field" : "") : juce::String ("no button"));
+                   const auto tone = std::exchange (dialogTone, juce::String (free));       // a picture of each, when pictures are asked for
+                   shootDialog (aw);
+                   dialogTone = tone;
+                   aw->exitModalState (0);
+               }
+               st::machine() = real;
+               clip->removeFromParent();
+               wav.deleteFile();
+               stemPlanSaid = said.joinIntoString (" / ");
+           },
+           [this]
+           {
+               log ("  the dialog's button: " + stemPlanSaid);
+               return stemPlanSaid == "Separate / Work in Sections / Separate, grey" ? juce::String() : "the button read: " + stemPlanSaid;
+           }, 600);
+        S ("Separate Stems, Cancel while it runs: it stops within 2 s (it used to wait for the model and end the app), and nothing changes", [this]
            {
                stemCancelSecs = -1.0;
                stemTracksMade = -1;
@@ -7702,20 +7748,36 @@ private:
                progressCancels = 0;
                stemsMayRun = false;               // handleModal presses Cancel 1.5 s into the job
                lastCancelAt = 0.0;
+               // the build Mac has 7 GB, less than any Mac sold, and after the exports before this step the app may hold 2.3 GB of
+               // them: refused there, as it should be (group 241), and then no Cancel is tried. So it is asked as on an 8 GB Mac
+               namespace st = tonkori::stems;
+               const auto real = st::machine();
+               const auto realTotal = tonkori::memory::total();
+               const auto asSold = juce::jmax (realTotal(), (juce::int64) 8 * 1024 * 1024 * 1024);
+               tonkori::memory::total() = [asSold] { return asSold; };      // the guard goes by the same
+               st::machine() = [this, real, realTotal, asSold] (const juce::File& f)
+               {
+                   auto m = real (f);
+                   log ("  the app holds " + tonkori::memory::amount (m.held) + " of this machine's " + tonkori::memory::amount (realTotal()));
+                   m.memory = asSold;
+                   return m;
+               };
                stemTracksMade = mc.runSeparateStems (0, 0.6, true, true);
+               st::machine() = real;
+               tonkori::memory::total() = realTotal;
                stemCancelSecs = lastCancelAt > 0.0 ? (now() - lastCancelAt) / 1000.0 : -1.0;
            },
            [this]
            {
                if (tonkori::stems::missingFor (tonkori::stems::Quality::fast).size() > 0) return juce::String ("no stem models on this machine (set TONKORI_DEMUCS_MODELS)");
-               if (progressCancels == 0) return juce::String ("Cancel was not pressed");
+               if (progressCancels == 0) return "Cancel was not pressed (" + mc.statusBar.lastMessage() + ")";
                if (stemTracksMade != 0) return "stem tracks made after Cancel: " + juce::String (stemTracksMade);
                if (tracks().size() != stemTracksBefore) return "tracks: " + juce::String (tracks().size()) + ", before " + juce::String (stemTracksBefore);
                for (auto* c : tracks()[0]->getClips()) if (c->isMuted()) return juce::String ("the phrase was muted");
                if (! mc.statusBar.lastMessage().containsIgnoreCase ("cancelled")) return "status: " + mc.statusBar.lastMessage();
                report.add ("      Cancel closed the job " + juce::String (stemCancelSecs, 1) + " s after it was pressed");
-               // the window waits 30 s for the job's thread before JUCE ends it by force (and the app with it)
-               return stemCancelSecs >= 0.0 && stemCancelSecs < 10.0 ? juce::String() : "the job took " + juce::String (stemCancelSecs, 1) + " s to stop after Cancel";
+               // within two seconds at any stage (self-test group 241 presses it in each of them)
+               return stemCancelSecs >= 0.0 && stemCancelSecs < 2.0 ? juce::String() : "the job took " + juce::String (stemCancelSecs, 1) + " s to stop after Cancel";
            }, 600);
     }
 

@@ -202,7 +202,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 
 | Function | From | Status |
 |---|---|---|
-| Stem separation | LV, RX, PT | ✓ (build 49: Separate Stems, 4 or 6 stems, on the Mac, with purity; tested) |
+| Stem separation | LV, RX, PT | ✓ (build 49: Separate Stems, 4 or 6 stems, on the Mac, with purity; a clip of any length, checked against the Mac's memory and disk before it starts; tested) |
 | Note decomposition with transparent-until-touched render | RX + Tonkori | ✓ (build 49: Every voice; bit for bit outside edits, tested) |
 | Spectral editing | CB (SpectraLayers), RX | M5 |
 | Loudness metering: momentary, short-term, integrated, LRA, true peak (EBU R128 / BS.1770-4) | PT, CB, PX | ✓ (EBU 3341/3342 tested) |

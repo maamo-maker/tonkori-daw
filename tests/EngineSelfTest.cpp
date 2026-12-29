@@ -722,6 +722,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "FreezeRoutingTests.inc"        // Build 64, 64.1: Freeze never refuses because of routing (group 165)
 #include "FreezeBusTests.inc"            // 64.3: a bus freezes with what feeds it; a changed chain frozen again by Tonkori (group 237)
 #include "UniformTrackTests.inc"          // one kind of track, any routing (group 238; uses the freeze tests' helpers)
+#include "StemsLongTests.inc"             // Separate Stems on clips of any length, and the memory guard of every job (group 241)
+#include "StretchLongTests.inc"           // Detect Tempo, Warp and Time and Pitch on clips of any length (group 242)
 #include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 #include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
@@ -847,6 +849,16 @@ int main (int argc, char* argv[])
             std::cout << "[214] Tonkori LLM, the helper and the transport: a private socket file and no network port, still loading, a crash, a silence, Stop, tool calls; the engine itself" << std::endl;
             llmtest::helperTests (dir);
             llmtest::engineTests (dir);
+        };
+        auto stemsLongGroup = [&]
+        {
+            std::cout << "[241] Separate Stems on clips of any length: cleaned in blocks, stems on disk, checked before it starts, Cancel within 2 s, and no job may take the Mac's memory" << std::endl;
+            stemslongtest::tests (engine, dir);
+        };
+        auto stretchLongGroup = [&]
+        {
+            std::cout << "[242] Detect Tempo, Warp and Time and Pitch on clips of any length: read a stretch at a time, under the guard, with Cancel, and the same result" << std::endl;
+            stretchlongtest::tests (engine, dir);
         };
         auto fxGroups = [&] (bool all)
         {
@@ -1666,6 +1678,8 @@ int main (int argc, char* argv[])
                 std::cout << "[238] One kind of track, any routing: any track plays and sends into any other; loops refused; stems and commits of routed tracks" << std::endl;
                 uniformtest::tests (engine, dir);
             }
+            if (only.contains ("241")) stemsLongGroup();             // (the full run does it near the start: see there)
+            if (only.contains ("242")) stretchLongGroup();
             if (all || only.contains ("239"))
             {
                 std::cout << "[239] Backups and autosaves: each session lists, goes back to and tidies up its own" << std::endl;
@@ -1763,6 +1777,8 @@ int main (int argc, char* argv[])
         // First, while this process is small. By the end the self-test holds nearly 7 GB of the build Mac's 8, and a language
         // model beside that is a case the app itself declines: the engine took nine times as long there, and went silent.
         llmHelperGroup();
+        stretchLongGroup();                  // it measures memory: while there is little of it held
+        stemsLongGroup();                    // and so does this one, which runs the real stem models where they are: for the same reason
 
         std::cout << "[1] Null tests (render through track + master at unity)" << std::endl;
         nullTest (engine, dir, 96000.0, 32);

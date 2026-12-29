@@ -21,6 +21,10 @@ For a plug-in you do not trust, right-click its insert and choose **Run in its o
 
 {{Settings > Audio}} can do this for every new plug-in.
 
+## A job that takes too much memory
+
+Anything that works behind a progress window is watched: exports, renders, imports, Separate Stems, Convert to MIDI, warping. If the app comes to hold more than about two thirds of the Mac's memory while the job runs (three quarters on a Mac with 16 GB or less), the job is stopped, as if you had pressed Cancel. The session stays as it was, and a message says what was reached. A session that already holds a lot is given room above that.
+
 ## Autosave
 
 An autosave is written every minute, when something has changed, in the background. It goes to the session's "Session File Backups" folder as "*name* (autosave).tki". It never writes over the session itself.

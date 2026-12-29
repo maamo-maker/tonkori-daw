@@ -187,7 +187,7 @@ static void audioToMidiTests()
 
 //==============================================================================
 // Converting a clip in a session: new track, MIDI clip, instrument; and it plays.
-#include "midi/ConvertToMidi.h"
+#include "midi/ClipStream.h"
 
 static void convertInEditTests (te::Engine& engine, const juce::File& dir)
 {
@@ -212,12 +212,13 @@ static void convertInEditTests (te::Engine& engine, const juce::File& dir)
     auto* track = te::getAudioTracks (*edit)[0];
     // the clip starts at 1 s on the timeline: the MIDI must land under it
     auto clip = track->insertWaveClip ("Loop", src, { { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (3.5) } }, false);
-    a2m::ClipAudio audio;
-    const bool read = clip != nullptr && a2m::readClip (*clip, audio);
-    check (read && audio.mono.getNumSamples() == b.getNumSamples(), "Convert to MIDI: reads the clip's audio");
+    a2m::ClipStream source;
+    const bool read = clip != nullptr && a2m::ClipStream::of (*clip, source);
+    check (read && source.length == b.getNumSamples() && source.channels == 2, "Convert to MIDI: opens the clip's audio, to be read as it is needed");
     if (! read) return;
-    const auto ev = a2m::drums (audio.mono.getReadPointer (0), audio.mono.getNumSamples(), audio.sampleRate);
-    auto* mc = a2m::apply (*clip, a2m::Kind::drums, ev, audio);
+    std::vector<a2m::Event> ev;
+    a2m::convert (a2m::Kind::drums, source.mono(), source.sampleRate, ev);
+    auto* mc = a2m::apply (*clip, a2m::Kind::drums, ev, source.timing());
     check (mc != nullptr && te::getAudioTracks (*edit).size() == 2, "Convert to MIDI: a new track with a MIDI clip");
     if (mc == nullptr) return;
     auto& notes = mc->getSequence().getNotes();

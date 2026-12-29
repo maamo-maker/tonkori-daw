@@ -30,43 +30,100 @@ namespace tonkori::beatdetective
         double fadeSeconds = 0.002;  // the crossfade where pieces meet
     };
 
-    /** The attack's leading edge to the sample: near where the detector put it (its steps are a few milliseconds),
-        the first sample that rises above a quarter of the attack's peak. Edit seconds. */
-    inline double refine (const juce::AudioBuffer<float>& mono, double fs, double clipStart, double edit)
+    /** A clip's part of its file as mono, read a few milliseconds at a time: `length` samples from the clip's start. */
+    struct Edge
     {
-        const auto toIndex = [&] (double e) { return (int) std::llround ((e - clipStart) * fs); };
-        const int c = toIndex (edit), n = mono.getNumSamples();
-        const int a = juce::jlimit (0, n, c - (int) (0.012 * fs)), b = juce::jlimit (0, n, c + (int) (0.025 * fs));
-        if (b <= a) return edit;
-        float peak = 0;
-        for (int i = a; i < b; ++i) peak = std::max (peak, std::abs (mono.getSample (0, i)));
-        if (peak <= 0) return edit;
-        for (int i = a; i < b; ++i)
-            if (std::abs (mono.getSample (0, i)) >= 0.25f * peak) return clipStart + i / fs;
-        return edit;
-    }
+        notes::MonoSource mono;
+        juce::int64 from = 0, length = 0;
+        double fs = 0;
+        std::vector<float> near;
 
-    /** Beat markers (edit seconds) for these tracks over the range, in order. */
-    inline std::vector<double> analyse (const juce::Array<te::AudioTrack*>& tracks, te::TimeRange range, double clusterSeconds = 0.03)
+        /** The attack's leading edge to the sample: near where the detector put it (its steps are a few milliseconds),
+            the first sample that rises above a quarter of the attack's peak. Edit seconds. */
+        double refine (double clipStart, double edit)
+        {
+            const auto c = (juce::int64) std::llround ((edit - clipStart) * fs);
+            const auto a = juce::jlimit ((juce::int64) 0, length, c - (juce::int64) (0.012 * fs)), b = juce::jlimit ((juce::int64) 0, length, c + (juce::int64) (0.025 * fs));
+            if (b <= a) return edit;
+            near.resize ((size_t) (b - a));
+            mono.read (from + a, (int) near.size(), near.data());
+            float peak = 0;
+            for (auto v : near) peak = std::max (peak, std::abs (v));
+            if (peak <= 0) return edit;
+            for (size_t i = 0; i < near.size(); ++i)
+                if (std::abs (near[i]) >= 0.25f * peak) return clipStart + (double) (a + (juce::int64) i) / fs;
+            return edit;
+        }
+    };
+
+    /** What the analysis reads: gathered on the message thread; `listen` then reads files only. */
+    struct Plan
     {
-        std::vector<double> all;
+        struct Item { tempo::AttackSearch attacks; a2m::ClipStream played; juce::int64 from = 0, length = 0; double start = 0; };
+        std::vector<Item> items;
+        double from = 0, to = 0;
+        double seconds() const { double s = 0; for (auto& i : items) s += i.attacks.source.seconds(); return s; }
+    };
+
+    inline Plan plan (const juce::Array<te::AudioTrack*>& tracks, te::TimeRange range)
+    {
+        Plan p;
+        p.from = range.getStart().inSeconds();
+        p.to = range.getEnd().inSeconds();
         for (auto* t : tracks)
             for (auto* c : t->getClips())
                 if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && c->getPosition().time.overlaps (range))
                 {
-                    juce::AudioBuffer<float> mono;
-                    double fs = 0, sourceStart = 0;
-                    const bool haveAudio = std::abs (ac->getSpeedRatio() - 1.0) < 1e-9 && tempo::readSource (*ac, mono, fs, sourceStart);
-                    for (auto a : tempo::attackTimes (*ac, 0.05))
+                    Plan::Item i;
+                    if (! tempo::attackSearch (*ac, i.attacks)) continue;
+                    const auto pos = c->getPosition();
+                    i.start = pos.getStart().inSeconds();
+                    // (at another speed, or reversed, the detector's own times are used)
+                    if (std::abs (ac->getSpeedRatio() - 1.0) < 1e-9 && ! ac->getIsReversed()
+                        && a2m::ClipStream::ofFile (ac->edit.engine.getAudioFileFormatManager().readFormatManager, ac->getOriginalFile(), i.played))
                     {
-                        if (haveAudio) a = refine (mono, fs, c->getPosition().getStart().inSeconds(), a);
-                        if (a >= range.getStart().inSeconds() && a < range.getEnd().inSeconds()) all.push_back (a);
+                        const double fs = i.played.sampleRate;
+                        i.from = (juce::int64) (pos.getOffset().inSeconds() * fs);
+                        i.length = juce::jmax ((juce::int64) 0, juce::jmin (i.played.length - i.from, (juce::int64) (pos.getLength().inSeconds() * fs + fs)));
                     }
+                    p.items.push_back (std::move (i));
                 }
+        return p;
+    }
+
+    /** Beat markers (edit seconds) for these tracks over the range, in order. `progress` (0 to 1) may return false to stop it;
+        false then. */
+    inline bool listen (const Plan& p, std::vector<double>& beats, std::function<bool (double)> progress = {}, double clusterSeconds = 0.03)
+    {
+        beats.clear();
+        std::vector<double> all;
+        const double total = juce::jmax (1.0e-9, p.seconds());
+        double done = 0;
+        for (auto& i : p.items)
+        {
+            const double share = i.attacks.source.seconds();
+            std::vector<tempo::Attack> found;
+            if (! tempo::attacks (i.attacks, 0.05, found, progress ? [&, done] (double v) { return progress ((done + v * share) / total); } : std::function<bool (double)>())) return false;
+            done += share;
+            Edge edge;
+            if (i.length > 0) { edge.mono = i.played.mono(); edge.from = i.from; edge.length = i.length; edge.fs = i.played.sampleRate; }
+            for (auto& x : found)
+            {
+                const double a = i.length > 0 ? edge.refine (i.start, x.edit) : x.edit;
+                if (a >= p.from && a < p.to) all.push_back (a);
+            }
+        }
         std::sort (all.begin(), all.end());
-        std::vector<double> beats;
         for (auto a : all)
             if (beats.empty() || a - beats.back() > clusterSeconds) beats.push_back (a);
+        return true;
+    }
+
+    /** Both at once, for short takes and the tests. */
+    inline std::vector<double> analyse (const juce::Array<te::AudioTrack*>& tracks, te::TimeRange range)
+    {
+        std::vector<double> beats;
+        listen (plan (tracks, range), beats);
         return beats;
     }
 

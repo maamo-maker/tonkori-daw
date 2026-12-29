@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "util/MemoryGuard.h"
 
 namespace tonkori
 {
@@ -74,19 +75,46 @@ namespace tonkori
         /** Any thread: reaches the window on the message thread. */
         void setProgress (double p) noexcept { relay.report (p); }
 
+        /** Starts a job that ends by itself in threadComplete, with its memory watched as runCancellable watches it. (Never
+            launchThread itself.) */
+        void launch()
+        {
+            guard = std::make_unique<memory::Guard> ([this] { signalThreadShouldExit(); });
+            launchThread();
+        }
+
+        /** For threadComplete: true when the job was stopped because it took too much memory; the reason is then said. */
+        bool stoppedForMemory()
+        {
+            const bool stopped = guard != nullptr && guard->finish() > 0;
+            if (stopped) memory::say() (guard->words (getAlertWindow() != nullptr ? getAlertWindow()->getName() : juce::String ("The job")));
+            guard = nullptr;
+            return stopped;
+        }
+
     private:
+        std::unique_ptr<memory::Guard> guard;
         ProgressRelay relay { [this] (double p) { juce::ThreadWithProgressWindow::setProgress (p); } };
     };
 
     /** Runs a ThreadWithProgressWindow job and records whether it was cancelled. True if it ran to its end.
         Not started once the app is quitting: after JUCE's quit message the message loop handles nothing, so the job's
         window could never close and its loop would spin for good (a quit, then an export whose file dialog finished
-        just after it, froze the app this way). Such a job counts as cancelled. */
+        just after it, froze the app this way). Such a job counts as cancelled.
+        A job that takes too much of the Mac's memory is stopped the same way, and why is said (util/MemoryGuard.h): so
+        every job asks threadShouldExit() often. */
     inline bool runCancellable (juce::ThreadWithProgressWindow& job)
     {
         if (appIsQuitting()) { progressCancelledFlag() = true; return false; }
-        JobScope running;
-        const bool finished = job.runThread();
+        const auto title = job.getAlertWindow() != nullptr ? job.getAlertWindow()->getName() : juce::String ("The job");
+        memory::Guard guard ([&job] { job.signalThreadShouldExit(); });
+        bool finished = false;
+        {
+            JobScope running;
+            finished = job.runThread();
+        }
+        if (guard.finish() > 0) { finished = false; memory::say() (guard.words (title)); }
+        memory::handBack();
         progressCancelledFlag() = ! finished;
         return finished;
     }
@@ -105,5 +133,17 @@ namespace tonkori
         Job job (title, std::move (work));
         const bool finished = runCancellable (job);
         return finished && job.ok;
+    }
+
+    /** Work that listens through `seconds` of audio: done at once when that is short; from a minute and a half on, behind a
+        progress window, so that the app does not stand still, Cancel is there, and the memory is watched. False when it was
+        stopped. The work reads files only, and only what was gathered for it before: it may run on another thread. */
+    inline bool runListening (const juce::String& title, double seconds, std::function<bool (std::function<bool (double)>)> work)
+    {
+        if (seconds > 90.0) return runWithProgress (title, std::move (work));
+        juce::MouseCursor::showWaitCursor();
+        const bool ok = work ({});
+        juce::MouseCursor::hideWaitCursor();
+        return ok;
     }
 }

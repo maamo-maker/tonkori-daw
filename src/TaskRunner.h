@@ -63,8 +63,7 @@ namespace tonkori
             return false;
         }
         Window w (job);
-        JobScope running;                       // a session opened meanwhile waits for the job (ui/ProgressJob.h)
-        const bool finished = w.runThread();
+        const bool finished = runCancellable (w);      // a session opened meanwhile waits for the job; the memory is watched
         progressCancelledFlag() = ! finished || ! w.completed;
         return ! progressCancelledFlag();
     }

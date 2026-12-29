@@ -10,38 +10,13 @@ namespace te = tracktion;
 
 namespace tonkori::a2m
 {
-    /** The clip's audible audio as mono, plus the factor from source seconds to timeline seconds. */
+    /** Where a clip's audio lies on the timeline. (Its audio: ClipStream.h.) */
     struct ClipAudio
     {
-        juce::AudioBuffer<float> mono;
         double sampleRate = 48000.0;
         double timelineStart = 0.0;     // seconds
         double speed = 1.0;             // source seconds per timeline second
     };
-
-    inline bool readClip (te::AudioClipBase& clip, ClipAudio& out)
-    {
-        auto file = clip.getAudioFile();
-        auto& fm = clip.edit.engine.getAudioFileFormatManager().readFormatManager;
-        std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (file.getFile()));
-        if (reader == nullptr) return false;
-        const auto pos = clip.getPosition();
-        out.sampleRate = reader->sampleRate;
-        out.speed = juce::jmax (0.01, clip.getSpeedRatio());
-        out.timelineStart = pos.getStart().inSeconds();
-        const auto start = (juce::int64) (pos.getOffset().inSeconds() * out.speed * reader->sampleRate);
-        const auto len = (juce::int64) (pos.getLength().inSeconds() * out.speed * reader->sampleRate);
-        const auto n = (int) juce::jlimit<juce::int64> (0, reader->lengthInSamples - start, len);
-        if (n <= 0) return false;
-        juce::AudioBuffer<float> all ((int) reader->numChannels, n);
-        reader->read (&all, 0, n, start, true, true);
-        out.mono.setSize (1, n);
-        out.mono.clear();
-        for (int c = 0; c < all.getNumChannels(); ++c)
-            out.mono.addFrom (0, 0, all, c, 0, n, 1.0f / (float) all.getNumChannels());
-        if (clip.getIsReversed()) out.mono.reverse (0, n);
-        return true;
-    }
 
     //==============================================================================
     /** A small synthesised drum kit (kick, snare, closed hat), written once into the session folder. */

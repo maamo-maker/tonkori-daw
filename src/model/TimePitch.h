@@ -1,13 +1,13 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include <rubberband/rubberband/RubberBandStretcher.h>
+#include "StretchFile.h"
 
 namespace te = tracktion;
 
 /*  Offline time and pitch processing of a clip (Pyramix ZTX Pro).
 
-    The clip's whole source file is processed once with Rubber Band in offline mode (a study pass
+    The clip's whole source file is processed once, a stretch at a time (StretchFile.h), with Rubber Band in offline mode (a study pass
     over the whole file, then processing), written next to the session in "Processed Audio", and
     the clip is pointed at it with its offset and length scaled; the original is remembered, so
     Restore puts it back. Real-time stretch on clips stays available; this is the best-quality
@@ -58,64 +58,26 @@ namespace tonkori::timepitch
         return o;
     }
 
-    /** Processes a whole buffer. progress (0..1) may return false to cancel. */
+    /** The stretcher for audio of this rate and length, and how long what it makes is. */
+    inline stretch::Setup setupFor (const Settings& s, double fs, int channels, juce::int64 length)
+    {
+        stretch::Setup u;
+        u.rb = std::make_unique<RB> ((size_t) fs, (size_t) channels, optionsFor (s));
+        u.rb->setExpectedInputDuration ((size_t) length);
+        u.rb->setTimeRatio (s.stretch);
+        u.rb->setPitchScale (std::pow (2.0, s.semitones / 12.0));
+        u.outLength = (juce::int64) std::llround ((double) length * s.stretch);
+        u.feed = 4096;
+        u.studyShare = 0.3;
+        return u;
+    }
+
+    /** Processes a whole buffer (short pieces, and the tests). progress (0..1) may return false to cancel. */
     inline juce::AudioBuffer<float> render (const juce::AudioBuffer<float>& in, double fs, const Settings& s,
                                             std::function<bool (double)> progress = {})
     {
-        const int len = in.getNumSamples(), nch = juce::jmax (1, in.getNumChannels());
-        const int outLen = (int) std::round (len * s.stretch);
-        RB rb ((size_t) fs, (size_t) nch, optionsFor (s));
-        rb.setExpectedInputDuration ((size_t) len);
-        rb.setTimeRatio (s.stretch);
-        rb.setPitchScale (std::pow (2.0, s.semitones / 12.0));
-        std::vector<const float*> ip ((size_t) nch);
-        const int chunk = 16384;
-        for (int fed = 0; fed < len; fed += chunk)
-        {
-            const int n = juce::jmin (chunk, len - fed);
-            for (int c = 0; c < nch; ++c) ip[(size_t) c] = in.getReadPointer (juce::jmin (c, in.getNumChannels() - 1), fed);
-            rb.study (ip.data(), (size_t) n, fed + n >= len);
-            if (progress && ! progress (0.3 * (fed + n) / juce::jmax (1, len))) return {};
-        }
-        juce::AudioBuffer<float> out (nch, outLen + 65536);
-        out.clear();
-        int pos = 0;
-        std::vector<float*> op ((size_t) nch);
-        auto drain = [&]
-        {
-            for (int av = (int) rb.available(); av > 0; av = (int) rb.available())
-            {
-                const int k = juce::jmin (av, out.getNumSamples() - pos);
-                if (k <= 0)
-                {
-                    juce::AudioBuffer<float> sink (nch, av);
-                    std::vector<float*> sp ((size_t) nch);
-                    for (int c = 0; c < nch; ++c) sp[(size_t) c] = sink.getWritePointer (c);
-                    rb.retrieve (sp.data(), (size_t) av);
-                    continue;
-                }
-                for (int c = 0; c < nch; ++c) op[(size_t) c] = out.getWritePointer (c, pos);
-                rb.retrieve (op.data(), (size_t) k);
-                pos += k;
-            }
-        };
-        for (int fed = 0; fed < len;)
-        {
-            const int want = juce::jlimit (1, len - fed, (int) std::max ((size_t) 4096, rb.getSamplesRequired()));
-            for (int c = 0; c < nch; ++c) ip[(size_t) c] = in.getReadPointer (juce::jmin (c, in.getNumChannels() - 1), fed);
-            fed += want;
-            rb.process (ip.data(), (size_t) want, fed >= len);
-            drain();
-            if (progress && ! progress (0.3 + 0.7 * fed / juce::jmax (1, len))) return {};
-        }
-        for (int guard = 0; guard < 4000; ++guard)
-        {
-            drain();
-            if (rb.available() < 0) break;
-            juce::Thread::sleep (1);
-        }
-        out.setSize (nch, outLen, true);
-        return out;
+        auto u = setupFor (s, fs, juce::jmax (1, in.getNumChannels()), in.getNumSamples());
+        return stretch::inMemory (*u.rb, in, (int) u.outLength, u.feed, u.studyShare, progress);
     }
 
     inline const juce::Identifier sourceProp { "tkTpSource" }, settingsProp { "tkTpSettings" };
@@ -142,28 +104,11 @@ namespace tonkori::timepitch
         return p;
     }
 
-    /** Renders the file (background thread safe: files only). */
-    inline bool renderFile (const Plan& p, juce::AudioFormatManager& fm, std::function<bool (double)> progress = {})
+    /** Renders the file, a stretch at a time (background thread safe: files only). */
+    inline stretch::Result renderFile (const Plan& p, juce::AudioFormatManager& fm, std::function<bool (double)> progress = {})
     {
-        if (p.dest.existsAsFile()) return true;
-        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (p.original));
-        if (r == nullptr) return false;
-        juce::AudioBuffer<float> in ((int) r->numChannels, (int) r->lengthInSamples);
-        r->read (&in, 0, in.getNumSamples(), 0, true, true);
-        auto out = render (in, r->sampleRate, p.settings, progress);
-        if (out.getNumSamples() == 0) return false;
-        p.dest.getParentDirectory().createDirectory();
-        auto tmp = p.dest.getSiblingFile (p.dest.getFileNameWithoutExtension() + ".partial");
-        {
-            juce::WavAudioFormat wav;
-            auto os = tmp.createOutputStream();
-            if (os == nullptr) return false;
-            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), r->sampleRate, (unsigned int) out.getNumChannels(), 32, {}, 0));
-            if (w == nullptr) return false;
-            os.release();
-            w->writeFromAudioSampleBuffer (out, 0, out.getNumSamples());
-        }
-        return tmp.moveFileTo (p.dest);
+        if (p.dest.existsAsFile()) { stretch::Result there; there.done = true; return there; }
+        return stretch::file (fm, p.original, p.dest, [&p] (double fs, int channels, juce::int64 length) { return setupFor (p.settings, fs, channels, length); }, progress);
     }
 
     /** Points the clip at the processed file, scaling its offset and length (message thread, one undo step). */
