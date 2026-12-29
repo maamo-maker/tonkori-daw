@@ -166,16 +166,18 @@ namespace tonkori::ui
             struct Job : public tonkori::ProgressWindow
             {
                 Job (timepitch::Plan p, juce::AudioFormatManager& f, te::Clip* c, double prev, std::function<void()> d)
-                    : ProgressWindow ("Time and pitch...", true, true), plan (std::move (p)), fm (f), clip (c), previous (prev), done (std::move (d)) {}
+                    : ProgressWindow ("Time and pitch...", true, true, -1), plan (std::move (p)), fm (f), clip (c), previous (prev), done (std::move (d)) {}
                 void run() override
                 {
-                    ok = timepitch::renderFile (plan, fm, [this] (double v) { setProgress (v); return ! threadShouldExit(); });
+                    result = timepitch::renderFile (plan, fm, [this] (double v) { setProgress (v); return ! threadShouldExit(); });
                 }
                 void threadComplete (bool cancelled) override
                 {
-                    cancelled = stoppedForMemory() || cancelled;
-                    if (auto* a = dynamic_cast<te::AudioClipBase*> (clip.get()); a != nullptr && ok && ! cancelled) timepitch::finish (*a, plan, previous);
-                    else if (plan.dest != plan.original) plan.dest.deleteFile();      // cancelled or failed: the clip is as it was, the half-made file goes
+                    const bool said = stoppedForMemory();
+                    // cancelled or failed: the clip is as it was, and nothing of the new file stayed (StretchFile.h)
+                    if (auto* a = dynamic_cast<te::AudioClipBase*> (clip.get()); a != nullptr && result && ! cancelled && ! said) timepitch::finish (*a, plan, previous);
+                    if (! said && result.why.isNotEmpty())
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Time and pitch", result.why + " The clip is as it was.");
                     if (done) done();
                     delete this;
                 }
@@ -184,7 +186,7 @@ namespace tonkori::ui
                 te::Selectable::WeakRef clip;          // (not held: a session closed while this renders takes its clips with it)
                 double previous;
                 std::function<void()> done;
-                bool ok = false;
+                stretch::Result result;
             };
             auto pl = timepitch::plan (*ac, s);
             (new Job (pl, ac->edit.engine.getAudioFileFormatManager().readFormatManager, ac, previous, done))->launch();

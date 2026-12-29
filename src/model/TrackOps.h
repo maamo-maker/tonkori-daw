@@ -69,6 +69,7 @@ namespace tonkori::trackops
                             ac->state.removeProperty (tempo::warpSourceProp, um);
                         }
                         ac->state.removeProperty (tempo::warpProp, um);
+                        ac->state.removeProperty (tempo::warpPlayedProp, um);
                         if (ac->getAutoTempo()) ac->setAutoTempo (false);
                     }
                     if (! o.ara && ac->isUsingARA())

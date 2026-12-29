@@ -30,7 +30,7 @@ On 28 Dec 2026 the app reached 129 GB on a 32 GB Mac and the system restarted. A
 
 ## Deferred
 
-- Detect Tempo, Warp and Time & Pitch still read a whole clip into memory: about 2.6 GB for two hours of stereo, several times that while they work. The guard now watches Warp and Time & Pitch.
+- Detect Tempo, Warp and Time & Pitch: done as well, see "Detect Tempo, Warp and Time & Pitch on clips of any length".
 - Sections shorten what the disk must hold, not the time.
 
 ## Licences

@@ -3446,13 +3446,22 @@ void MainComponent::tabToTransient (bool forward)
                 if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && clip == nullptr && c->getPosition().time.containsInclusive (at)) clip = ac;
     if (clip == nullptr) { statusBar.flashMessage ("Tab to Transient: select an audio clip first"); return; }
     const auto pos = clip->getPosition();
-    const auto key = clip->itemID.toString() + "|" + tonkori::tempo::originalOf (*clip).getFullPathName() + "|" + juce::String (pos.getStart().inSeconds(), 6)
+    const auto key = clip->itemID.toString() + "|" + tonkori::tempo::originalOf (*clip).getFullPathName() + "|" + tonkori::tempo::textOf (tonkori::tempo::markers (*clip)) + (clip->getIsReversed() ? "|r|" : "|") + juce::String (pos.getStart().inSeconds(), 6)
                    + "|" + juce::String (pos.getOffset().inSeconds(), 6) + "|" + juce::String (pos.getLength().inSeconds(), 6) + "|" + juce::String (clip->getSpeedRatio(), 6);
     auto it = attackCache.find (key);
     if (it == attackCache.end())
     {
+        namespace tp = tonkori::tempo;
+        tp::AttackSearch search;
+        std::vector<tp::Attack> found;
+        const te::Clip::Ptr keep (clip);
+        if (! tp::attackSearch (*clip, search)) { statusBar.flashMessage ("Tab to Transient: the clip's audio could not be read"); return; }
+        if (! tonkori::runListening ("Finding the attacks...", search.source.seconds(), [&] (std::function<bool (double)> progress) { return tp::attacks (search, 0.08, found, progress); })
+            || edit == nullptr) return;
+        std::vector<double> times;
+        for (auto& a : found) times.push_back (a.edit);
         if (attackCache.size() > 64) attackCache.clear();
-        it = attackCache.emplace (key, tonkori::tempo::attackTimes (*clip)).first;
+        it = attackCache.emplace (key, std::move (times)).first;
     }
     if (auto t = tonkori::tempo::attackFrom (it->second, at.inSeconds(), forward)) setInsertMarker (te::TimePosition::fromSeconds (*t));
     else setInsertMarker (forward ? pos.getEnd() : pos.getStart());      // past the last attack: the clip's edge, as Pro Tools does
@@ -5920,7 +5929,11 @@ void MainComponent::showBeatDetective()
         te::TimeRange range { te::TimePosition(), edit->getLength() + te::TimeDuration::fromSeconds (1.0) };
         if (hasRange && aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 0 && view && view->timeSelection)
             range = *view->timeSelection;
-        const auto beats = bd::analyse (group, range);
+        const auto plan = bd::plan (group, range);
+        std::vector<double> beats;
+        if (! tonkori::runListening ("Finding the beats...", plan.seconds(), [&] (std::function<bool (double)> progress) { return bd::listen (plan, beats, progress); }))
+            { statusBar.flashMessage ("Beat Detective cancelled: nothing changed"); return; }
+        if (edit == nullptr) return;
         if (beats.empty()) { statusBar.flashMessage ("Beat Detective found no attacks on these tracks in that range"); return; }
         edit->getUndoManager().beginNewTransaction ("Beat Detective");
         const int moved = bd::conform (*edit, group, beats, s);

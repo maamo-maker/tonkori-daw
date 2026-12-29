@@ -13,6 +13,11 @@
 
     juce::File scriptExports() { return sessions().getParentDirectory().getChildFile ("Exports"); }
 
+    te::AudioClipBase* longClicks()
+    {
+        for (auto* t : tracks()) for (auto* c : t->getClips()) if (c->getName() == "Long clicks") return dynamic_cast<te::AudioClipBase*> (c);
+        return nullptr;
+    }
     te::AudioClipBase* warpClip()
     {
         for (auto* c : clips()) if (c->getName() == "Warp drums") return dynamic_cast<te::AudioClipBase*> (c);
@@ -349,4 +354,71 @@
                auto* a = warpClip();
                return a != nullptr && tonkori::tempo::markers (*a).empty() ? juce::String() : juce::String ("the markers are still there");
            }, 800);
+
+        // the same on ten minutes: behind a progress window, whose Cancel leaves the clip as it was
+        SP ("Clip > Tempo and Warp > Warp Markers on the Attacks on ten minutes: a progress window, and Cancel leaves no marker", [this]
+           {
+               transaction ("a long clip for warp");
+               const auto wav = out.getChildFile ("Long clicks.wav");
+               {
+                   tonkori::FloatWav w (wav, 48000.0, 1);
+                   juce::AudioBuffer<float> b (1, 48000);
+                   b.clear();
+                   for (int i = 0; i < 900; ++i) b.setSample (0, 1500 + i, 0.7f * (float) std::sin (i * 0.25) * std::exp (-i / 150.0f));
+                   for (int k = 0; k < 600; ++k) w.write (b.getArrayOfReadPointers(), 48000);
+                   w.close();
+               }
+               auto clip = tracks()[2]->insertWaveClip ("Long clicks", wav, { { te::TimePosition::fromSeconds (2000.0), te::TimePosition::fromSeconds (2600.0) }, {} }, false);
+               if (clip != nullptr) mc.selectionManager.selectOnly (clip.get());
+               progressCancels = 0;
+               cancelProgress = true;
+               invoke (Cmd::warpOnAttacks);
+               cancelProgress = false;
+           },
+           [this]
+           {
+               auto* a = longClicks();
+               if (a == nullptr) return juce::String ("no clip");
+               if (progressCancels == 0) return juce::String ("no progress window was cancelled");
+               const auto n = (int) tonkori::tempo::markers (*a).size();
+               return n == 0 ? juce::String() : "markers " + juce::String (n);
+           }, 1000, 20000);
+        SP ("Clip > Tempo and Warp > Quantise to the Grid on ten minutes, cancelled: the markers go back, the clip plays its file, and no file is left", [this]
+           {
+               auto* a = longClicks();
+               if (a == nullptr) return;
+               for (const double t : { 1.03, 2.03, 60.03, 599.0 }) tonkori::tempo::addMarker (*a, t, &a->edit.getUndoManager());
+               mc.selectionManager.selectOnly (a);
+               progressCancels = 0;
+               cancelProgress = true;
+               invoke (Cmd::quantiseWarpGrid);
+           },
+           [this]
+           {
+               auto* a = longClicks();
+               if (a == nullptr) return juce::String ("no clip");
+               if (progressCancels == 0 || juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0) return juce::String ("no progress window was cancelled");
+               cancelProgress = false;
+               const auto m = tonkori::tempo::markers (*a);
+               for (auto& x : m) if (std::abs (x.source - x.target) > 1.0e-6) return "a marker stayed moved, at " + juce::String (x.source, 2) + " s";
+               if (m.size() != 4) return "markers " + juce::String ((int) m.size());
+               if (a->getOriginalFile().getFileName() != "Long clicks.wav") return "the clip plays " + a->getOriginalFile().getFileName();
+               const auto left = tonkori::tempo::planWarp (*a).dest.getParentDirectory().findChildFiles (juce::File::findFiles, false, "Long clicks*");
+               return left.isEmpty() ? juce::String() : "left behind: " + left.getFirst().getFileName();
+           }, 1500, 20000);
+        SP ("Tab to Transient on ten minutes: the attacks are found behind a progress window, and the cursor goes to the next one", [this]
+           {
+               auto* a = longClicks();
+               if (a == nullptr) return;
+               mc.selectionManager.selectOnly (a);
+               mc.setInsertMarker (te::TimePosition::fromSeconds (2010.5));
+               invoke (Cmd::nextTransient);
+           },
+           [this]
+           {
+               const double at = mc.insertMarker().inSeconds();
+               if (std::abs (at - 2011.03) > 0.03) return "the cursor is at " + juce::String (at, 3) + ", the next attack at 2011.03";
+               if (auto* a = longClicks()) a->removeFromParent();
+               return juce::String();
+           }, 1000, 30000);
     }

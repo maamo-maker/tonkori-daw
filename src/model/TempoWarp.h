@@ -3,9 +3,8 @@
 // clips that follow the session tempo, and warp markers (manual, from transients, quantised).
 
 #include <JuceHeader.h>
-#include "util/ReadWhole.h"
-#include "midi/AudioToMidi.h"
-#include <rubberband/rubberband/RubberBandStretcher.h>
+#include "midi/ClipStream.h"
+#include "StretchFile.h"
 
 namespace te = tracktion;
 
@@ -13,22 +12,29 @@ namespace tonkori::tempo
 {
     struct Estimate { double bpm = 0, firstBeat = 0, confidence = 0; };
 
-    /** Onset strength (positive spectral flux, local mean removed), one value per hop. */
-    inline std::vector<float> onsetEnvelope (const float* x, juce::int64 n, double fs, int& hopOut)
+    /** Onset strength (positive spectral flux, local mean removed), one value per hop: all that is kept of the audio. False if
+        stopped. */
+    inline bool onsetEnvelope (const notes::MonoSource& x, double fs, int& hopOut, std::vector<float>& out, const notes::KeepGoing& keepGoing = {})
     {
         const int order = fs > 60000 ? 12 : 11;
         const int hop = (1 << order) / 8;
-        a2m::Stft s (x, n, fs, order, hop);
+        const a2m::Spectra s (x.length, fs, order, hop);
         std::vector<float> e ((size_t) s.numFrames, 0.0f);
-        for (int f = 1; f < s.numFrames; ++f)
-        {
-            double sum = 0;
-            for (int k = 1; k < s.bins; ++k) sum += juce::jmax (0.0, std::log1p (100.0 * s.frame (f)[k]) - std::log1p (100.0 * s.frame (f - 1)[k]));
-            e[(size_t) f] = (float) sum;
-        }
+        std::vector<double> before ((size_t) s.bins, 0.0);          // the last frame's levels
+        if (! s.each (x, keepGoing, [&] (int f, const float* a)
+            {
+                double sum = 0;
+                for (int k = 1; k < s.bins; ++k)
+                {
+                    const double now = std::log1p (100.0 * a[k]);
+                    sum += juce::jmax (0.0, now - before[(size_t) k]);
+                    before[(size_t) k] = now;
+                }
+                if (f > 0) e[(size_t) f] = (float) sum;
+            })) return false;
         // remove the slow average (about one second), keep the rises
         const int w = juce::jmax (4, (int) (fs / hop * 0.5));
-        std::vector<float> out (e.size(), 0.0f);
+        out.assign (e.size(), 0.0f);
         double run = 0;
         std::deque<float> win;
         for (size_t i = 0; i < e.size(); ++i)
@@ -38,17 +44,19 @@ namespace tonkori::tempo
             out[i] = juce::jmax (0.0f, e[i] - (float) (run / (double) win.size()));
         }
         hopOut = hop;
-        return out;
+        return true;
     }
 
-    /** Tempo (BPM) and the time of the first beat. Prefers 80-160 BPM (an octave choice when ambiguous). */
-    inline Estimate detect (const float* x, juce::int64 n, double fs)
+    /** Tempo (BPM) and the time of the first beat, from audio of any length read as it is needed. Prefers 80-160 BPM (an octave
+        choice when ambiguous). False if stopped; no tempo (bpm 0) when there is too little audio. */
+    inline bool detect (const notes::MonoSource& x, double fs, Estimate& est, const notes::KeepGoing& keepGoing = {})
     {
-        Estimate est;
+        est = {};
         int hop = 256;
-        const auto e = onsetEnvelope (x, n, fs, hop);
+        std::vector<float> e;
+        if (! onsetEnvelope (x, fs, hop, e, keepGoing)) return false;
         const double frameRate = fs / hop;
-        if (e.size() < 64) return est;
+        if (e.size() < 64) return true;
 
         // 1. coarse: autocorrelation over 60-200 BPM with a gentle preference for ~120
         auto acf = [&] (int lag)
@@ -60,6 +68,7 @@ namespace tonkori::tempo
         double bestScore = -1, bestBpm = 120;
         for (double bpm = 60; bpm <= 200; bpm += 0.5)
         {
+            if (keepGoing && ! keepGoing()) return false;
             const double lag = frameRate * 60.0 / bpm;
             const int l0 = (int) std::floor (lag);
             const double fr = lag - l0;
@@ -81,6 +90,8 @@ namespace tonkori::tempo
         double bestComb = -1, bestPeriod = 60.0 / bestBpm, bestPhase = 0;
         const double total = (double) e.size() / frameRate;
         for (double period = 60.0 / bestBpm * 0.97; period <= 60.0 / bestBpm * 1.03; period += 0.0002)
+        {
+            if (keepGoing && ! keepGoing()) return false;
             for (double phase = 0; phase < period; phase += 0.004)
             {
                 double s = 0; int k = 0;
@@ -88,6 +99,7 @@ namespace tonkori::tempo
                 s /= juce::jmax (1, k);
                 if (s > bestComb) { bestComb = s; bestPeriod = period; bestPhase = phase; }
             }
+        }
         // envelope frames are indexed by window start; the flux peaks as an attack crosses
         // the window's rising slope, three quarters of a window in
         const double latency = (double) (hop * 8) * 0.75 / fs;
@@ -98,26 +110,25 @@ namespace tonkori::tempo
         for (auto v : e) mean += v;
         mean /= (double) e.size();
         est.confidence = mean > 0 ? juce::jlimit (0.0, 1.0, (bestComb / mean - 1.0) / 4.0) : 0.0;
+        return true;
+    }
+
+    /** The same on audio in memory. */
+    inline Estimate detect (const float* x, juce::int64 n, double fs)
+    {
+        Estimate est;
+        detect (notes::MonoSource::of (x, n), fs, est);
         return est;
     }
 
-    //==============================================================================
-    /** Mono mix of a clip's source (the part the clip plays) and where it starts in the source. */
-    inline bool readSource (te::AudioClipBase& clip, juce::AudioBuffer<float>& mono, double& fs, double& sourceStart)
+    /** A clip's tempo and first beat as it is heard: at the clip's speed, and backwards when it is reversed. `progress` (0 to 1)
+        may return false to stop it; false then. */
+    inline bool detect (const a2m::ClipStream& clip, Estimate& est, std::function<bool (double)> progress = {}, std::shared_ptr<std::atomic<bool>> unread = {})
     {
-        auto& fm = clip.edit.engine.getAudioFileFormatManager().readFormatManager;
-        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (clip.getOriginalFile()));
-        if (r == nullptr) return false;
-        fs = r->sampleRate;
-        sourceStart = clip.getPosition().getOffset().inSeconds();
-        const auto s0 = (juce::int64) (sourceStart * fs);
-        const auto len = (juce::int64) juce::jmin ((double) r->lengthInSamples - (double) s0, clip.getPosition().getLength().inSeconds() * fs + fs);
-        if (len <= 0) return false;
-        juce::AudioBuffer<float> all ((int) r->numChannels, (int) len);
-        r->read (&all, 0, (int) len, s0, true, true);
-        mono.setSize (1, (int) len);
-        mono.clear();
-        for (int c = 0; c < all.getNumChannels(); ++c) mono.addFrom (0, 0, all, c, 0, (int) len, 1.0f / (float) all.getNumChannels());
+        const auto w = clip.watched (std::move (progress), unread);
+        if (! detect (w.source, clip.sampleRate, est, w.keepGoing)) return false;
+        est.bpm *= clip.speed;
+        est.firstBeat /= clip.speed;
         return true;
     }
 
@@ -168,14 +179,15 @@ namespace tonkori::tempo
     // play (seconds on the same axis); audio between markers stretches. The warped audio is rendered
     // offline with Rubber Band R3 (keyframes on the markers, transients kept sharp) into the session's
     // "Warped Audio" folder, and the clip plays that file; Clear Warp restores the original.
-    inline const juce::Identifier warpProp { "tkWarpMarkers" }, warpSourceProp { "tkWarpSource" };
+    inline const juce::Identifier warpProp { "tkWarpMarkers" }, warpSourceProp { "tkWarpSource" },
+                                  warpPlayedProp { "tkWarpPlayed" };       // the markers the file the clip plays was made with
 
     struct Marker { double source, target; };
 
-    inline std::vector<Marker> markers (te::AudioClipBase& clip)
+    inline std::vector<Marker> markersFrom (const juce::String& text)
     {
         std::vector<Marker> out;
-        for (auto& tok : juce::StringArray::fromTokens (clip.state.getProperty (warpProp).toString(), ";", {}))
+        for (auto& tok : juce::StringArray::fromTokens (text, ";", {}))
         {
             auto parts = juce::StringArray::fromTokens (tok, ",", {});
             if (parts.size() == 2) out.push_back ({ parts[0].getDoubleValue(), parts[1].getDoubleValue() });
@@ -184,12 +196,19 @@ namespace tonkori::tempo
         return out;
     }
 
-    inline void setMarkers (te::AudioClipBase& clip, std::vector<Marker> m, juce::UndoManager* um)
+    inline juce::String textOf (std::vector<Marker> m)
     {
         std::sort (m.begin(), m.end(), [] (const Marker& a, const Marker& b) { return a.source < b.source; });
         juce::StringArray toks;
         for (auto& x : m) toks.add (juce::String (x.source, 6) + "," + juce::String (x.target, 6));
-        clip.state.setProperty (warpProp, toks.joinIntoString (";"), um);
+        return toks.joinIntoString (";");
+    }
+
+    inline std::vector<Marker> markers (te::AudioClipBase& clip) { return markersFrom (clip.state.getProperty (warpProp).toString()); }
+
+    inline void setMarkers (te::AudioClipBase& clip, std::vector<Marker> m, juce::UndoManager* um)
+    {
+        clip.state.setProperty (warpProp, textOf (std::move (m)), um);
     }
 
     /** The original (unwarped) file of a clip. */
@@ -219,64 +238,37 @@ namespace tonkori::tempo
         return p.getStart().inSeconds() + warpedTime (markers (clip), sourceTime) - p.getOffset().inSeconds();
     }
 
-    /** Offline Rubber Band render of a whole buffer through the markers (pins at both ends). */
-    inline juce::AudioBuffer<float> renderWarp (const juce::AudioBuffer<float>& in, double fs, std::vector<Marker> m, const std::function<bool (double)>& progress = {})
+    /** The stretcher that takes audio of this rate and length through the markers (pins at both ends). */
+    inline stretch::Setup setupFor (std::vector<Marker> m, double fs, int channels, juce::int64 length)
     {
-        const int len = in.getNumSamples(), nch = juce::jmax (1, in.getNumChannels());
-        const double dur = len / fs;
+        const double dur = (double) length / fs;
         // pin the ends where they are (relative to the nearest marker's shift)
         if (m.empty() || m.front().source > 1e-6) m.insert (m.begin(), { 0.0, m.empty() ? 0.0 : juce::jmax (0.0, m.front().target - m.front().source) });
         if (m.back().source < dur - 1e-6) m.push_back ({ dur, dur + (m.back().target - m.back().source) });
-        const double outDur = juce::jmax (0.01, m.back().target);
-        const int outLen = (int) std::round (outDur * fs);
-        using RB = RubberBand::RubberBandStretcher;
-        RB rb ((size_t) fs, (size_t) nch, RB::OptionProcessOffline | RB::OptionEngineFiner | RB::OptionChannelsTogether);
-        rb.setExpectedInputDuration ((size_t) len);
-        rb.setTimeRatio ((double) outLen / (double) len);
+        using RB = stretch::RB;
+        stretch::Setup u;
+        u.outLength = (juce::int64) std::llround (juce::jmax (0.01, m.back().target) * fs);
+        u.feed = 1024;
+        u.studyShare = 0.3;
+        u.rb = std::make_unique<RB> ((size_t) fs, (size_t) channels, RB::OptionProcessOffline | RB::OptionEngineFiner | RB::OptionChannelsTogether);
+        u.rb->setExpectedInputDuration ((size_t) length);
+        u.rb->setTimeRatio ((double) u.outLength / (double) length);
         std::map<size_t, size_t> keys;
         for (auto& x : m)
         {
-            const auto a = (size_t) juce::jlimit (0, len, (int) std::round (x.source * fs));
-            const auto b = (size_t) juce::jlimit (0, outLen, (int) std::round (x.target * fs));
-            if (a > 0 && a < (size_t) len) keys[a] = b;
+            const auto a = (size_t) juce::jlimit ((juce::int64) 0, length, (juce::int64) std::llround (x.source * fs));
+            const auto b = (size_t) juce::jlimit ((juce::int64) 0, u.outLength, (juce::int64) std::llround (x.target * fs));
+            if (a > 0 && a < (size_t) length) keys[a] = b;
         }
-        rb.setKeyFrameMap (keys);
-        std::vector<const float*> ip ((size_t) nch);
-        constexpr int piece = 16384;
-        for (int fed = 0; fed < len; fed += piece)
-        {
-            const int n = juce::jmin (piece, len - fed);
-            for (int c = 0; c < nch; ++c) ip[(size_t) c] = in.getReadPointer (juce::jmin (c, in.getNumChannels() - 1), fed);
-            rb.study (ip.data(), (size_t) n, fed + n >= len);
-            if (progress && ! progress (0.1 + 0.25 * (fed + n) / len)) return {};
-        }
-        juce::AudioBuffer<float> out (nch, outLen + 32768);
-        out.clear();
-        int pos = 0;
-        std::vector<float*> op ((size_t) nch);
-        auto drain = [&]
-        {
-            for (int av = (int) rb.available(); av > 0; av = (int) rb.available())
-            {
-                const int k = juce::jmin (av, out.getNumSamples() - pos);
-                if (k <= 0) { juce::AudioBuffer<float> sink (nch, av); std::vector<float*> sp ((size_t) nch); for (int c = 0; c < nch; ++c) sp[(size_t) c] = sink.getWritePointer (c); rb.retrieve (sp.data(), (size_t) av); continue; }
-                for (int c = 0; c < nch; ++c) op[(size_t) c] = out.getWritePointer (c, pos);
-                rb.retrieve (op.data(), (size_t) k);
-                pos += k;
-            }
-        };
-        for (int fed = 0; fed < len;)
-        {
-            const int want = juce::jlimit (1, len - fed, (int) std::max ((size_t) 1024, rb.getSamplesRequired()));
-            for (int c = 0; c < nch; ++c) ip[(size_t) c] = in.getReadPointer (juce::jmin (c, in.getNumChannels() - 1), fed);
-            fed += want;
-            rb.process (ip.data(), (size_t) want, fed >= len);
-            drain();
-            if (progress && ! progress (0.35 + 0.65 * fed / len)) return {};
-        }
-        for (int guard = 0; guard < 2000 && rb.available() >= 0; ++guard) { drain(); if (rb.available() == 0) juce::Thread::sleep (1); }
-        out.setSize (nch, outLen, true);
-        return out;
+        u.rb->setKeyFrameMap (keys);
+        return u;
+    }
+
+    /** A whole buffer through the markers (short pieces, and the tests). */
+    inline juce::AudioBuffer<float> renderWarp (const juce::AudioBuffer<float>& in, double fs, std::vector<Marker> m, const std::function<bool (double)>& progress = {})
+    {
+        auto u = setupFor (std::move (m), fs, juce::jmax (1, in.getNumChannels()), in.getNumSamples());
+        return stretch::inMemory (*u.rb, in, (int) u.outLength, u.feed, u.studyShare, progress);
     }
 
     /** Inverse of warpedTime: which source moment plays at a warped time. */
@@ -315,29 +307,12 @@ namespace tonkori::tempo
         return p;
     }
 
-    /** Renders the warped file (safe on a background thread: files only). `progress` (0 to 1) may return false to stop it. */
-    inline bool renderWarpFile (const WarpPlan& p, juce::AudioFormatManager& fm, const std::function<bool (double)>& progress = {})
+    /** Renders the warped file, a stretch at a time (safe on a background thread: files only). `progress` (0 to 1) may return
+        false to stop it. */
+    inline stretch::Result renderWarpFile (const WarpPlan& p, juce::AudioFormatManager& fm, const std::function<bool (double)>& progress = {})
     {
-        if (p.identity || p.dest.existsAsFile()) return true;
-        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (p.original));
-        if (r == nullptr) return false;
-        auto in = tonkori::readWhole (*r, [&] (double v) { return ! progress || progress (0.1 * v); });
-        if (in.getNumSamples() == 0) return false;
-        auto out = renderWarp (in, r->sampleRate, p.markers, progress);
-        in.setSize (0, 0);
-        if (out.getNumSamples() == 0) return false;
-        p.dest.getParentDirectory().createDirectory();
-        auto tmp = p.dest.getSiblingFile (p.dest.getFileNameWithoutExtension() + ".partial");
-        {
-            juce::WavAudioFormat wav;
-            auto os = tmp.createOutputStream();
-            if (os == nullptr) return false;
-            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), r->sampleRate, (unsigned int) out.getNumChannels(), 32, {}, 0));
-            if (w == nullptr) return false;
-            os.release();
-            w->writeFromAudioSampleBuffer (out, 0, out.getNumSamples());
-        }
-        return tmp.moveFileTo (p.dest);
+        if (p.identity || p.dest.existsAsFile()) { stretch::Result there; there.done = true; return there; }
+        return stretch::file (fm, p.original, p.dest, [&p] (double fs, int channels, juce::int64 length) { return setupFor (p.markers, fs, channels, length); }, progress);
     }
 
     /** Points the clip at the rendered file (or back at its original). Message thread. */
@@ -345,14 +320,30 @@ namespace tonkori::tempo
     {
         auto& um = clip.edit.getUndoManager();
         const auto style = te::SourceFileReference::PathStyle::chooseBest;
+        if (! p.identity && ! p.dest.existsAsFile()) return;
+        if (p.markers.empty()) clip.state.removeProperty (warpPlayedProp, &um);
+        else clip.state.setProperty (warpPlayedProp, textOf (p.markers), &um);
         if (p.identity)
         {
             if (clip.state.hasProperty (warpSourceProp)) { clip.getSourceFileReference().setToFile (p.original, style, false); clip.state.removeProperty (warpSourceProp, &um); }
             return;
         }
-        if (! p.dest.existsAsFile()) return;
         if (! clip.state.hasProperty (warpSourceProp)) clip.state.setProperty (warpSourceProp, p.original.getFullPathName(), &um);
         clip.getSourceFileReference().setToFile (p.dest, style, false);
+    }
+
+    /** A warp that was cancelled or failed: the markers go back to where the audio the clip plays has them. (A clip warped before
+        28 Dec 2026 does not say which those are, and keeps its markers until its next warp.) */
+    inline void keepWarp (te::AudioClipBase& clip)
+    {
+        auto& um = clip.edit.getUndoManager();
+        if (clip.state.hasProperty (warpPlayedProp)) clip.state.setProperty (warpProp, clip.state.getProperty (warpPlayedProp), &um);
+        else if (! clip.state.hasProperty (warpSourceProp))
+        {
+            auto m = markers (clip);
+            for (auto& x : m) x.target = x.source;
+            setMarkers (clip, m, &um);
+        }
     }
 
     /** Plan, render and finish in one go (on the message thread). */
@@ -388,40 +379,74 @@ namespace tonkori::tempo
         setMarkers (clip, m, um);
     }
 
-    /** Markers on the attacks of the clip's audio (from the original file). */
-    inline int addMarkersAtTransients (te::AudioClipBase& clip, double minGapSeconds = 0.08)
+    //==============================================================================
+    /** What listening for a clip's attacks needs: gathered on the message thread; the listening itself reads files only. */
+    struct AttackSearch
     {
-        auto& fm = clip.edit.engine.getAudioFileFormatManager().readFormatManager;
-        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (originalOf (clip)));
-        if (r == nullptr) return 0;
-        juce::AudioBuffer<float> all ((int) r->numChannels, (int) r->lengthInSamples), mono (1, (int) r->lengthInSamples);
-        r->read (&all, 0, all.getNumSamples(), 0, true, true);
-        mono.clear();
-        for (int c = 0; c < all.getNumChannels(); ++c) mono.addFrom (0, 0, all, c, 0, all.getNumSamples(), 1.0f / (float) all.getNumChannels());
-        const double s0 = clip.getPosition().getOffset().inSeconds(), s1 = s0 + clip.getPosition().getLength().inSeconds();
+        a2m::ClipStream source;             // the clip's whole original file; for a reversed clip that is played, its part as it is heard
+        std::vector<Marker> warp;
+        double start = 0, from = 0, to = 0, speed = 1.0;        // the clip's start on the timeline, and its part of the file it plays
+    };
+
+    /** `forMarkers`: warp markers lie on the original file, which way round the clip plays it or not. */
+    inline bool attackSearch (te::AudioClipBase& clip, AttackSearch& a, bool forMarkers = false)
+    {
+        const auto pos = clip.getPosition();
+        a.start = pos.getStart().inSeconds();
+        if (clip.getIsReversed() && ! forMarkers)
+        {
+            if (! a2m::ClipStream::of (clip, a.source)) return false;
+            a.speed = a.source.speed;
+            a.to = a.source.seconds();
+            return true;
+        }
+        if (! a2m::ClipStream::ofFile (clip.edit.engine.getAudioFileFormatManager().readFormatManager, originalOf (clip), a.source)) return false;
+        a.warp = markers (clip);
+        a.speed = juce::jmax (0.001, clip.getSpeedRatio());
+        a.from = pos.getOffset().inSeconds() * a.speed;
+        a.to = a.from + pos.getLength().inSeconds() * a.speed;
+        return true;
+    }
+
+    struct Attack { double source, edit; };         // where it is in the original file, and where it plays (seconds)
+
+    /** The attacks of the part the clip shows, in order. `progress` (0 to 1) may return false to stop it; false then. */
+    inline bool attacks (const AttackSearch& a, double minGapSeconds, std::vector<Attack>& out, std::function<bool (double)> progress = {})
+    {
+        out.clear();
+        const auto w = a.source.watched (std::move (progress));
+        std::vector<double> times;
+        if (! a2m::onsets (w.source, a.source.sampleRate, minGapSeconds, times, w.keepGoing)) return false;
+        for (auto t : times)
+            if (const double plays = warpedTime (a.warp, t); plays >= a.from - 0.001 && plays <= a.to)
+                out.push_back ({ t, a.start + (plays - a.from) / a.speed });
+        return true;
+    }
+
+    /** Markers on these attacks (of the clip's original file). */
+    inline int addMarkersAt (te::AudioClipBase& clip, const std::vector<Attack>& found)
+    {
         int added = 0;
-        for (auto t : a2m::onsets (mono.getReadPointer (0), mono.getNumSamples(), r->sampleRate, minGapSeconds))
-            if (t >= s0 - 0.001 && t <= s1 && addMarker (clip, t) >= 0) ++added;
+        for (auto& a : found) if (addMarker (clip, a.source) >= 0) ++added;
         return added;
     }
 
+    /** Markers on the attacks of the clip's audio (from the original file). */
+    inline int addMarkersAtTransients (te::AudioClipBase& clip, double minGapSeconds = 0.08)
+    {
+        AttackSearch a;
+        std::vector<Attack> found;
+        return attackSearch (clip, a, true) && attacks (a, minGapSeconds, found) ? addMarkersAt (clip, found) : 0;
+    }
+
     /** Where the attacks of a clip's audio play on the timeline (seconds), in order: the detector the warp markers
-        use, on the clip's original file, for the part the clip shows. Tab to Transient steps through these. */
+        use, for the part the clip shows. Tab to Transient steps through these. */
     inline std::vector<double> attackTimes (te::AudioClipBase& clip, double minGapSeconds = 0.08)
     {
-        auto& fm = clip.edit.engine.getAudioFileFormatManager().readFormatManager;
-        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (originalOf (clip)));
-        if (r == nullptr) return {};
-        juce::AudioBuffer<float> all ((int) r->numChannels, (int) r->lengthInSamples), mono (1, (int) r->lengthInSamples);
-        r->read (&all, 0, all.getNumSamples(), 0, true, true);
-        mono.clear();
-        for (int c = 0; c < all.getNumChannels(); ++c) mono.addFrom (0, 0, all, c, 0, all.getNumSamples(), 1.0f / (float) all.getNumChannels());
-        const auto pos = clip.getPosition();
-        const double speed = juce::jmax (0.001, clip.getSpeedRatio());
-        const double s0 = pos.getOffset().inSeconds() * speed, s1 = s0 + pos.getLength().inSeconds() * speed;
+        AttackSearch a;
+        std::vector<Attack> found;
         std::vector<double> out;
-        for (auto t : a2m::onsets (mono.getReadPointer (0), mono.getNumSamples(), r->sampleRate, minGapSeconds))
-            if (t >= s0 - 0.001 && t <= s1) out.push_back (pos.getStart().inSeconds() + (t - s0) / speed);
+        if (attackSearch (clip, a) && attacks (a, minGapSeconds, found)) for (auto& x : found) out.push_back (x.edit);
         return out;
     }
 
@@ -467,5 +492,6 @@ namespace tonkori::tempo
             clip.state.removeProperty (warpSourceProp, &um);
         }
         clip.state.removeProperty (warpProp, &um);
+        clip.state.removeProperty (warpPlayedProp, &um);
     }
 }
