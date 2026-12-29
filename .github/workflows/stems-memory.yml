@@ -114,12 +114,9 @@ jobs:
         continue-on-error: true
         run: bash scripts/fetch-models.sh stem
 
-      - name: Measure, each in a process of its own
+      - name: Four jobs one after another, and what stays
         run: |
-          export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models" TONKORI_ONLY=241
+          export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models" TONKORI_ONLY=241 TONKORI_STEMS_PART=real TONKORI_STEMS_WORKERS=1
           T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
-          say() { grep -aE "^  (PASS|FAIL)" | grep -aE "real models|whole job|FAIL" || true; }
-          for w in 1 2 3; do echo "== 26 s, $w at a time"; TONKORI_STEMS_PART=real TONKORI_STEMS_WORKERS=$w "$T" 2>&1 | say; done
-          echo "== 130 s, 2 at a time"; TONKORI_STEMS_PART=real TONKORI_STEMS_WORKERS=2 TONKORI_STEMS_SECONDS=130 "$T" 2>&1 | say
-          echo "== one after the other in one process"; TONKORI_STEMS_PART=real "$T" 2>&1 | say
-          echo "== the whole job, stand-in models"; TONKORI_STEMS_PART=disk "$T" 2>&1 | say
+          "$T" 2>&1 | tail -150
+          echo "=== without the large cache"; MallocLargeCache=0 "$T" 2>&1 | grep -aE "^  (PASS|FAIL)" || true

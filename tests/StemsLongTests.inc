@@ -7,11 +7,6 @@
 #include "../src/ui/ProgressJob.h"
 #include "PurifyBuild81.h"
 #include <csignal>
-#if JUCE_MAC
- #include <malloc/malloc.h>
-#elif JUCE_LINUX
- #include <malloc.h>
-#endif
 #include <sys/resource.h>
 
 namespace stemslongtest
@@ -49,14 +44,7 @@ namespace stemslongtest
     };
 
     /** Hands back what the allocator keeps after the last test, so that a peak is what this one takes. */
-    inline void settle()
-    {
-       #if JUCE_MAC
-        malloc_zone_pressure_relief (nullptr, 0);
-       #elif JUCE_LINUX
-        malloc_trim (0);
-       #endif
-    }
+    inline void settle() { tonkori::memory::handBack(); }
 
     //==============================================================================
     // Six instruments as functions of time, and what a separator would hand over for each: its own part, 6 % of the others and
@@ -836,6 +824,29 @@ namespace stemslongtest
                    "Fast on " + fixed (clip.seconds(), 0) + " s with the real models, " + juce::String (workers) + (workers == 1 ? " chunk" : " chunks") + " at a time: " + fixed (most, 2) + " GB (" + fixed (overLeast, 2) + " with what runs before it left), under the " + fixed (said, 2) + " GB the dialog says; "
                        + fixed (s.modelSeconds, 0) + " s in the models (a pace of " + fixed (st::Pace::measuredPace (s.modelSeconds, s.modelAudio, s.workers), 1) + ", first guess " + fixed (st::Pace().fast, 1) + ")" + (s.error.isNotEmpty() ? "; " + s.error : juce::String()));
             check (gap < 1500.0, "and asked whether to go on at least every " + fixed (gap / 1000.0, 2) + " s");
+        }
+
+        // one job after another: what the app holds does not grow with each
+        {
+            std::vector<double> kept;
+            juce::String each_;
+            const auto before = (double) tonkori::perf::memoryBytes();
+            for (int k = 0; k < 4; ++k)
+            {
+                st::SeparateOptions o;
+                o.threads = 1;
+                { const auto s = st::separateClip (m.clip (6.0), o, st::modelFolder(), folder, {}); }
+                const double raw = gigabytes ((double) tonkori::perf::memoryBytes() - before);
+                settle();
+                kept.push_back (gigabytes ((double) tonkori::perf::memoryBytes() - before));
+                each_ << (k > 0 ? ", " : "") << fixed (kept.back(), 2) << " (" << fixed (raw, 2) << " before it is asked to give back)";
+            }
+            for (const char* tool : { "footprint -p ", "vmmap --summary " })
+            {
+                juce::ChildProcess p;
+                if (p.start (juce::String (tool) + juce::String ((int) ::getpid()))) std::cout << p.readAllProcessOutput() << std::endl;
+            }
+            check (kept[3] < kept[0] + 0.15, "Four jobs one after another: the app holds " + each_ + " GB more after each: it does not grow");
         }
         folder.deleteRecursively();
     }
