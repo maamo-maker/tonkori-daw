@@ -69,7 +69,7 @@ All are Tonkori processors, inserted like any plug-in.
 
 <figure data-shot="win-reference-strip"><figcaption>The Reference Strip.</figcaption></figure>
 
-{{Window > Reference Strip}} compares your mix with a reference track at matched loudness. {{Window > Reference A/B}} switches between them.
+{{Window > Reference Strip}} compares your mix with a reference track at matched loudness. {{Window > Reference A/B}} switches between them. The reference can be a song or a whole film: its length does not matter.
 
 ## The skin light
 

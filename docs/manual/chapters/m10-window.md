@@ -214,7 +214,7 @@ A finished recording beside your mix, at the same loudness.
 
 <figure data-shot="win-reference-strip"><figcaption>The Reference Strip.</figcaption></figure>
 
-**Load Reference...** loads it. **A Mix** and **B Reference** switch what you hear. **Match loudness** turns the reference up or down to the mix's loudness, so you compare the sound and not the level; the strip shows both figures and the gain it applied. **Starts at session time** lines up its chorus with yours. The reference is never in an export.
+**Load Reference...** loads it, whatever its length. The strip reads it once in the background and measures its loudness on the way, which takes up to half a minute for each hour. It is played from a working copy on the Mac's own disk (about 1.4 GB an hour at 48 kHz), which goes when you load another one or close the session. **A Mix** and **B Reference** switch what you hear. **Match loudness** turns the reference up or down to the mix's loudness, so you compare the sound and not the level; the strip shows both figures and the gain it applied. **Starts at session time** lines up its chorus with yours. The reference is never in an export.
 
 ### {{Window > Reference A/B}}
 

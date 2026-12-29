@@ -251,7 +251,7 @@ Measures where each spot microphone stood, from a test signal, and sets its [Spo
 
 1. On the day, make one clap or click at each spot microphone.
 2. Put a Spot Aligner on each spot's track, with the main pair's track on its key input.
-3. Select the time range of the claps and choose the command.
+3. Select the time range of the claps and choose the command. A tight selection is best. In one longer than 20 seconds the loudest moments of each spot microphone are tried, and the clearest match counts.
 4. A window lists each spot: its distance to each capsule of the main pair, and the place that gives. Tick the ones to apply and click **Apply**.
 
 <figure data-shot="win-menu-track--convert-to-midi"><figcaption>Track › Convert to MIDI.</figcaption></figure>

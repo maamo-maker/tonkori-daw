@@ -35,6 +35,10 @@ The mode switch at the top left offers **One voice** and **Every voice**. Every 
 
 Where no edited note sounds, the clip plays bit for bit. The mode and the edits are saved with the session.
 
+### Long clips
+
+A clip of any length can be opened: a song and a two-hour recording take about the same memory. Its audio waits in a working copy on the Mac's own disk while the clip is open in Tonkori Notes, about 1.4 GB for an hour of stereo at 48 kHz, and up to as much again for the edits. If the disk is full, the window says so.
+
 ### In other hosts
 
 Tonkori Notes ships inside the app and installs itself as an Audio Unit and a VST3, so Logic, Cubase, Studio One, Reaper and Pyramix can use it too. Pro Tools loads only AAX, so not there. Inserted as an ordinary effect, without ARA, it is a live pitch corrector with key, scale, amount and retune speed.
