@@ -144,8 +144,16 @@ namespace tonkori::fx
         the spot mic), recorded on the spot mic and on the main pair, the spot's distances to the pair's two capsules
         and its position (across, out), for a pair of this spacing and a spot this much lower or higher. */
     struct SpotPlacement { bool ok = false; double dL = 0, dR = 0, x = 0, y = 0, confidence = 0; juce::String why; };
+    /** What the comparison works in, kept from one to the next when several are made: at 10 s a time it is about 50 MB, and a Mac
+        does not take back at once what is let go of each time. */
+    struct SpotWork
+    {
+        std::unique_ptr<juce::dsp::FFT> fft;
+        std::vector<float> a, b;
+        std::vector<juce::dsp::Complex<float>> fa, fb, r, out;
+    };
     SpotPlacement computeSpotPosition (const float* spot, const float* mainL, const float* mainR, int n, double rate,
-                                       double spacing, double heightDiff, double tempC);
+                                       double spacing, double heightDiff, double tempC, SpotWork* work = nullptr);
     double spotPatternGainForTest (int pattern, double offAxisDegrees);
 
     /** GCC-PHAT lag used by the Spot Aligner's Learn (exposed for the self-test). */

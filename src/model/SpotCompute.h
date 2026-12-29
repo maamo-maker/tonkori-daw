@@ -117,14 +117,18 @@ namespace tonkori::spotcompute
         const auto n = std::min (main.length, spot.length);
         fx::SpotPlacement best;
         if (n < 1024 || main.channels < 1 || spot.channels < 1) { best.why = "nothing recorded in the time selection"; return best; }
+        fx::SpotWork work;                                      // the same memory for every stretch that is compared
+        juce::AudioBuffer<float> s, m, mono;
         const auto over = [&] (juce::int64 from, int count)
         {
-            juce::AudioBuffer<float> s (spot.channels, count), m (main.channels, count), mono (1, count);
+            s.setSize (spot.channels, count, false, false, true);
+            m.setSize (main.channels, count, false, false, true);
+            mono.setSize (1, count, false, false, true);
             fx::SpotPlacement p;
             if (! spot.read (from, count, s) || ! main.read (from, count, m)) { p.why = "what was recorded could not be read"; return p; }
             mono.clear();
             for (int c = 0; c < spot.channels; ++c) mono.addFrom (0, 0, s, c, 0, count, 1.0f / (float) spot.channels);
-            return fx::computeSpotPosition (mono.getReadPointer (0), m.getReadPointer (0), m.getReadPointer (std::min (1, main.channels - 1)), count, spot.rate, spacing, height, temperature);
+            return fx::computeSpotPosition (mono.getReadPointer (0), m.getReadPointer (0), m.getReadPointer (std::min (1, main.channels - 1)), count, spot.rate, spacing, height, temperature, &work);
         };
         if ((double) n / spot.rate <= wholeSeconds) return over (0, (int) n);
         const int around = (int) (aroundSeconds * spot.rate);
