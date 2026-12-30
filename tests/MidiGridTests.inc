@@ -54,7 +54,11 @@ namespace midigridtest
             if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == text) return b;
         return nullptr;
     }
-    inline juce::String colourAt (const juce::Image& im, int x, int y) { return im.getPixelAt (x, y).toDisplayString (false); }
+    /** The same colour, to a step or two of each of its parts (a screen's own drawing may round them). */
+    inline bool sameColour (juce::Colour a, juce::Colour b)
+    {
+        return std::abs (a.getRed() - b.getRed()) <= 3 && std::abs (a.getGreen() - b.getGreen()) <= 3 && std::abs (a.getBlue() - b.getBlue()) <= 3;
+    }
 
     inline void tests (te::Engine& engine, const juce::File& dir)
     {
@@ -152,7 +156,7 @@ namespace midigridtest
                     for (int row = 0; row < 2; ++row, ++places)
                     {
                         const auto c = im.getPixelAt ((int) ((double) bar * 4.0 * s.pxPerBeat) + 8, row * (int) me::drumRowH + 2);
-                        floor += c == tonkori::ui::colours::lane || c == tonkori::ui::colours::laneAlt;
+                        floor += sameColour (c, tonkori::ui::colours::lane) || sameColour (c, tonkori::ui::colours::laneAlt);
                     }
                 check (floor == places, "MIDI editor, the drum grid zoomed out with the grid at 1/64: between the bars the rows show, not a wash of lines (" + juce::String (floor) + " of " + juce::String (places) + " places)");
             }
