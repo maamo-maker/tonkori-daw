@@ -78,7 +78,8 @@ namespace tonkori::midi
         if (beats >= barBeats - 1.0e-9)
         {
             const double bars = beats / barBeats;
-            return juce::String (bars, std::abs (bars - std::round (bars)) < 1.0e-9 ? 0 : 2) + (std::abs (bars - 1.0) < 1.0e-9 ? " bar" : " bars");
+            const bool whole = std::abs (bars - std::round (bars)) < 1.0e-9;       // (a whole number is written as one: no decimals asked of juce::String)
+            return (whole ? juce::String (juce::roundToInt (bars)) : juce::String (bars, 2)) + (std::abs (bars - 1.0) < 1.0e-9 ? " bar" : " bars");
         }
         return "1/" + juce::String (juce::roundToInt (4.0 / beats));
     }

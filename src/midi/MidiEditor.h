@@ -978,7 +978,7 @@ namespace tonkori::midiedit
         static juce::String humaniseText (double ms, int velocity)
         {
             juce::StringArray t;
-            if (ms > 0.0) t.add (juce::String (ms, ms == std::floor (ms) ? 0 : 1) + " ms");
+            if (ms > 0.0) t.add ((ms == std::floor (ms) ? juce::String (juce::roundToInt (ms)) : juce::String (ms, 1)) + " ms");
             if (velocity > 0) t.add ("velocity " + juce::String (velocity));
             return t.isEmpty() ? juce::String ("nothing") : t.joinIntoString (", ");
         }
