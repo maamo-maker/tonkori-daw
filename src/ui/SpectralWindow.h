@@ -73,14 +73,15 @@ namespace tonkori::ui
             // the pitches of each row, from the top down
             std::vector<double> edge ((size_t) a.h + 1);
             for (int y = 0; y <= a.h; ++y) edge[(size_t) y] = a.high * std::pow (a.low / a.high, (double) y / a.h) * N / rate;
-            juce::Image image (juce::Image::RGB, a.w, a.h, true);
+            // (32 bits, and written as 32: asked for 24, a Mac gives 32 all the same, and 24-bit pixels in it are see-through)
+            juce::Image image (juce::Image::ARGB, a.w, a.h, true);
             juce::Image::BitmapData px (image, juce::Image::BitmapData::writeOnly);
-            std::array<juce::PixelRGB, 256> ink;
+            std::array<juce::PixelARGB, 256> ink;
             for (int i = 0; i < 256; ++i)
             {
                 const float k = (float) i / 255.0f;
                 const auto c = k < 0.6f ? a.floor.interpolatedWith (a.mid, k / 0.6f) : a.mid.interpolatedWith (a.top, (k - 0.6f) / 0.4f);
-                ink[(size_t) i].setARGB (255, c.getRed(), c.getGreen(), c.getBlue());
+                ink[(size_t) i] = c.withAlpha (1.0f).getPixelARGB();
             }
             juce::AudioBuffer<float> b (juce::jmax (1, (int) in->numChannels), N);
             for (int col = 0; col < a.w; ++col)
@@ -113,7 +114,7 @@ namespace tonkori::ui
                     else for (int i = juce::jmax (0, (int) lo); i <= juce::jmin (bins - 1, (int) hi); ++i) p = juce::jmax (p, power[(size_t) i]);
                     // a full-scale tone is 0 dB; a little more for the high end, where there is less to see
                     const double hz = 0.5 * (hi + lo) * rate / N, dB = 10.0 * std::log10 (4.0 * p / (sum * sum) + 1.0e-14) + 3.0 * juce::jlimit (0.0, 5.0, std::log2 (juce::jmax (1.0, hz / 1000.0)));
-                    reinterpret_cast<juce::PixelRGB*> (px.getPixelPointer (col, y))->set (ink[(size_t) juce::jlimit (0, 255, (int) ((dB + 110.0) * 255.0 / 95.0))]);
+                    reinterpret_cast<juce::PixelARGB*> (px.getPixelPointer (col, y))->set (ink[(size_t) juce::jlimit (0, 255, (int) ((dB + 110.0) * 255.0 / 95.0))]);
                 }
             }
             came = sound ? Came::drawn : Came::silent;
