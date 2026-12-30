@@ -1,5 +1,5 @@
 #pragma once
-// A painter that watches every word as it is drawn (group 247): whether it is cut at the edge of its component, whether it stands
+// A painter that watches every word as it is drawn (group 250): whether it is cut at the edge of its component, whether it stands
 // out from what is under it, whether something is painted over it afterwards, and whether two words lie on each other.
 
 #include <JuceHeader.h>

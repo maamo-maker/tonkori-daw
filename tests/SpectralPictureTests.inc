@@ -1,4 +1,4 @@
-// The Spectral Editor's window (group 246). The owner, 30 Dec: "spectral editor doesn t show anything when I open it in the right
+// The Spectral Editor's window (group 249). The owner, 30 Dec: "spectral editor doesn t show anything when I open it in the right
 // click". The tools were tested; that there was a picture was not. Here the window is made for one clip after another, of every
 // kind there is, and its canvas is looked at: there must be a picture in it, or words that say why not.
 

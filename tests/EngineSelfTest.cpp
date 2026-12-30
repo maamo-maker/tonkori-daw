@@ -716,8 +716,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "EphemerisTests.inc"             // Ephemeris: planets, the note tool (group 164)
 #include "NomosTests.inc"                 // Nomos: a wave read as a melody, spoken in a musician's language (group 244)
 #include "YeniseiTests.inc"               // Yenisei: the throat singer, and the same mouth for any sound (group 245)
-#include "SpectralPictureTests.inc"       // the Spectral Editor's window shows the sound (group 246)
-#include "EveryPluginTests.inc"           // every plug-in looked at and listened to (groups 247 and 248)
+#include "SpectralPictureTests.inc"       // the Spectral Editor's window shows the sound (group 249)
+#include "EveryPluginTests.inc"           // every plug-in looked at and listened to (groups 250 and 251)
 #include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
 #include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
@@ -1669,20 +1669,20 @@ int main (int argc, char* argv[])
                 std::cout << "[245] Yenisei: one overtone clear of the rest, chosen by hand, by the keys or by a wave; the five styles; the same mouth for any sound; sung by Nomos in the engine" << std::endl;
                 yeniseitest::tests (engine, dir);
             }
-            if (all || only.contains ("246"))
+            if (all || only.contains ("249"))
             {
-                std::cout << "[246] The Spectral Editor's window: a picture of the sound, for every kind of clip" << std::endl;
+                std::cout << "[249] The Spectral Editor's window: a picture of the sound, for every kind of clip" << std::endl;
                 spectralpicturetest::tests (engine, dir);
             }
-            if (all || only.contains ("247"))
+            if (all || only.contains ("250"))
             {
-                std::cout << "[247] Every plug-in's window: nothing covered, nothing too small, every control connected" << std::endl;
+                std::cout << "[250] Every plug-in's window: nothing covered, nothing too small, every control connected" << std::endl;
                 everyplugintest::windowTests();
                 everyplugintest::wordTests();
             }
-            if (all || only.contains ("248"))
+            if (all || only.contains ("251"))
             {
-                std::cout << "[248] Every plug-in: Bypass passes the sound through, and every control changes something" << std::endl;
+                std::cout << "[251] Every plug-in: Bypass passes the sound through, and every control changes something" << std::endl;
                 everyplugintest::bypassTests();
                 everyplugintest::deadControlTests();
             }
