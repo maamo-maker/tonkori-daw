@@ -5072,7 +5072,12 @@ private:
                                                                   "Show Field Recorder Matches", "Choose Field Recordings Folder..." }));
             }
             m.addSeparator();
-            if (ac) vs.addCommands (m, { "Spectral Editor..." });
+            if (ac && vs.openSpectral)
+            {
+                // on the clip that was clicked, whichever others are selected with it
+                te::Clip::Ptr clicked (hit.clip);
+                m.addItem ("Spectral Editor...", [clicked, vsp = &vs] { if (auto* a = dynamic_cast<te::AudioClipBase*> (clicked.get()); a != nullptr && vsp->openSpectral) vsp->openSpectral (*a); });
+            }
             if (ac != nullptr && ac->getActiveChannelConfiguration().getNumChannels() > 1)
                 m.addSubMenu ("Split channels", vs.commandMenu ({ "Split Channels to Tracks, Front Pair in Stereo", "Split Channels to Mono Tracks" }));
             vs.addCommands (m, { "Consolidate", "Export Selected Clips as Files..." });

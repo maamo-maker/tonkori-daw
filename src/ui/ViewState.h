@@ -159,6 +159,7 @@ namespace tonkori::ui
         /** ARA editors (Melodyne, VocAlign, SpectraLayers, RX) available for clips, and opening one. */
         std::function<juce::Array<juce::PluginDescription>()> araEditors;
         std::function<void (te::AudioClipBase&, const juce::PluginDescription&)> editWithARA;
+        std::function<void (te::AudioClipBase&)> openSpectral;                      // the Spectral Editor on this clip
         std::function<void (te::AudioClipBase&)> stopARA;
         /** Opens the plug-in search and inserts the choice on this track. */
         std::function<void (te::Track&)> insertPluginOn;

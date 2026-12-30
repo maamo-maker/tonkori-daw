@@ -846,7 +846,7 @@ private:
     std::unique_ptr<tonkori::spectral::Keeper> spectralKeeper;     // every clip plays what its list of regions says
     std::unique_ptr<ToolWindow> spectralWindow;
     void spectralSessionOpened();
-    void showSpectralEditor();
+    void showSpectralEditor (te::AudioClipBase* clicked = nullptr);
     // Clip > Split Channels, and a movie's sound on tracks (MainSplitChannels.inc)
     void splitChannels (bool frontPairInStereo);
     juce::String placeMovieSound (const juce::File& file, const juce::String& name, te::TimePosition start, int how);

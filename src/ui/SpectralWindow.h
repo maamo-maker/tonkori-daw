@@ -24,7 +24,9 @@ namespace tonkori::ui
             juce::Colour floor, mid, top;
             bool operator== (const Ask& o) const { return file == o.file && t0 == o.t0 && t1 == o.t1 && low == o.low && high == o.high && w == o.w && h == o.h && window == o.window && floor == o.floor && top == o.top && mid == o.mid; }
         };
-        struct Made { Ask ask; juce::Image image; };
+        /** What came of the last look: a picture, or the reason there is none (the window says it in words). */
+        enum class Came { nothingYet, drawn, silent, missing, unreadable };
+        struct Made { Ask ask; juce::Image image; Came came = Came::nothingYet; };
 
         explicit SpectralPicture (std::function<void()> onReady) : ready (std::move (onReady)) { thread = std::thread ([this] { run(); }); }
         ~SpectralPicture()
@@ -43,16 +45,26 @@ namespace tonkori::ui
             wanted = a; ++serial; todo = true;
             wake.notify_all();
         }
-        void fileChanged() { const std::lock_guard<std::mutex> g (lock); again = true; }
+        /** The next want() looks again, even at the same view (a file that was away, or still being written, may be there now). */
+        void lookAgain() { const std::lock_guard<std::mutex> g (lock); again = true; }
+        /** Another clip: the last one's picture is not this one's. */
+        void forget() { const std::lock_guard<std::mutex> g (lock); made = {}; again = true; ++serial; }
         Made got() const { const std::lock_guard<std::mutex> g (lock); return made; }
+        int asked() const { return serial.load(); }
 
         /** One view, made here and now. */
-        static juce::Image make (const Ask& a, juce::AudioFormatManager& fm, const std::function<bool()>& stop)
+        static juce::Image make (const Ask& a, juce::AudioFormatManager& fm, const std::function<bool()>& stop, Came& came)
         {
-            std::unique_ptr<juce::AudioFormatReader> in (a.file.existsAsFile() ? fm.createReaderFor (a.file) : nullptr);
-            if (in == nullptr || a.w <= 0 || a.h <= 0 || a.t1 <= a.t0) return {};
+            came = Came::missing;
+            if (! a.file.existsAsFile()) return {};
+            came = Came::unreadable;
+            std::unique_ptr<juce::AudioFormatReader> in (fm.createReaderFor (a.file));
+            if (in == nullptr || in->sampleRate <= 0 || in->lengthInSamples <= 0) return {};
+            came = Came::nothingYet;
+            if (a.w <= 0 || a.h <= 0 || a.t1 <= a.t0) return {};
+            bool sound = false;
             const double rate = in->sampleRate;
-            const int N = spec::windowFor (rate, a.window), bins = N / 2 + 1, channels = juce::jmin (2, (int) in->numChannels);
+            const int N = spec::windowFor (rate, a.window), bins = N / 2 + 1, channels = (int) in->numChannels;      // (all of them: a film's or an array's first two may be silent)
             acoustics::Fft fft (N);
             std::vector<double> win ((size_t) N), x ((size_t) N), power ((size_t) bins);
             std::vector<acoustics::cd> spec ((size_t) bins);
@@ -81,6 +93,8 @@ namespace tonkori::ui
                 std::fill (power.begin(), power.end(), 0.0);
                 for (int c = 0; c < channels; ++c)
                 {
+                    if (b.getMagnitude (c, 0, N) <= 0.0f) continue;
+                    sound = true;
                     const float* s = b.getReadPointer (c);
                     for (int i = 0; i < N; ++i) x[(size_t) i] = win[(size_t) i] * (double) s[i];
                     fft.forward (x.data(), spec.data());
@@ -102,6 +116,7 @@ namespace tonkori::ui
                     reinterpret_cast<juce::PixelRGB*> (px.getPixelPointer (col, y))->set (ink[(size_t) juce::jlimit (0, 255, (int) ((dB + 110.0) * 255.0 / 95.0))]);
                 }
             }
+            came = sound ? Came::drawn : Came::silent;
             return image;
         }
 
@@ -129,16 +144,18 @@ namespace tonkori::ui
                     if (quit) return;
                     a = wanted; todo = false; mine = serial.load();
                 }
-                // a coarse one first, at once, then the whole
-                for (int part : { 6, 1 })
+                // a coarse one first, at once, a finer one, then the whole
+                for (int part : { 24, 6, 1 })
                 {
                     auto q = a;
                     q.w = juce::jmax (1, a.w / part);
-                    auto image = make (q, fm, [&] { return serial.load() != mine; });
+                    Came came = Came::nothingYet;
+                    auto image = make (q, fm, [&] { return serial.load() != mine; }, came);
                     if (serial.load() != mine) break;
-                    { const std::lock_guard<std::mutex> g (lock); made = { a, image }; }
+                    { const std::lock_guard<std::mutex> g (lock); if (serial.load() != mine) break; made = { a, image, came }; }
                     std::weak_ptr<bool> here (alive);
                     juce::MessageManager::callAsync ([this, here] { if (! here.expired() && ready) ready(); });
+                    if (! image.isValid()) break;
                 }
             }
         }
@@ -222,6 +239,39 @@ namespace tonkori::ui
         juce::ValueTree chosenRegion() const { return chosen; }
         juce::Slider& levelSlider() { return level; }
         juce::Button& healButton() { return heal; }
+        /** How much of the canvas is something other than its floor (0 to 1): whether there is a picture to see. */
+        double drawnPart()
+        {
+            const auto shot = createComponentSnapshot (canvas(), false, 1.0f);
+            const juce::Image::BitmapData px (shot, juce::Image::BitmapData::readOnly);
+            int some = 0, all = 0;
+            for (int y = 2; y < px.height - 2; y += 3)
+                for (int x = 2; x < px.width - 2; x += 3) { ++all; some += std::abs (px.getPixelColour (x, y).getBrightness() - colours::lane.getBrightness()) > 0.05f; }
+            return all > 0 ? (double) some / all : 0.0;
+        }
+        int asked() const { return picture.asked(); }
+        /** Why the canvas has no picture in it; empty when it has. A window with nothing in it, and no word why, looks broken. */
+        juce::String said() const
+        {
+            auto* c = clip();
+            if (c == nullptr) return {};
+            const auto m = picture.got();
+            const auto name = (before.getToggleState() ? spec::originalOf (*c) : c->getOriginalFile()).getFileName();
+            switch (m.came)
+            {
+                case SpectralPicture::Came::drawn:      return {};
+                case SpectralPicture::Came::silent:     return "This part of the recording is silent";
+                case SpectralPicture::Came::missing:    return name + " is not where the session left it. Is its disk connected?";
+                case SpectralPicture::Came::unreadable: return name + " could not be read";
+                default:                                return "Drawing the sound...";
+            }
+        }
+        /** The clip that was clicked, whichever others are selected with it; the selection leads again once it changes. */
+        void showClip (te::AudioClipBase& c)
+        {
+            if (auto* sel = hooks.selectedClip ? hooks.selectedClip() : nullptr) lastSelected = sel->itemID;
+            turnTo (c);
+        }
 
         void resized() override
         {
@@ -265,11 +315,11 @@ namespace tonkori::ui
                 }
             }
             paintAxes (g, cl);
-            if (why.isNotEmpty())
+            if (const auto words = why.isNotEmpty() ? why : said(); words.isNotEmpty())
             {
-                g.setColour (cl == nullptr ? colours::textFaint : colours::warn);
+                g.setColour (cl == nullptr || why.isEmpty() ? colours::textDim : colours::warn);
                 g.setFont (font (14.0f));
-                g.drawText (why, c, juce::Justification::centred);
+                g.drawFittedText (words, c.reduced (24, 0), juce::Justification::centred, 3);
             }
             // the foot: what is under the mouse, and what is being made
             auto f = getLocalBounds().removeFromBottom (footHeight).reduced (10, 0);
@@ -434,7 +484,8 @@ namespace tonkori::ui
 
         Hooks hooks;
         SpectralPicture picture;
-        te::EditItemID shown;
+        te::EditItemID shown, lastSelected;
+        int since = 0;                                              // ticks since a file that is away was looked for
         juce::File showing;
         double from = 0, to = 1;                                     // the clip's part of its file, in seconds of it
         double v0 = 0, v1 = 1, low = 40, high = 20000;               // what is in view
@@ -649,14 +700,17 @@ namespace tonkori::ui
         void follow()
         {
             auto* sel = hooks.selectedClip ? hooks.selectedClip() : nullptr;
-            if (sel != nullptr && sel->itemID != shown)
-            {
-                shown = sel->itemID; choose ({}); drawing.reset(); held = {};
-                extent (*sel);
-                high = juce::jmin (20000.0, top()); low = 40;
-                if (const auto l = spec::listOf (*sel); l.isValid()) window.setSelectedId (juce::jlimit (0, 2, (int) l.getProperty (spec::windowProp, 1)) + 1, juce::dontSendNotification);
-                whole();
-            }
+            if (sel != nullptr && (sel->itemID != lastSelected || clip() == nullptr)) { lastSelected = sel->itemID; turnTo (*sel); }
+        }
+        void turnTo (te::AudioClipBase& c)
+        {
+            if (c.itemID == shown) return;
+            shown = c.itemID; choose ({}); drawing.reset(); held = {};
+            picture.forget();
+            extent (c);
+            high = juce::jmin (20000.0, top()); low = 40;
+            if (const auto l = spec::listOf (c); l.isValid()) window.setSelectedId (juce::jlimit (0, 2, (int) l.getProperty (spec::windowProp, 1)) + 1, juce::dontSendNotification);
+            whole();
         }
         void extent (te::AudioClipBase& c)
         {
@@ -682,6 +736,8 @@ namespace tonkori::ui
             if (from != wasFrom || to != wasTo) whole();
             const auto f = c->getOriginalFile();
             if (f != showing || scheme != colours::schemeName) { showing = f; scheme = colours::schemeName; look(); repaint(); }
+            // a recording that was away, or not written yet, is looked for again once a second
+            if (const auto came = picture.got().came; (came == SpectralPicture::Came::missing || came == SpectralPicture::Came::unreadable) && ++since >= 20) { since = 0; picture.lookAgain(); look(); }
             const float x = hooks.playhead ? xOf (fileTime (*c, hooks.playhead())) : -1.0f;
             if (std::abs (x - lastHead) > 0.25f)
             {

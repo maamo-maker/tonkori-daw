@@ -217,6 +217,7 @@ public:
         if (opt.mode == "feel") buildFeelScript();               // RobotFeel.inc: dragging on the grid and free of it, the whole clip shown as it goes
         if (opt.mode == "transport") buildTransportScript();     // RobotTransport.inc: where Play and Record start, one ruler, nothing ends a take
         if (opt.mode == "tools") buildToolsScript();     // RobotTools.inc: no click when switching tools
+        if (opt.mode == "spectral") buildSpectralScript();   // RobotSpectral.inc on its own (it is part of the File menu's robot too)
         if (opt.mode == "nomos") buildNomosScript();     // RobotNomos.inc on its own (it is part of the midi robot too)
         if (opt.mode == "manual") buildManualScript();
         started = now();
@@ -252,7 +253,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm" || opt.mode == "nomos" || opt.mode == "tools" || opt.mode == "transport" || opt.mode == "feel";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm" || opt.mode == "nomos" || opt.mode == "spectral" || opt.mode == "tools" || opt.mode == "transport" || opt.mode == "feel";
     }
 
     void log (const juce::String& s)
@@ -1241,6 +1242,7 @@ private:
 #include "RobotMusicXml.inc"
 #include "RobotMusicTools.inc"
 #include "RobotShared.inc"
+        #include "RobotSpectral.inc"
 #include "RobotRouting.inc"
 #include "RobotMovieSound.inc"
 #include "RobotAdm.inc"
@@ -5514,6 +5516,13 @@ private:
     }
 
     int firstPitch = 0, dockHeightBefore = 0;
+    void buildSpectralScript()
+    {
+        S ("New Session", [this] { answer (sessions().getChildFile ("Spectral Robot")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Spectral Robot") ? juce::String() : juce::String ("no session"); }, 1000);
+        #include "RobotSpectral.inc"
+    }
+
     void buildNomosScript()
     {
         S ("New Session", [this] { answer (sessions().getChildFile ("Nomos Robot")); invoke (Cmd::newSet); },

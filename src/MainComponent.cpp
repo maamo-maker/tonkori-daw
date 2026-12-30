@@ -1252,6 +1252,7 @@ void MainComponent::buildEditWindow()
         }
         return out;
     };
+    view->openSpectral = [this] (te::AudioClipBase& c) { showSpectralEditor (&c); };
     view->editWithARA = [this] (te::AudioClipBase& c, const juce::PluginDescription& d)
     {
         edit->getUndoManager().beginNewTransaction ("Edit with " + d.name);
