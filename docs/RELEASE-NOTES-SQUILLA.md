@@ -31,7 +31,7 @@ A new Tonkori effect. Its window is a peacock mantis shrimp in three dimensions,
 ## How it was tested
 
 On the Linux test bench, before this pull request:
-- Group 254: 38 checks, all pass. 28 are the sound, 10 the window: the model is sound; the picture is the same to the byte each time; every part can be dragged and each drag is one undoable gesture; the arm answers the sound; words over the picture read at 4.5 to 1 or better in all 8 colour schemes; twelve more hits draw nothing anew once three have been seen; the window shuts at once.
+- Group 254: 38 checks, all pass. 28 are the sound, 10 the window: the model is sound; the picture is the same to the byte each time; every part can be dragged, and each drag is one gesture for automation; the arm answers the sound; words over the picture read at 4.5 to 1 or better in all 8 colour schemes; twelve more hits draw nothing anew once three have been seen; the window shuts at once.
 - With it, groups 115 (presets), 199 (every control of every effect moved while playing) and 224 (reset): 55 checks, all pass.
 - The memory and undefined-behaviour checkers over group 254: no report. The sound engine alone, 480 runs of random settings, block sizes, rates and channels: no report, no sample over 0 dBFS. The thread checker over the window: nothing in Squilla's own code; seven reports inside the toolkit's own thread shutdown, which its other threads give too.
 - Cost of the sound: 1.1 % of one core as it opens, 1.7 % with every part on (stereo, 48 kHz, on the test bench).

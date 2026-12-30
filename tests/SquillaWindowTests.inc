@@ -13,6 +13,7 @@
 //     closing         the window shuts at once, whatever it is drawing
 
 #include "../src/fx/SquillaPanel.h"
+#include <set>
 #include "../src/ui/Theme.h"
 
 namespace squillawindowtest
