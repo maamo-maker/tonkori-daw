@@ -1,0 +1,67 @@
+name: MIDI detectors (training)
+
+# Trains the two networks Convert to MIDI listens with (tools/midi-training). Only a push to the midi-training branch, or
+# a run by hand, starts it. The weights and the log go to the branch midi-training-out, about every half hour.
+
+on:
+  push:
+    branches: [midi-training]
+    paths: ["tools/midi-training/**", ".github/workflows/midi-training.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: midi-training
+  cancel-in-progress: true
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tag: drums-a, kind: drums, env: "NC=24 ND=128 NH=80", hours: 4.6 }
+          - { tag: notes-a, kind: notes, env: "NC=40 NH=32", hours: 4.5 }
+          - { tag: notes-b, kind: notes, env: "NC=56 NH=48", hours: 4.5 }
+    env:
+      A2M: ${{ github.workspace }}/a2m
+      NP: 4
+      NL: 2
+      TF_CPP_MIN_LOG_LEVEL: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Room on the disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost; df -h . | tail -1
+      - name: Instruments and performances
+        run: bash tools/midi-training/prepare.sh ${{ matrix.kind }}
+      - name: Recordings, and what the instruments play
+        run: |
+          cd "$A2M"; T="$GITHUB_WORKSPACE/tools/midi-training"; date
+          if [ ${{ matrix.kind }} = drums ]; then
+            (python "$T/fetchreal.py" egmd 110; SL=420 python "$T/fetchreal.py" slakh; python "$T/fetchreal.py" guitar; MN=60 python "$T/fetchreal.py" musicnet) > fetch.log 2>&1 &
+            python "$T/drumgen.py" 0 3800
+          else
+            (python "$T/fetchreal.py" guitar; python "$T/fetchreal.py" vocals; SL=420 python "$T/fetchreal.py" slakh; MN=240 python "$T/fetchreal.py" musicnet) > fetch.log 2>&1 &
+            python "$T/pitchgen.py" 0 5200 4; python "$T/drumgen.py" 0 260
+          fi
+          wait; tail -5 fetch.log; date; ls data/real | sed 's/\(..\).*/\1/' | sort | uniq -c; du -sh data; df -h . | tail -1
+      - name: Train
+        run: |
+          cd "$A2M"; T="$GITHUB_WORKSPACE/tools/midi-training"; export ${{ matrix.env }}; mkdir -p ck
+          script=$([ ${{ matrix.kind }} = drums ] && echo dtrain.py || echo ptrain.py)
+          git config --global user.name "midi-training"; git config --global user.email "actions@users.noreply.github.com"
+          give() {
+            rm -rf out; git clone -q --depth 1 -b midi-training-out "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" out 2>/dev/null || { git init -q -b midi-training-out out; git -C out remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"; }
+            cp train.log "out/${{ matrix.tag }}.log"; [ -f "ck/${{ matrix.tag }}.now.npz" ] && cp "ck/${{ matrix.tag }}.now.npz" "out/${{ matrix.tag }}.npz"
+            (cd out; git add -A; git commit -qm "${{ matrix.tag }}: $(tail -n 1 train.log 2>/dev/null || date)" && for i in 1 2 3 4; do git push -q origin midi-training-out && break; git pull -q --rebase origin midi-training-out || true; sleep $((RANDOM % 9 + 2)); done) || true
+          }
+          python -u "$T/$script" ${{ matrix.tag }} 0 ${{ matrix.hours }} > train.log 2>&1 & P=$!
+          sleep 420; give
+          while kill -0 $P 2>/dev/null; do for i in $(seq 60); do sleep 30; kill -0 $P 2>/dev/null || break; done; give; done
+          tail -5 train.log; give
