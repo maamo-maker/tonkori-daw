@@ -49,6 +49,9 @@ namespace tonkori::ui
         te::Edit& edit;
         te::SelectionManager& selection;
 
+        /** The note editor's figures, while it is open (NoteFigures.h); the Inspector shows them when notes are chosen there. */
+        std::function<class NoteFigures*()> noteFigures;
+
         /** For callbacks that run later (menus, background jobs): expired once this view, and
             the session it shows, are gone. */
         std::weak_ptr<int> alive() const { return lifetime; }

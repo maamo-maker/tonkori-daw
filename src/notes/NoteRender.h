@@ -57,6 +57,7 @@ namespace tonkori::notes
             if (! findNotes (mono, a->getRate(), r->all, r->notes, go, crew, heard)) return {};
             store.save (r->mark, r->all, r->notes);
         }
+        for (auto& s : r->all.spans) if (s.kind == Span::Kind::sibilant) r->all.analysis.hisses.push_back ({ s.start, s.end });
         number (r->notes);
         r->key = findKey (r->notes);
         return r;

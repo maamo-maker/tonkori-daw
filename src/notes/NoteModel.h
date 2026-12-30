@@ -13,8 +13,29 @@ namespace tonkori::notes
 {
     inline const juce::Identifier noteType ("NOTE"), rootProp ("root"), scaleProp ("scale"), versionProp ("version");
 
+    constexpr int renderVersion = 1;                   // of how edits are made: files that were made another way are made again
+
     /** A number as a saved session gives it back: to a billionth. */
     inline double kept (double v) { return std::round (v * 1.0e9) / 1.0e9; }
+
+    /** Points along a note as a line of numbers, and back. */
+    inline juce::String written (const std::vector<std::pair<double, double>>& points)
+    {
+        juce::String s;
+        for (auto& [x, y] : points) s << (s.isEmpty() ? "" : " ") << juce::String (x, 6) << " " << juce::String (y, 4);
+        return s;
+    }
+    inline std::vector<std::pair<double, double>> pointsIn (const juce::String& s, double least, double most)
+    {
+        std::vector<std::pair<double, double>> v;
+        const auto all = juce::StringArray::fromTokens (s, " ", {});
+        for (int i = 0; i + 1 < all.size() && i < 20000; i += 2)
+        {
+            const double x = juce::jlimit (0.0, 1.0, all[i].getDoubleValue()), y = juce::jlimit (least, most, all[i + 1].getDoubleValue());
+            if (v.empty() || x > v.back().first) v.push_back ({ x, y });
+        }
+        return v;
+    }
 
     inline juce::ValueTree toState (const Note& n)
     {
@@ -28,6 +49,16 @@ namespace tonkori::notes
         if (n.gainDb != 0) t.setProperty ("g", kept (n.gainDb), nullptr);
         if (n.newStart >= 0) t.setProperty ("ns", kept (n.newStart), nullptr);
         if (n.newEnd >= 0) t.setProperty ("ne", kept (n.newEnd), nullptr);
+        if (n.mute) t.setProperty ("m", true, nullptr);
+        if (n.fadeIn > 0) t.setProperty ("fi", kept (n.fadeIn), nullptr);
+        if (n.fadeOut > 0) t.setProperty ("fo", kept (n.fadeOut), nullptr);
+        if (n.hissDb != 0) t.setProperty ("h", kept (n.hissDb), nullptr);
+        if (n.glide >= 0) t.setProperty ("gl", kept (n.glide), nullptr);
+        if (n.apart) t.setProperty ("ap", true, nullptr);
+        if (n.copy) t.setProperty ("cp", true, nullptr);
+        if (n.seat != 0) t.setProperty ("st", kept (n.seat), nullptr);
+        if (! n.inside.empty()) t.setProperty ("in", written (n.inside), nullptr);
+        if (! n.drawn.empty()) t.setProperty ("dr", written (n.drawn), nullptr);
         return t;
     }
 
@@ -41,6 +72,15 @@ namespace tonkori::notes
         n.formantShift = juce::jlimit (-24.0, 24.0, (double) t.getProperty ("fs", 0.0));
         n.gainDb = juce::jlimit (-120.0, 24.0, (double) t.getProperty ("g", 0.0));
         n.newStart = t.getProperty ("ns", -1.0); n.newEnd = t.getProperty ("ne", -1.0);
+        n.mute = t["m"]; n.apart = t["ap"]; n.copy = t["cp"];
+        n.fadeIn = juce::jlimit (0.0, 60.0, (double) t.getProperty ("fi", 0.0)); n.fadeOut = juce::jlimit (0.0, 60.0, (double) t.getProperty ("fo", 0.0));
+        n.hissDb = juce::jlimit (-60.0, 24.0, (double) t.getProperty ("h", 0.0));
+        n.glide = juce::jlimit (-1.0, 0.5, (double) t.getProperty ("gl", -1.0));
+        n.seat = juce::jlimit (-60.0, 60.0, (double) t.getProperty ("st", 0.0));
+        n.inside = pointsIn (t["in"], 0.0, 1.0);
+        for (size_t i = 1; i < n.inside.size();) if (n.inside[i].second <= n.inside[i - 1].second) n.inside.erase (n.inside.begin() + (std::ptrdiff_t) i); else ++i;      // (time does not go back)
+        n.drawn = pointsIn (t["dr"], -60.0, 60.0);
+        if (n.copy && (n.newStart < 0 || n.newEnd <= n.newStart)) { n.newStart = juce::jmax (0.0, n.newStart); n.newEnd = n.newStart + n.end - n.start; }
         return n;
     }
 
@@ -51,13 +91,14 @@ namespace tonkori::notes
     {
         std::vector<Note> v;
         for (auto t : list) if (t.hasType (noteType)) v.push_back (noteFrom (t));
-        std::stable_sort (v.begin(), v.end(), [] (const Note& a, const Note& b) { return a.start < b.start; });
+        // as they were sung, and then the copies, as they sound
+        std::stable_sort (v.begin(), v.end(), [] (const Note& a, const Note& b) { return a.copy != b.copy ? b.copy : a.copy ? a.newStart < b.newStart : a.start < b.start; });
         return v;
     }
 
     inline Scale scaleIn (const juce::ValueTree& list) { Scale s; s.root = juce::jlimit (0, 11, (int) list.getProperty (rootProp, s.root)); s.type = list.getProperty (scaleProp, s.type); return s; }
 
-    inline bool anyEdited (const std::vector<Note>& notes) { return std::any_of (notes.begin(), notes.end(), [] (const Note& n) { return n.edited(); }); }
+    inline bool anyEdited (const std::vector<Note>& notes) { return std::any_of (notes.begin(), notes.end(), [] (const Note& n) { return n.edited() || n.copy; }); }
 
     /** Notes that have just been found get their numbers, from 1 on; so does the second half of one that was split. */
     inline void number (std::vector<Note>& notes)

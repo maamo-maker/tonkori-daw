@@ -117,6 +117,7 @@ class MainComponent;
 class Robot;
 namespace tonkori::testing { std::unique_ptr<RobotBase> makeRobot (MainComponent&); }
 namespace tonkori::ui { class LlmExamPanel; class NotesDock; }
+namespace tonkori::notes { class NotePreview; }
 
 namespace tonkori
 {
@@ -847,6 +848,7 @@ private:
     std::unique_ptr<ToolWindow> spectralWindow;
     void spectralSessionOpened();
     void showSpectralEditor();
+    std::unique_ptr<tonkori::notes::NotePreview> notePreview;       // a note that is held in it, heard (engine/NoteVoice.h)
     std::unique_ptr<tonkori::ui::NotesDock> notesDock;               // the notes of an audio clip, under the arrangement (MainNotesDock.inc)
     void showNotes();
     void closeNotes();

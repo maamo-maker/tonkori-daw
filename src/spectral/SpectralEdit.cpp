@@ -134,10 +134,14 @@ namespace tonkori::spectral
     static juce::String markOfNotes (const juce::File& from, const juce::ValueTree& list)
     {
         juce::MemoryOutputStream s;
-        s << from.getFullPathName() << "|" << juce::String (from.getSize()) << "|" << notes::detectorVersion;
-        // (all of them: where a moved note stops is its neighbour's doing)
+        s << from.getFullPathName() << "|" << juce::String (from.getSize()) << "|" << notes::detectorVersion << "|" << notes::renderVersion;
+        // all of them (where a moved note stops is its neighbour's doing), and all that is saved of each: what is added to a note later is in it
         for (auto& n : notes::notesIn (list))
-            for (double v : { n.start, n.end, n.centre, (double) n.firstFrame, (double) n.lastFrame, n.pitchOffset, n.driftAmount, n.modulationAmount, n.formantShift, n.gainDb, n.newStart, n.newEnd }) s.writeInt64 (std::llround (v * 1.0e7));
+        {
+            const auto t = notes::toState (n);
+            for (int i = 0; i < t.getNumProperties(); ++i) s << t.getPropertyName (i).toString() << "=" << t[t.getPropertyName (i)].toString() << ";";
+            s << "|";
+        }
         return juce::SHA256 (s.getData(), s.getDataSize()).toHexString().substring (0, 16);
     }
 

@@ -1,6 +1,7 @@
 #include <map>
 #include "MainComponent.h"
 #include "ui/NotesDock.h"
+#include "engine/NoteVoice.h"
 #include "MainLlmParts.h"
 #include "stems/SeparateStems.h"
 #include "ui/TemplateChooser.h"
