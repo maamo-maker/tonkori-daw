@@ -362,16 +362,18 @@ namespace tonkori::fx
             void choose (int tongue) { for (int i = 0; i < (int) rows.size(); ++i) if (rows[(size_t) i] == tongue) list.selectRow (i); }
         private:
             Nomos& nomos; bool second; juce::TextEditor search; juce::ListBox list; juce::Label about; std::vector<int> rows;       // a tongue, or -1 - family for a heading
+            /** Small letters without their accents, so that Bartok finds Bartók and Pärt finds Part. */
+            static juce::String plain (const juce::String& t) { return t.toLowerCase().replaceCharacters (juce::String::fromUTF8 ("\u00e0\u00e1\u00e2\u00e4\u00e3\u00e7\u00e8\u00e9\u00ea\u00eb\u00ed\u00ef\u00f1\u00f3\u00f4\u00f6\u014d\u00fa\u00fb\u00fc\u016b"), "aaaaaceeeeiinoooouuuu"); }
             void filter()
             {
-                rows.clear(); juce::StringArray words; words.addTokens (search.getText().toLowerCase(), " ", "\""); words.removeEmptyStrings();
+                rows.clear(); juce::StringArray words; words.addTokens (plain (search.getText()), " ", "\""); words.removeEmptyStrings();
                 for (int f = 0; f < no::numFamilies; ++f)
                 {
                     const auto start = rows.size();
                     for (int i = 0; i < no::numTongues; ++i)
                     {
                         const auto& t = no::tongues[i]; if (t.family != f) continue;
-                        const auto hay = (juce::String::fromUTF8 (t.name) + " " + no::families[f] + " " + juce::String::fromUTF8 (t.blurb) + " " + juce::String::fromUTF8 (t.heard)).toLowerCase();
+                        const auto hay = plain (juce::String::fromUTF8 (t.name) + " " + no::families[f] + " " + juce::String::fromUTF8 (t.blurb) + " " + juce::String::fromUTF8 (t.heard));
                         bool ok = true; for (auto& w : words) ok = ok && hay.contains (w);
                         if (ok) rows.push_back (i);
                     }

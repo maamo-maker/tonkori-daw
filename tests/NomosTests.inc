@@ -12,8 +12,6 @@
 
 #include "fx/Nomos.h"
 
-namespace tonkori::fx { std::vector<int> nomosSearchForTest (Nomos&, const juce::String&); }
-
 namespace nomostest
 {
     namespace fx = tonkori::fx;
@@ -509,6 +507,35 @@ namespace nomostest
         if (auto* pal = tonkori::ui::findPalette (was)) tonkori::ui::applyPalette (*pal);
     }
 
+    /** Not a test: with TONKORI_NOMOS_HEAR set to a folder, sixteen seconds of each of these as WAV files, to listen to. */
+    inline void hear (te::Engine& engine, const juce::File& dir, const juce::File& folder)
+    {
+        struct Example { const char* file; const char* preset; const char* instrument; const char* sound; double bpm; };
+        const Example examples[] = {
+            { "01-hamlet", "Sheets of Sixteenths", "inst.nodaline", "Tine Piano", 126 },        { "02-alton", "Few Notes, Long Silences", "inst.nodaline", "Tine Piano", 112 },
+            { "03-fort-worth", "Free of the Key", "inst.nodaline", "Rosewood Bar", 138 },        { "04-varanasi", "Dawn Raga", "inst.quintile", "Long Sustain", 96 },
+            { "05-lees-summit", "Long Legato Eighths", "inst.quintile", "Parlour Strings", 132 }, { "06-west-hartford", "Two Hands Thinking", "inst.nodaline", "Tine Piano", 104 },
+            { "07-new-york", "Two Players, One Pattern", "inst.nodaline", "Rosewood Bar", 132 },  { "08-baltimore", "Growing by One", "inst.nodaline", "Tine Piano", 120 },
+            { "09-leopoldstadt", "Twelve Notes in Turn", "inst.nodaline", "Tine Piano", 88 },    { "10-carinthia", "Row with a Waltz In It", "inst.quintile", "Parlour Strings", 100 },
+            { "11-mittersill", "Atoms and Silence", "inst.nodaline", "Glass Bowl", 76 },         { "12-kyzyl", "Overtone Song", "inst.yenisei", "Whistle on the River", 92 } };
+        folder.createDirectory();
+        for (auto& e : examples)
+        {
+            auto edit = engine64test::newSession (engine, dir, juce::String ("nomos-hear-") + e.file, 1); auto* t = te::getAudioTracks (*edit)[0]; if (t == nullptr) continue;
+            edit->tempoSequence.getTempo (0)->setBpm (e.bpm);
+            for (int k = 0; k < 2; ++k)
+            {
+                auto proc = fx::create (k == 0 ? "note.nomos" : e.instrument); juce::PluginDescription d; proc->fillInPluginDescription (d);
+                auto plug = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d); if (plug == nullptr) continue;
+                tonkori::plugins::placeInChain (t->pluginList, plug, k == 0 ? tonkori::plugins::Kind::midiEffect : tonkori::plugins::Kind::instrument, 0);
+                if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plug.get())) if (auto* p = dynamic_cast<fx::Processor*> (ext->getAudioPluginInstance()))
+                    for (auto& pr : p->factoryPresets()) if (pr.name == (k == 0 ? e.preset : e.sound)) { p->applyPreset (pr); std::cout << "  hear  " << e.file << ": " << pr.name << "\n"; }
+            }
+            t->insertMIDIClip ({ te::TimePosition(), te::TimePosition::fromSeconds (16.0) }, nullptr);
+            engine64test::renderIt (engine, *edit, folder.getChildFile (juce::String (e.file) + ".wav"), 16.0);
+        }
+    }
+
     inline void houseTests (te::Engine& engine, const juce::File& dir)
     {
         // ===== a minute of random settings and keys: every note let go, the audio untouched, nothing allocated
@@ -553,10 +580,12 @@ namespace nomostest
         // ===== the window: it opens, the search knows whose language each is, the window does not say
         {
             auto p = make(); std::unique_ptr<juce::Component> panel (p->createPanel()); juce::Image shot = panel != nullptr ? panel->createComponentSnapshot (panel->getLocalBounds()) : juce::Image();
-            auto finds = [&] (const char* w, const char* key) { const auto v = fx::nomosSearchForTest (*p, w); return v.size() >= 1 && std::find (v.begin(), v.end(), fx::Nomos::tongueNamed (key)) != v.end(); };
+            auto finds = [&] (const juce::String& w, const char* key) { const auto v = fx::nomosSearchForTest (*p, w); return v.size() >= 1 && std::find (v.begin(), v.end(), fx::Nomos::tongueNamed (key)) != v.end(); };
             const bool people = finds ("coltrane", "hamlet") && finds ("ornette", "fortworth") && finds ("shankar", "varanasi") && finds ("metheny", "leessummit") && finds ("mehldau", "westhartford") && finds ("miles", "alton") && finds ("reich", "newyork") && finds ("glass", "baltimore") && finds ("webern", "mittersill") && finds ("berg", "carinthia") && finds ("schoenberg", "leopoldstadt") && finds ("tuvan", "kyzyl");
+            // with their accents or without: people type both
+            const bool spelt = finds ("bartok", "banat") && finds (juce::CharPointer_UTF8 ("Bart\xc3\xb3k"), "banat") && finds ("part", "paide") && finds (juce::CharPointer_UTF8 ("p\xc3\xa4rt"), "paide") && finds (juce::CharPointer_UTF8 ("sch\xc3\xb6nberg"), "leopoldstadt") && finds ("schonberg", "leopoldstadt");
             if (const auto to = juce::SystemStats::getEnvironmentVariable ("TONKORI_NOMOS_SHOT", {}); to.isNotEmpty()) shoot (juce::File (to));      // (a picture of the window, while working on it)
-            check (shot.isValid() && shot.getWidth() == fx::Nomos::info().width && people && fx::nomosSearchForTest (*p, "zzz").empty(), "Nomos: its window opens, and the search finds each tongue by its musician's or composer's name");
+            check (shot.isValid() && shot.getWidth() == fx::Nomos::info().width && people && spelt && fx::nomosSearchForTest (*p, "zzz").empty(), "Nomos: its window opens, and the search finds each tongue by its musician's or composer's name, with its accents or without");
         }
 
         // ===== the tables are those the scripts make: as many players, cells that are rhythms, rows that are not empty
@@ -601,7 +630,10 @@ namespace nomostest
                 fx::writeNotesHook() = [&] (fx::Processor& pr, const std::vector<fx::WrittenNote>& n, double start, double length, const juce::String& name) { juce::String s; tonkori::lift::write (*edit, pr, n, start, length, name, s); return s; };
                 said = inside->writeLine(); fx::writeNotesHook() = nullptr; const auto all = te::getAudioTracks (*edit); tracks = all.size();
                 if (tracks == 2) for (auto* c : all[1]->getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c)) { ++clips; notes += m->getSequence().getNumNotes(); there = m->getSequence().getNumNotes() > 0 && std::abs (m->getSequence().getNote (0)->getStartBeat().inBeats() - 1.0) < 1e-6; }
-                edit->getUndoManager().undo(); 
+                // the engine sets a new track up a moment later, on the message thread: that belongs to the same step (30 Dec:
+                // in the app the first Undo took back only that, and the track stayed)
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
+                edit->getUndoManager().undo();
             }
             check (clips == 1 && notes == 8 && there && te::getAudioTracks (*edit).size() == 1, "Nomos: Write to Track makes a MIDI clip of the chapter on a track of its own (" + juce::String (notes) + " notes, the first on the second beat), one step of Undo (" + said + ")");
         }
@@ -618,6 +650,7 @@ namespace nomostest
         if (want ("tongues")) tongueTests();
         if (want ("process")) processTests();
         if (want ("house")) houseTests (engine, dir);
+        if (const auto to = juce::SystemStats::getEnvironmentVariable ("TONKORI_NOMOS_HEAR", {}); to.isNotEmpty()) hear (engine, dir, juce::File (to));
         dir.deleteRecursively();
     }
 }

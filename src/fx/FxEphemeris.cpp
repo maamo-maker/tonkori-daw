@@ -25,6 +25,7 @@ namespace tonkori::fx
             {
                 yearP = rawPtr ("year"); spacingP = rawPtr ("spacing"); eccP = rawPtr ("ecc"); linesP = rawPtr ("lines");
                 lengthP = rawPtr ("length"); nearP = rawPtr ("near"); holdP = rawPtr ("hold");
+                bypassP = rawPtr ("bypass");
             }
 
             static Info info()
@@ -96,6 +97,14 @@ namespace tonkori::fx
                 const int n = io.getNumSamples();
                 auto* midi = blockMidi();
                 readControls();
+                if (bypassP->load() > 0.5f)
+                {
+                    // bypassed: what sounds is let go, the planets go, and the keys reach the instrument as they came
+                    if (count > 0 && midi != nullptr) for (int k = 0; k < count; ++k) if (planets[(size_t) k].offIn >= 0) midi->addEvent (juce::MidiMessage::noteOff (1, planets[(size_t) k].note), 0);
+                    count = 0; keysDown.fill (false); holdWas = false;
+                    publish();
+                    return;
+                }
                 // the transport's tempo and metre, if it has them (120 and 4/4 otherwise)
                 if (auto* ph = getPlayHead())
                     if (auto pos = ph->getPosition())
@@ -149,7 +158,7 @@ namespace tonkori::fx
             bool holdWas = false;
             int linesWas = 4;
             struct Controls { double year = 1.0, spacing = 1.0, ecc = 0.3, lengthMs = 120.0, nearFar = 0.3; int lines = 4; bool hold = false; } c;
-            std::atomic<float>* yearP = nullptr, * spacingP = nullptr, * eccP = nullptr, * linesP = nullptr, * lengthP = nullptr, * nearP = nullptr, * holdP = nullptr;
+            std::atomic<float>* yearP = nullptr, * spacingP = nullptr, * eccP = nullptr, * linesP = nullptr, * lengthP = nullptr, * nearP = nullptr, * holdP = nullptr, * bypassP = nullptr;
             std::atomic<int> shownCount { 0 };
             std::array<std::atomic<double>, planetsMax> shownAnomaly {}, shownRatio {}, shownFlash {};
             std::array<std::atomic<int>, planetsMax> shownNote {};

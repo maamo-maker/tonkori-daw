@@ -359,6 +359,12 @@
      "lead": "Quintile, Nodaline, Drumlin, Levanter, Cantoria, Volery, and Ephemeris, which plays them."
     },
     {
+     "id": "fx-nomos",
+     "file": "p16-nomos.md",
+     "title": "Nomos and Yenisei",
+     "lead": "A wave that plays a melody in the language of a musician, and a throat singer to sing it."
+    },
+    {
      "id": "fx-meters",
      "file": "p09-meters.md",
      "title": "Meters",
@@ -386,7 +392,7 @@
      "id": "chains",
      "file": "p15-chains.md",
      "title": "Factory chains",
-     "lead": "Fifty-six complete chains, each plug-in with its preset."
+     "lead": "Fifty-eight complete chains, each plug-in with its preset."
     }
    ]
   },

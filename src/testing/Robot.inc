@@ -217,6 +217,7 @@ public:
         if (opt.mode == "feel") buildFeelScript();               // RobotFeel.inc: dragging on the grid and free of it, the whole clip shown as it goes
         if (opt.mode == "transport") buildTransportScript();     // RobotTransport.inc: where Play and Record start, one ruler, nothing ends a take
         if (opt.mode == "tools") buildToolsScript();     // RobotTools.inc: no click when switching tools
+        if (opt.mode == "nomos") buildNomosScript();     // RobotNomos.inc on its own (it is part of the midi robot too)
         if (opt.mode == "manual") buildManualScript();
         started = now();
         startTimer (opt.stepMs);
@@ -251,7 +252,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm" || opt.mode == "tools" || opt.mode == "transport" || opt.mode == "feel";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm" || opt.mode == "nomos" || opt.mode == "tools" || opt.mode == "transport" || opt.mode == "feel";
     }
 
     void log (const juce::String& s)
@@ -5513,6 +5514,14 @@ private:
     }
 
     int firstPitch = 0, dockHeightBefore = 0;
+    void buildNomosScript()
+    {
+        S ("New Session", [this] { answer (sessions().getChildFile ("Nomos Robot")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Nomos Robot") ? juce::String() : juce::String ("no session"); }, 1000);
+        S ("A track", [this] { transaction ("track"); edit()->ensureNumberOfAudioTracks (1); }, [this] { return tracks().isEmpty() ? juce::String ("no track") : juce::String(); }, 600);
+        #include "RobotNomos.inc"
+    }
+
     void buildMidiScript()
     {
         S ("New Session", [this] { answer (sessions().getChildFile ("MIDI Robot")); invoke (Cmd::newSet); },
@@ -7500,6 +7509,7 @@ private:
         #include "RobotImmersivePannerExtras.inc"   // lane C's follow-up: the panner's handles, Alt-drag size, polar fields
         #include "RobotPresets.inc"
         #include "RobotMiniatures.inc"
+        #include "RobotNomos.inc"
         S ("Track > Tonkori Immersive > Tonkori Immersive Monitor: 5.1.4 chosen, speaker 1 trimmed -3 dB; Undo puts the trim back", [this]
            {
                invoke (Cmd::immMonitor);

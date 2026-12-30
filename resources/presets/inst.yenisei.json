@@ -3,7 +3,7 @@
   "format": 1,
   "presets": [
     {
-      "name": "Whistle over the River",
+      "name": "Whistle on the River",
       "category": "Starting Points",
       "description": "Hold one low key: a clear whistle sings over it, picked out by a wave.",
       "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
@@ -72,7 +72,7 @@
       }
     },
     {
-      "name": "Water over Stones",
+      "name": "Water on Stones",
       "category": "Vocals",
       "description": "Borbangnadyr: the song never quite settles on its overtone.",
       "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",

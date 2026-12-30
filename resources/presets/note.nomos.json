@@ -138,7 +138,7 @@
       }
     },
     {
-      "name": "Raga over a Drone",
+      "name": "Raga on a Drone",
       "category": "Creative",
       "description": "The same language in one register over a held tonic. No bends, so the drone can stay.",
       "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
@@ -443,7 +443,7 @@
       }
     },
     {
-      "name": "Chords as Weather",
+      "name": "Chord Weather",
       "category": "Creative",
       "description": "Chords that move with the tune in whole tones and pentatonics.",
       "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",

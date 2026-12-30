@@ -150,4 +150,6 @@ namespace tonkori::fx
         void readImports (const juce::ValueTree&);
         int keep (std::unique_ptr<nomos::UserWave>);
     };
+    /** The tongues a search in the window's list finds (the self-test and the robot). */
+    std::vector<int> nomosSearchForTest (Nomos&, const juce::String& words);
 }

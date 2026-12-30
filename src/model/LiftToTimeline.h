@@ -65,7 +65,7 @@ namespace tonkori::lift
         auto clip = track->insertMIDIClip (name, { seq.toTime (a), seq.toTime (b) }, nullptr);
         if (clip == nullptr) { said = "Write to Track: the clip could not be made"; return nullptr; }
         for (auto& n : notes) clip->getSequence().addNote (n.pitch, te::BeatPosition::fromBeats (n.at * beats), te::BeatDuration::fromBeats (n.length * beats), n.velocity, 0, &edit.getUndoManager());
-        edit.getUndoManager().beginNewTransaction();
+        // (no new step is begun here: the engine sets the new track up a moment later, and that is part of this one)
         said = "Wrote " + juce::String ((int) notes.size()) + " notes to " + track->getName() + ", muted while Nomos plays them";
         return clip.get();
     }

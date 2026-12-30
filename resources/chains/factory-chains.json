@@ -1135,6 +1135,42 @@
           "preset": "Warm Vocal, Class A"
         }
       ]
+    },
+    {
+      "name": "Overtones on the Steppe",
+      "category": "Creative",
+      "description": "Nomos sings a melody of overtones, Yenisei gives it a throat, a hall behind. On an empty instrument track.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "note.nomos",
+          "preset": "Overtone Song"
+        },
+        {
+          "plugin": "inst.yenisei",
+          "preset": "Sung from the Keys"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Ambience"
+        }
+      ]
+    },
+    {
+      "name": "Pulse for Two Players",
+      "category": "Creative",
+      "description": "One pattern, two players slipping apart, on wooden bars. On an empty instrument track.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "note.nomos",
+          "preset": "Two Players, One Pattern"
+        },
+        {
+          "plugin": "inst.nodaline",
+          "preset": "Rosewood Bar"
+        }
+      ]
     }
   ]
 }

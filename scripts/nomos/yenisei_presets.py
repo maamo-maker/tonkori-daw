@@ -15,11 +15,11 @@ def p(name, category, description, tags, **k):
 
 
 SING = [
-    p("Whistle over the River", "Starting Points", "Hold one low key: a clear whistle sings over it, picked out by a wave.", ["sygyt", "start"], style='sygyt', song='wave', wave="Swell", cycle="4 bars", step="1/4"),
+    p("Whistle on the River", "Starting Points", "Hold one low key: a clear whistle sings over it, picked out by a wave.", ["sygyt", "start"], style='sygyt', song='wave', wave="Swell", cycle="4 bars", step="1/4"),
     p("Sung from the Keys", "Starting Points", "The lowest key is the drone; a key above it asks for an overtone.", ["keys", "start"], style='sygyt', song='notes', glide=90),
     p("Soft Khoomei", "Vocals", "Drone and song evenly matched, slow to move.", ["khoomei", "soft"], style='khoomei', song='wave', wave="Low Hills", cycle="8 bars", step="1/2", glide=180, breath=25),
     p("An Octave Under", "Vocals", "Kargyraa: the false folds beat once for two. Hold a low C.", ["kargyraa", "deep"], style='kargyraa', song='wave', wave="Long Fall", cycle="4 bars", step="1/4", drone=36),
-    p("Water over Stones", "Vocals", "Borbangnadyr: the song never quite settles on its overtone.", ["borbangnadyr", "trill"], style='borbangnadyr', song='wave', wave="Rolling", cycle="4 bars", step="1/2"),
+    p("Water on Stones", "Vocals", "Borbangnadyr: the song never quite settles on its overtone.", ["borbangnadyr", "trill"], style='borbangnadyr', song='wave', wave="Rolling", cycle="4 bars", step="1/2"),
     p("Stirrups", "Vocals", "Ezengileer: a trot in time with the session. Try 110 BPM.", ["ezengileer", "rhythm"], style='ezengileer', song='wave', wave="Arch", cycle="2 bars", step="1/4"),
     p("Three on the Steppe", "Vocals", "Three singers a little apart, wide, long in the breath.", ["choir", "wide"], style='khoomei', song='wave', wave="Slack Water", cycle="8 bars", step="1/2", singers=3, attack=400, release=1200, breath=20),
     p("Flute of the Throat", "Creative", "All song, hardly any drone, every harmonic from 8 to 16.", ["flute", "sharp"], style='sygyt', song='notes', ladder=4, focus=85, balance=70, glide=40, breath=30),
@@ -40,7 +40,3 @@ if __name__ == '__main__':
     for id_, list_ in (('inst.yenisei', SING), ('fx.yenisei', MOUTH)):
         for x in list_: assert len(x['name']) <= 28 and len(x['description']) <= 140, x['name']
         open(os.path.join(ROOT, 'resources/presets/%s.json' % id_), 'w').write(json.dumps(dict(plugin=id_, format=1, presets=list_), indent=2, ensure_ascii=False) + '\n'); print(id_, len(list_))
-    f = os.path.join(ROOT, 'resources/chains/factory-chains.json'); d = json.load(open(f)); new = [
-        dict(name="Overtones over the Steppe", category="Creative", description="Nomos sings a melody of overtones, Yenisei gives it a throat, a hall behind. On an empty instrument track.", basis="Tonkori's original set", inserts=[dict(plugin='note.nomos', preset="Overtone Song"), dict(plugin='inst.yenisei', preset="Sung from the Keys"), dict(plugin='fx.reverb', preset="Ambience")]),
-        dict(name="Pulse for Two Players", category="Creative", description="One pattern, two players slipping apart, on struck bars.", basis="Tonkori's original set", inserts=[dict(plugin='note.nomos', preset="Two Players, One Pattern"), dict(plugin='inst.nodaline', preset=None)])]
-    print(json.dumps(d['chains'][-1])[:300]); json.dump(new, open('/tmp/newchains.json', 'w'))
