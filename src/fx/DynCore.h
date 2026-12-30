@@ -147,7 +147,8 @@ namespace tonkori::fx
             auto x = [&] (int i) { return r.getX() + r.getWidth() * (float) i / (float) (cap - 1); };
             auto ly = [&] (float db) { return juce::jmap (juce::jlimit (-60.0f, 0.0f, db), -60.0f, 0.0f, r.getBottom(), r.getY() + 2); };
 
-            juce::Path in, out, gr;
+            juce::Path in, out, gr, edge;             // (edge: the foot of the reduction, where there is one)
+            bool reducing = false;
             for (int i = 0; i < n; ++i)
             {
                 const auto& s = hist[(size_t) i];
@@ -155,7 +156,10 @@ namespace tonkori::fx
                 if (i == 0) { in.startNewSubPath (xi, r.getBottom()); out.startNewSubPath (xi, ly (s.out)); gr.startNewSubPath (xi, r.getY()); }
                 in.lineTo (xi, ly (s.in));
                 out.lineTo (xi, ly (s.out));
-                gr.lineTo (xi, r.getY() + r.getHeight() * juce::jlimit (0.0f, 1.0f, -(s.gr + s.gr2) / grRange));
+                const float taken = -(s.gr + s.gr2), foot = r.getY() + r.getHeight() * juce::jlimit (0.0f, 1.0f, taken / grRange);
+                gr.lineTo (xi, foot);
+                if (taken < 0.05f) reducing = false;
+                else { if (reducing) edge.lineTo (xi, foot); else edge.startNewSubPath (xi, foot); reducing = true; }
             }
             in.lineTo (x (cap - 1), r.getBottom()); in.closeSubPath();
             gr.lineTo (x (cap - 1), r.getY()); gr.closeSubPath();
@@ -181,7 +185,7 @@ namespace tonkori::fx
             {
                 // (over the colours of the sound a red shape could be a low one: here what is taken away is dimmed, with a red edge)
                 g.setColour (col::bg.darker (0.15f).withAlpha (0.62f)); g.fillPath (gr);
-                g.setColour (col::record); g.strokePath (gr, juce::PathStrokeType (1.4f));
+                g.setColour (col::record); g.strokePath (edge, juce::PathStrokeType (1.4f));
             }
             else { g.setColour (col::record.withAlpha (0.45f)); g.fillPath (gr); }
 
