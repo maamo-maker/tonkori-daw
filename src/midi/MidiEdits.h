@@ -12,31 +12,7 @@
 
 namespace tonkori::midi
 {
-    /** Notes just put somewhere (moved, drawn, pasted, made longer) win over what was there at their pitch: a note they begin
-        inside ends where they begin; one that begins inside them loses that part; one wholly under them goes. */
-    inline void settleOverlaps (te::MidiClip& c, const std::set<te::MidiNote*>& placed)
-    {
-        constexpr double near = 1.0e-6;
-        struct Span { double from, to; int pitch; };
-        std::vector<Span> over;
-        for (auto* n : placed) over.push_back ({ start (n), start (n) + length (n), n->getNoteNumber() });
-        for (auto* n : allNotes (c))
-        {
-            if (placed.count (n)) continue;
-            double from = start (n), to = from + length (n);
-            const double wasFrom = from, wasTo = to;
-            bool gone = false;
-            for (auto& s : over)
-            {
-                if (s.pitch != n->getNoteNumber() || s.to <= from + near || s.from >= to - near) continue;
-                if (s.from > from + near) to = s.from;
-                else if (s.to < to - near) from = s.to;
-                else gone = true;
-            }
-            if (gone) c.getSequence().removeNote (*n, um (c));
-            else if (from != wasFrom || to != wasTo) set (c, n, from, to - from);
-        }
-    }
+    // (settleOverlaps: in MidiTools.h, where Quantise uses it too)
 
     /** Each note cut into this many equal parts; gives all the parts. */
     inline Notes cutInto (te::MidiClip& c, const Notes& notes, int parts)

@@ -95,7 +95,7 @@ namespace tonkori::midiedit
                                      { "Amount", 0, 100, 100, 1, {}, " %" }, { "Swing", 0, 100, 0, 1, {}, " %" }, { "Ends too", 0, 1, 0, 1, { "No", "Yes" } } },
             [] (S& s, T& v)
             {
-                mt::QuantiseOptions o; o.grid = mt::grids()[(size_t) v.at (0)].beats; o.strength = v[1] / 100.0; o.swing = v[2] / 100.0; o.ends = v[3] > 0.5;
+                mt::QuantiseOptions o; o.grid = s.gridBeatsOf (v.at (0)); o.strength = v[1] / 100.0; o.swing = v[2] / 100.0; o.ends = v[3] > 0.5;
                 mt::quantise (*s.clip, toolNotes (s), o);
             } });
         t.push_back ({ "Recombine", { { "What", 0, 3, 0, 1, { "Pitch", "Length", "Velocity", "Position" } }, { "How", 0, 2, 0, 1, { "Rotate", "Mirror", "Shuffle" } }, { "Rotate by", -16, 16, 1, 1 },

@@ -136,7 +136,7 @@ namespace tonkori::midiedit
             row ({ { button ("notes.setLength", "Set Length", "Every note as long as chosen here", "Note length", [this]
                              {
                                  const int id = amounts().length;
-                                 const double beats = id == 2 && s.timeSel ? s.timeSel->getLength() : id >= 10 ? mt::grids()[(size_t) (id - 10)].beats : s.grid();
+                                 const double beats = id == 2 && s.timeSel ? s.timeSel->getLength() : id >= 10 ? s.gridBeatsOf (id - 10) : s.grid();
                                  mt::fixedLength (*s.clip, sel(), juce::jmax (1.0 / 64.0, beats));
                              }), 1.0f }, { lengths.get(), 1.0f } });
             row ({ { button ("notes.humanise", "Humanise", "Each start a little early or late by chance, up to this much of a grid step", "Humanise", [this]
