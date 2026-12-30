@@ -14,11 +14,13 @@ The helpers of an export, a freeze or a bounce stay ordinary threads, so that wh
 
 It matters in large sessions at small buffers. What is in the sound is unchanged; only when each block is ready can differ.
 
-## Deferred
+## Measured
 
-| Item | Why |
-| --- | --- |
-| Measured on a Mac with many cores | The Macs that test Tonkori have three cores, and with fewer than four Tonkori plays without helpers. It was measured there with helpers turned on by hand |
+On the Macs that test Tonkori, which have three cores, the same session was played with the threads as they were and as they are now, while the window kept drawing. Blocks that came late were as rare one way as the other, and drawing was no slower: with so few helpers the change does no harm there and shows no gain.
+
+## Not yet tried
+
+- A Mac with many cores, where the helpers do most of the work. That is where a gain would show.
 
 ## Licences
 
