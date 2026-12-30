@@ -1,8 +1,8 @@
-# What's new: the MIDI editor's grid, Quantise and Humanise, and an audit of the editor
+# What's new: the MIDI editor's grid, Quantise and Humanise, the pencil, and an audit of the editor
 
-The owner, 30 Dec 2026: audit the MIDI editor and fix its faults; quantise and grid choices (1/4, 1/8, 1/16, 1/32, 1/64 and so on) as in the editor he works in every day; Quantise and Humanise on the right-click as well.
+The owner, 30 Dec 2026: audit the MIDI editor and fix its faults; quantise and grid choices (1/4, 1/8, 1/16, 1/32, 1/64 and so on) as in the editor he works in every day; Quantise and Humanise on the right-click as well. Later that day: make sure the pencil, the Draw function, is present in the editor's interface.
 
-Every line under Fixed has a check that failed on the editor as it was, and every line under Built a check driven as a hand drives it: a right-click, an item chosen, a button, a key (self-test group 248, 92 checks; the MIDI robot does three of them in the app).
+Every line under Fixed has a check that failed on the editor as it was, and every line under Built a check driven as a hand drives it: a right-click, an item chosen, a button, a key (self-test group 248, 108 checks; the MIDI robot does five of them in the app).
 
 ## Fixed
 
@@ -23,6 +23,7 @@ Every line under Fixed has a check that failed on the editor as it was, and ever
 | Notes could be put before a clip's first beat, where the engine keeps none: a Cmd-click or a double-click there, a drum hit, a Draw drag before a clip that begins later in the session. Moved afterwards, such a note leapt to the first beat | Nothing is drawn before the first beat; a Draw drag from before it begins at it |
 | In the score, the letters A to G put their notes in at the start of the session: in a clip that begins later, far before it, where nothing shows or plays them | They go in at the editor's cursor when it is in the clip, else at the clip's first beat. The clip grows a bar at a time to take what is entered past its end, as Step does |
 | A right-click on a drum hit did not choose it, so the menu worked on every note. The score had no right-click menu | The hit under the mouse is chosen, as in the rows. The score has the notes' menu |
+| A clip deleted while its editor was open (or its track deleted, or its making undone): the editor stayed open on it. What was drawn there played nowhere. With the making undone, one note drawn ended what Redo could bring back, the clip with it; a note deleted there stayed among the selected ones | The editor closes when its clip leaves the session. Edit > Undo brings the clip back. With several clips open, the one that left leaves the editor and another takes the front |
 
 ## Built
 
@@ -36,6 +37,7 @@ Every line under Fixed has a check that failed on the editor as it was, and ever
 | The toolbar's Quantise button | Quantises the selected notes, or all of them. The box beside it says to what: Grid, the editor's own, or a value of its own |
 | Grid values | 2, 4 and 8 bars; triplets of 1/2, 1/32 and 1/64; dotted 1/2, 1/32 and 1/64. In the toolbar's box, the right-click menu, Quantise, and the panel's Quantize and Set Length |
 | The button at the toolbar's end | Shown only when the editor is too narrow: the controls that do not fit, as a menu |
+| The pencil | The Draw tool, which was there as a word. Its button bears a pencil; while it is on, the pointer over the notes is a pencil that draws with its tip; **Pencil: draw notes** in the notes' right-click turns it on and off, ticked while on. B and 2 as before |
 
 ## Changed
 
@@ -47,6 +49,8 @@ Every line under Fixed has a check that failed on the editor as it was, and ever
 | The lane's box on the toolbar | Shows when the editor is 1550 wide or more. The lane's own name, at its left, opens the same list at any width |
 | Humanise in the panel | A Seed gives other notes than it did |
 | Quantise Settings with several clips open | Quantises in every clip that has notes selected, as Cmd U does (it worked on the clip in front alone) |
+| Select, Draw, Erase and Split on the toolbar | Never under the button at its end: they are on the bar at any width |
+| The pointer over the notes with Draw on | A pencil (it was a crosshair) |
 
 ## Deferred
 
@@ -60,16 +64,16 @@ Every line under Fixed has a check that failed on the editor as it was, and ever
 
 ## How it was tested
 
-- Group 248, new: 92 checks. The faults first, each met as the audit met it (48 checks), then what was asked for (44).
-- The faults' checks were run on the editor as it was before the change. Of the first 47, 37 failed; the 10 that passed check what already held (a wide editor's toolbar, the numbers of the grid's first thirteen values). The 48th, a clip changed after its editor had closed, ended that run with a segmentation fault.
-- Groups 229 and 230 (the editor's speed and its picture, its functions), 8 and 43 (the tools, and 1,500 random edits with Undo and Redo): pass as before, on the Linux box.
-- The editor driven at random on the Linux box, 6,000 steps for each of eight seeds: presses, drags, keys, right-clicks with an item chosen, views, sizes, Undo in the middle of a drag, a second clip opened. It found three of the faults above: the notes before the first beat, the score's letters, and the clip no longer heard. It ended no run.
-- Not traced yet: in one of five such runs with one seed, a deleted note stayed among the selected ones for two steps before it was let go. The selection is compared with the notes that are there, not read; the one place that read it (a double-click on the keys) now reads only those that are there.
-- The MIDI robot, in the app: a right-click on a note and Quantise to > 1/8; Grid > 1/4 and Triplet grid with the toolbar's box read; Humanise by > Light and Edit > Undo. Its steps were written without a Mac to run them on: the Mac run of this change is their first.
+- Group 248, new: 108 checks. The faults first, each met as the audit met it (57 checks), then what was asked for (51).
+- The faults' checks were run on the editor as it was before the change. Of the first 47, 37 failed; the 10 that passed check what already held (a wide editor's toolbar, the numbers of the grid's first thirteen values). The 48th, a clip changed after its editor had closed, ended that run with a segmentation fault. Of the nine for the clip that leaves the session, eight failed before its fix; the ninth holds what must not change (a clip moved to another track stays open).
+- Groups 229 and 230 (the editor's speed and its picture, its functions), 8 and 43 (the tools, and 1,500 random edits with Undo and Redo): pass as before, on the Linux box. The five groups together: 422 checks, none failing.
+- The editor driven at random on the Linux box, 6,000 steps a run: presses, drags, keys, right-clicks with an item chosen, views, sizes, Undo and Redo in the middle of a drag, a second clip opened. It found four of the faults above: the notes before the first beat, the score's letters, the clip no longer heard, and the clip that left the session. That last one showed in one run in several (a deleted note still among the selected ones); it was traced by its history, met again by a check, and fixed. On the editor as it is now: 16 runs over 12 seeds, no fault.
+- Under the address sanitizer on the Linux box: group 248, group 230 and five such random runs. No report.
+- The MIDI robot, in the app: a right-click on a note and Quantise to > 1/8; Grid > 1/4 and Triplet grid with the toolbar's box read; Humanise by > Light and Edit > Undo; the Draw button and Pencil in the right-click; the open clip deleted (the editor closes) and brought back. Its steps were written without a Mac to run them on: the Mac run of this change is their first.
 
 ## Where it is
 
-A MIDI clip opened (double-click it): the toolbar's **Grid** box, **Quantise** button and the box beside it; a right-click on the notes for **Quantise**, **Quantise to**, **Humanise**, **Humanise by** and **Grid**.
+A MIDI clip opened (double-click it): the toolbar's **Grid** box, **Quantise** button and the box beside it, and **Draw** with its pencil; a right-click on the notes for **Quantise**, **Quantise to**, **Humanise**, **Humanise by**, **Grid** and **Pencil**.
 
 ## Licences
 
