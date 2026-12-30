@@ -2,7 +2,10 @@
 
 #include "FxCore.h"
 #include "../ui/Theme.h"
+#include "../ui/FrequencyColour.h"
 #include "../ui/Logo.h"
+
+namespace tonkori::fx { namespace spectral = tonkori::ui::spectral; }      // the colours of what sounds (FrequencyColour.h), not the Spectral Editor's engine
 
 /*  Shared look and controls of the Tonkori processors: the common header (bypass, in/out
     gain, channels, quick presets, presets, reset, scale), knobs with a typed value, toggles,
@@ -932,7 +935,15 @@ namespace tonkori::fx::ui
             }
         }
 
+        /** The region of pitch that carries what is sounding now, for a display's colours (0 to 7; -1 in silence). */
+        double region (double rate)
+        {
+            const int w = writePos.load (std::memory_order_acquire);
+            return ear.hear (rate, [&] (int i) { return ring[(size_t) ((w - spectral::Measurer::size + i + size) & (size - 1))].load (std::memory_order_relaxed); });
+        }
+
     private:
+        spectral::Ear ear;
         std::array<std::atomic<float>, size> ring {};      // read by the panel while the audio thread writes (relaxed: plain loads and stores)
         std::atomic<int> writePos { 0 };
         juce::dsp::FFT fft { order };

@@ -6,6 +6,7 @@
 
 #include <JuceHeader.h>
 #include "../spectral/SpectralEdit.h"
+#include "SpectralColour.h"
 #include "Theme.h"
 
 namespace tonkori::ui
@@ -22,7 +23,8 @@ namespace tonkori::ui
             double t0 = 0, t1 = 1, low = 40, high = 20000;
             int w = 0, h = 0, window = 1;
             juce::Colour floor, mid, top;
-            bool operator== (const Ask& o) const { return file == o.file && t0 == o.t0 && t1 == o.t1 && low == o.low && high == o.high && w == o.w && h == o.h && window == o.window && floor == o.floor && top == o.top && mid == o.mid; }
+            bool hues = false;                                       // each region of pitch in its own colour, as the waveforms' Frequency colours have it
+            bool operator== (const Ask& o) const { return hues == o.hues && file == o.file && t0 == o.t0 && t1 == o.t1 && low == o.low && high == o.high && w == o.w && h == o.h && window == o.window && floor == o.floor && top == o.top && mid == o.mid; }
         };
         /** What came of the last look: a picture, or the reason there is none (the window says it in words). */
         enum class Came { nothingYet, drawn, silent, missing, unreadable };
@@ -52,6 +54,13 @@ namespace tonkori::ui
         Made got() const { const std::lock_guard<std::mutex> g (lock); return made; }
         int asked() const { return serial.load(); }
 
+        /** A pitch's colour at two strengths on this ground: for a sound of middling level, and for a loud one. The hue is the
+            waveforms' (SpectralColour.h); it is moved in lightness only as far as it must be to stand out. */
+        static std::pair<juce::Colour, juce::Colour> strengths (double hz, juce::Colour floor)
+        {
+            return { floor.interpolatedWith (spectral::pitchOn (hz, floor, 4.5f), 0.62f), spectral::pitchOn (hz, floor, 6.0f) };
+        }
+
         /** One view, made here and now. */
         static juce::Image make (const Ask& a, juce::AudioFormatManager& fm, const std::function<bool()>& stop, Came& came)
         {
@@ -76,12 +85,19 @@ namespace tonkori::ui
             // (32 bits, and written as 32: asked for 24, a Mac gives 32 all the same, and 24-bit pixels in it are see-through)
             juce::Image image (juce::Image::ARGB, a.w, a.h, true);
             juce::Image::BitmapData px (image, juce::Image::BitmapData::writeOnly);
-            std::array<juce::PixelARGB, 256> ink;
-            for (int i = 0; i < 256; ++i)
+            // the inks, from nothing to loud: one row of them for all pitches, or one for each sixth of an octave or so
+            const int kinds = a.hues ? 64 : 1;
+            std::vector<std::array<juce::PixelARGB, 256>> inks ((size_t) kinds);
+            for (int n = 0; n < kinds; ++n)
             {
-                const float k = (float) i / 255.0f;
-                const auto c = k < 0.6f ? a.floor.interpolatedWith (a.mid, k / 0.6f) : a.mid.interpolatedWith (a.top, (k - 0.6f) / 0.4f);
-                ink[(size_t) i] = c.withAlpha (1.0f).getPixelARGB();
+                auto mid = a.mid, loud = a.top;
+                if (a.hues) std::tie (mid, loud) = strengths (a.high * std::pow (a.low / a.high, (n + 0.5) / kinds), a.floor);
+                for (int i = 0; i < 256; ++i)
+                {
+                    const float k = (float) i / 255.0f;
+                    const auto c = k < 0.6f ? a.floor.interpolatedWith (mid, k / 0.6f) : mid.interpolatedWith (loud, (k - 0.6f) / 0.4f);
+                    inks[(size_t) n][(size_t) i] = c.withAlpha (1.0f).getPixelARGB();
+                }
             }
             juce::AudioBuffer<float> b (juce::jmax (1, (int) in->numChannels), N);
             for (int col = 0; col < a.w; ++col)
@@ -114,7 +130,7 @@ namespace tonkori::ui
                     else for (int i = juce::jmax (0, (int) lo); i <= juce::jmin (bins - 1, (int) hi); ++i) p = juce::jmax (p, power[(size_t) i]);
                     // a full-scale tone is 0 dB; a little more for the high end, where there is less to see
                     const double hz = 0.5 * (hi + lo) * rate / N, dB = 10.0 * std::log10 (4.0 * p / (sum * sum) + 1.0e-14) + 3.0 * juce::jlimit (0.0, 5.0, std::log2 (juce::jmax (1.0, hz / 1000.0)));
-                    reinterpret_cast<juce::PixelARGB*> (px.getPixelPointer (col, y))->set (ink[(size_t) juce::jlimit (0, 255, (int) ((dB + 110.0) * 255.0 / 95.0))]);
+                    reinterpret_cast<juce::PixelARGB*> (px.getPixelPointer (col, y))->set (inks[(size_t) (y * kinds / a.h)][(size_t) juce::jlimit (0, 255, (int) ((dB + 110.0) * 255.0 / 95.0))]);
                 }
             }
             came = sound ? Came::drawn : Came::silent;
@@ -174,6 +190,8 @@ namespace tonkori::ui
             std::function<double()> playhead;                                // in the session, in seconds
             std::function<void (double)> locate;
             std::function<juce::String (double)> timeText;
+            std::function<bool()> inColours;                                 // as the window was left (with none: in colours)
+            std::function<void (bool)> keepColours;
         };
         enum class Tool { box, stroke, span };
 
@@ -194,6 +212,11 @@ namespace tonkori::ui
             heal.setTooltip ("What stands out in the region comes down to what is around it");
             off.setTooltip ("The region does nothing until it is switched on again");
             before.setTooltip ("Shows the recording as it was. What you hear does not change");
+            addAndMakeVisible (tint);
+            tint.setClickingTogglesState (true);
+            tint.setToggleState (hooks.inColours == nullptr || hooks.inColours(), juce::dontSendNotification);
+            tint.setTooltip ("Each region of pitch in the colour it has on the waveforms: blue for sub-bass, magenta, red, orange, yellow, green, cyan, white for air. Off: the scheme's own ink");
+            tint.onClick = [this] { if (hooks.keepColours) hooks.keepColours (tint.getToggleState()); look(); repaint(); };
             addAndMakeVisible (remove);
             addAndMakeVisible (level);
             level.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -240,6 +263,7 @@ namespace tonkori::ui
         juce::ValueTree chosenRegion() const { return chosen; }
         juce::Slider& levelSlider() { return level; }
         juce::Button& healButton() { return heal; }
+        juce::Button& colourButton() { return tint; }
         /** How much of the canvas is something other than its floor (0 to 1): whether there is a picture to see. */
         double drawnPart()
         {
@@ -279,13 +303,14 @@ namespace tonkori::ui
             auto r = getLocalBounds().removeFromTop (toolbarHeight).reduced (10, 7);
             for (auto* b : { &box, &stroke, &span }) { b->setBounds (r.removeFromLeft (58)); r.removeFromLeft (2); }
             r.removeFromLeft (12);
-            level.setBounds (r.removeFromLeft (210)); r.removeFromLeft (6);
+            level.setBounds (r.removeFromLeft (190)); r.removeFromLeft (6);
             heal.setBounds (r.removeFromLeft (52)); r.removeFromLeft (6);
-            harmonics.setBounds (r.removeFromLeft (138)); r.removeFromLeft (6);
+            harmonics.setBounds (r.removeFromLeft (134)); r.removeFromLeft (6);
             off.setBounds (r.removeFromLeft (44)); r.removeFromLeft (4);
             remove.setBounds (r.removeFromLeft (62));
             before.setBounds (r.removeFromRight (70)); r.removeFromRight (6);
-            window.setBounds (r.removeFromRight (124));
+            tint.setBounds (r.removeFromRight (66)); r.removeFromRight (6);
+            window.setBounds (r.removeFromRight (118));
             look();
         }
 
@@ -499,7 +524,7 @@ namespace tonkori::ui
         bool moved = false, dragging = false, wasWorking = false;
         float lastHead = -1.0f;
         juce::String scheme;
-        juce::TextButton box { "Box" }, stroke { "Stroke" }, span { "Time" }, heal { "Heal" }, off { "Off" }, before { "Before" }, remove { "Delete" };
+        juce::TextButton box { "Box" }, stroke { "Stroke" }, span { "Time" }, heal { "Heal" }, off { "Off" }, before { "Before" }, remove { "Delete" }, tint { "Colours" };
         juce::Slider level;
         juce::ComboBox harmonics, window;
 
@@ -620,7 +645,7 @@ namespace tonkori::ui
         {
             auto draw = [&] (const spec::Region& r, bool isChosen)
             {
-                const auto line = ! r.on ? colours::textFaint : r.heal ? colours::play : r.gainDb > 0 ? colours::warn : colours::text;
+                const auto line = ! r.on ? colours::textFaint : colours::inkOn (r.heal ? colours::play : r.gainDb > 0 ? colours::warn : colours::text, colours::lane, 8.0f);      // (as strong as each other: a green box on a green sound was lost)
                 const int most = juce::jmax (1, r.harmonics);
                 for (int h = 1; h <= most; ++h)
                 {
@@ -641,14 +666,19 @@ namespace tonkori::ui
                         const auto b = boxOf (r, h);
                         if (b.getBottom() < (float) canvas().getY()) break;
                         g.setColour (line.withAlpha ((isChosen ? 0.16f : 0.08f) * strength)); g.fillRect (b);
-                        g.setColour (line.withAlpha ((isChosen ? 1.0f : 0.6f) * strength)); g.drawRect (b, isChosen ? 1.5f : 1.0f);
+                        if (h == 1) { g.setColour (colours::lane.withAlpha (0.55f)); g.drawRect (b.expanded (1.0f), 1.0f); }         // (an edge of the ground: a line reads over any colour)
+                        g.setColour (line.withAlpha ((isChosen ? 1.0f : 0.8f) * strength)); g.drawRect (b, isChosen ? 1.5f : 1.0f);
                     }
                 }
                 // what it does, by its corner
                 const auto at = r.isStroke() ? placeOf (r.stroke[0].first, r.stroke[0].second).translated (6.0f, -18.0f) : boxOf (r).getTopLeft().translated (4.0f, 2.0f);
                 g.setFont (mono (11.0f));
                 const auto text = ! r.on ? juce::String ("off") : r.heal ? juce::String ("heal") : r.gainDb <= -120 ? juce::String ("silence") : (r.gainDb > 0 ? "+" : "") + juce::String (r.gainDb, 1);
-                if (isChosen || r.isStroke() || boxOf (r).getWidth() > 34.0f) { g.setColour (line.withAlpha (isChosen ? 1.0f : 0.75f)); g.drawText (text, juce::Rectangle<float> (at.x, juce::jmax ((float) canvas().getY(), at.y), 70.0f, 14.0f), juce::Justification::centredLeft); }
+                if (isChosen || r.isStroke() || boxOf (r).getWidth() > 34.0f) {
+                    const auto place = juce::Rectangle<float> (at.x, juce::jmax ((float) canvas().getY() + 1.0f, at.y), juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 8.0f, 14.0f);
+                    g.setColour (colours::lane.withAlpha (0.86f)); g.fillRoundedRectangle (place, 2.0f);
+                    g.setColour (colours::inkOn (line, colours::lane, 4.5f)); g.drawText (text, place, juce::Justification::centred, false);
+                }
             };
             for (auto t : spec::listOf (c))
                 if (! (moving && t == held.region)) draw (spec::fromState (t), t == chosen);
@@ -668,6 +698,9 @@ namespace tonkori::ui
                 g.drawText (f >= 1000 ? juce::String (juce::roundToInt (f / 1000)) + "k" : juce::String (juce::roundToInt (f)), juce::Rectangle<float> (0, y - 7, (float) axisWidth - 8, 14), juce::Justification::centredRight);
                 g.setColour (colours::lineStrong); g.fillRect (area.getX() - 5, y - 0.5f, 5.0f, 1.0f);
             }
+            // the key to the colours: each pitch's own, down the scale, as strong as a loud sound has it
+            if (tint.getToggleState())
+                for (float y = area.getY(); y < area.getBottom(); y += 1.0f) { g.setColour (SpectralPicture::strengths (hzAt (y + 0.5f), colours::lane).second); g.fillRect (area.getX() - 4.0f, y, 3.0f, 1.0f); }
             if (c == nullptr) return;
             // the ruler: seconds of the session, at a step that leaves room for its numbers
             const double perPixel = (v1 - v0) / juce::jmax (1.0f, area.getWidth()) / speedOf (*c);
@@ -694,7 +727,7 @@ namespace tonkori::ui
             if (c == nullptr || a.isEmpty()) return;
             const float scale = juce::jlimit (1.0f, 2.0f, (float) juce::Component::getApproximateScaleFactorForComponent (this) * (float) (getPeer() != nullptr ? getPeer()->getPlatformScaleFactor() : 1.0));
             picture.want ({ before.getToggleState() ? spec::originalOf (*c) : c->getOriginalFile(), v0, v1, low, high, (int) (a.getWidth() * scale), (int) (a.getHeight() * scale), window.getSelectedId() - 1,
-                            colours::lane, colours::textFaint.interpolatedWith (colours::lane, 0.15f), colours::text });
+                            colours::lane, colours::textFaint.interpolatedWith (colours::lane, 0.15f), colours::text, tint.getToggleState() });
         }
 
         /** The clip selected in the arrangement is the one shown. */

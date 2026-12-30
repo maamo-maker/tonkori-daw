@@ -728,6 +728,7 @@ private:
     void performSourceDest (bool insert);
     void jumpSimilar (int delta);
     void setWaveMode (tonkori::ui::spectral::Mode);
+    void setSpectraColours (bool on);
     void insertPluginOnSelectedTrack();
     void insertInstrumentTrack();
     void checkForNewPlugins();

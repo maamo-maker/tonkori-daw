@@ -69,3 +69,5 @@
             return closed ? juce::String() : juce::String ("it stayed");
         }, 800);
 }
+
+#include "RobotColours.inc"

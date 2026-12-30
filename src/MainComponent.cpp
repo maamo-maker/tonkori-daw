@@ -1153,6 +1153,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     if (meterHub != nullptr && edit->state.hasProperty (tonkori::templates::meterReferenceId))        // a session that keeps its own reference level
         meterHub->setReference ((float) (double) edit->state[tonkori::templates::meterReferenceId]);
     view->spectralCache = spectralCache.get();
+    tonkori::ui::spectral::inSpectra() = props().getBoolValue ("tkSpectraColours", true);
     view->waveMode = (tonkori::ui::spectral::Mode) juce::jlimit (0, 2, props().getIntValue ("tkWaveColours", 1));
     loudnessHub.setEdit (edit.get());
     // the session's reference recording (Window > Reference Strip)
@@ -3115,6 +3116,15 @@ void MainComponent::setWaveMode (tonkori::ui::spectral::Mode mode)
 {
     props().setValue ("tkWaveColours", (int) mode);
     if (view) { view->waveMode = mode; view->changed(); }
+}
+
+/** The spectra, bands and histories of the plug-ins, the goniometers and the meter bridge (ui/FrequencyColour.h). */
+void MainComponent::setSpectraColours (bool on)
+{
+    props().setValue ("tkSpectraColours", on);
+    tonkori::ui::spectral::inSpectra() = on;
+    auto& desktop = juce::Desktop::getInstance();
+    for (int i = desktop.getNumComponents(); --i >= 0;) if (auto* c = desktop.getComponent (i)) c->repaint();
 }
 
 bool MainComponent::midiEditorDocked() { return props().getBoolValue ("tkMidiEditorDocked", true); }
@@ -8825,6 +8835,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
                 wc.addItem ("Track colour", true, view->waveMode == sp::Mode::trackColour, [this] { setWaveMode (sp::Mode::trackColour); });
                 wc.addItem ("Frequency colours (Comparisonics, as Samplitude)", true, view->waveMode == sp::Mode::comparisonics, [this] { setWaveMode (sp::Mode::comparisonics); });
                 wc.addItem ("Pitch colours (WaveColor, as Sequoia)", true, view->waveMode == sp::Mode::waveColor, [this] { setWaveMode (sp::Mode::waveColor); });
+                wc.addSeparator();
+                wc.addItem ("Frequency colours in spectra, meters and plug-ins", true, sp::inSpectra(), [this] { setSpectraColours (! tonkori::ui::spectral::inSpectra()); });
                 m.addSubMenu ("Waveform Colours", wc);
             }
             if (meterHub != nullptr)

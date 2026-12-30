@@ -218,8 +218,9 @@ namespace tonkori::fx::ui
             }
             auto fill = p;
             fill.lineTo (plot.getRight(), yFor (0.0)); fill.lineTo (plot.getX(), yFor (0.0)); fill.closeSubPath();
-            g.setColour (col::accent.withAlpha (0.13f));
-            g.fillPath (fill);
+            const auto ground = col::bg.darker (0.18f);
+            spectral::fillUnder (g, fill, spectral::octaves (plot.getX(), plot.getRight(), 20.0, 20000.0, ground, 0.55f), col::accent.withAlpha (0.13f));
+            spectral::key (g, juce::Rectangle<float> (plot.getX(), r.getBottom() - 3.5f, plot.getWidth(), 2.5f), spectral::octaves (plot.getX(), plot.getRight(), 20.0, 20000.0, ground, 1.0f));
             g.setColour (col::accent);
             g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved));
         }
@@ -271,13 +272,15 @@ namespace tonkori::fx::ui
                 if (style == Style::fromTop) bar = cell.withHeight (cell.getHeight() * (1.0f - t));
                 else if (style == Style::fromFloor) bar = cell.withTrimmedTop (cell.getHeight() * (1.0f - t));
                 else { const float y = cell.getY() + cell.getHeight() * (1.0f - t), mid = cell.getCentreY(); bar = cell.withY (juce::jmin (y, mid)).withHeight (std::abs (y - mid)); }
-                g.setColour ((style == Style::fromTop ? col::record : col::accent).withAlpha (0.55f));
-                g.fillRect (bar);
                 const auto ground = col::bg.darker (0.18f);
+                if (spectral::inSpectra()) g.setGradientFill (spectral::octaves (plot.getX(), plot.getRight(), 20.0, 20000.0, ground, 0.7f));
+                else                       g.setColour ((style == Style::fromTop ? col::record : col::accent).withAlpha (0.55f));
+                g.fillRect (bar);
                 plated (g, names[b], cell.withHeight (11.0f).translated (0.0f, cell.getHeight() - 12.0f), juce::Justification::centred, col::textFaint, ground);
                 plated (g, tonkori::numbers::fixed (shown[(size_t) b], std::abs (hi - lo) > 50.0f ? 0 : 1) + unit, cell.withHeight (11.0f).translated (0.0f, 2.0f), juce::Justification::centred, col::text, ground);
             }
             for (int i = 1; i < 4; ++i) { g.setColour (col::line); g.fillRect (edges[i] - 0.5f, plot.getY(), 1.0f, plot.getHeight()); }
+            spectral::key (g, juce::Rectangle<float> (plot.getX(), r.getBottom() - 3.5f, plot.getWidth(), 2.5f), spectral::octaves (plot.getX(), plot.getRight(), 20.0, 20000.0, col::bg.darker (0.18f), 1.0f));
             if (style == Style::centred) { g.setColour (col::line.withAlpha (0.6f)); g.fillRect (plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f); }
         }
 

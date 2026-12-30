@@ -132,7 +132,8 @@ namespace tonkori::fx
     class HistoryView : public juce::Component, private juce::Timer
     {
     public:
-        explicit HistoryView (std::function<DynMeters::Snapshot()> src) : source (std::move (src)) { startTimerHz (30); }
+        /** region: which region of pitch carries the sound now (SpectrumTap::region), for its colour in the picture. */
+        explicit HistoryView (std::function<DynMeters::Snapshot()> src, std::function<double()> region = {}) : source (std::move (src)), regionNow (std::move (region)) { startTimerHz (30); }
 
         float grRange = 20.0f;   // dB shown for the gain reduction
 
@@ -146,7 +147,8 @@ namespace tonkori::fx
             auto x = [&] (int i) { return r.getX() + r.getWidth() * (float) i / (float) (cap - 1); };
             auto ly = [&] (float db) { return juce::jmap (juce::jlimit (-60.0f, 0.0f, db), -60.0f, 0.0f, r.getBottom(), r.getY() + 2); };
 
-            juce::Path in, out, gr;
+            juce::Path in, out, gr, edge;             // (edge: the foot of the reduction, where there is one)
+            bool reducing = false;
             for (int i = 0; i < n; ++i)
             {
                 const auto& s = hist[(size_t) i];
@@ -154,16 +156,38 @@ namespace tonkori::fx
                 if (i == 0) { in.startNewSubPath (xi, r.getBottom()); out.startNewSubPath (xi, ly (s.out)); gr.startNewSubPath (xi, r.getY()); }
                 in.lineTo (xi, ly (s.in));
                 out.lineTo (xi, ly (s.out));
-                gr.lineTo (xi, r.getY() + r.getHeight() * juce::jlimit (0.0f, 1.0f, -(s.gr + s.gr2) / grRange));
+                const float taken = -(s.gr + s.gr2), foot = r.getY() + r.getHeight() * juce::jlimit (0.0f, 1.0f, taken / grRange);
+                gr.lineTo (xi, foot);
+                if (taken < 0.05f) reducing = false;
+                else { if (reducing) edge.lineTo (xi, foot); else edge.startNewSubPath (xi, foot); reducing = true; }
             }
             in.lineTo (x (cap - 1), r.getBottom()); in.closeSubPath();
             gr.lineTo (x (cap - 1), r.getY()); gr.closeSubPath();
             g.setColour (col::textDim.withAlpha (0.25f));
-            g.fillPath (in);
+            if (! spectral::inSpectra() || regionNow == nullptr) g.fillPath (in);
+            else
+            {
+                // each moment in the colour of what sounded then, as a waveform has it
+                juce::Graphics::ScopedSaveState s (g);
+                g.reduceClipRegion (in);
+                const auto ground = col::bg.darker (0.15f);
+                for (int i = 0; i < n; ++i)
+                {
+                    const auto region = regions[(size_t) i];
+                    g.setColour (region < 0.0f ? col::textDim.withAlpha (0.25f) : spectral::regionOn (region, ground).withAlpha (0.6f));
+                    const float a = x (cap - n + i), b = i + 1 < n ? x (cap - n + i + 1) : a + 1.0f;
+                    g.fillRect (juce::Rectangle<float>::leftTopRightBottom (std::floor (a), r.getY(), std::floor (b) + (i + 1 < n ? 0.0f : 1.0f), r.getBottom()));
+                }
+            }
             g.setColour (col::text.withAlpha (0.8f));
             g.strokePath (out, juce::PathStrokeType (1.2f));
-            g.setColour (col::record.withAlpha (0.45f));
-            g.fillPath (gr);
+            if (spectral::inSpectra() && regionNow != nullptr)
+            {
+                // (over the colours of the sound a red shape could be a low one: here what is taken away is dimmed, with a red edge)
+                g.setColour (col::bg.darker (0.15f).withAlpha (0.62f)); g.fillPath (gr);
+                g.setColour (col::record); g.strokePath (edge, juce::PathStrokeType (1.4f));
+            }
+            else { g.setColour (col::record.withAlpha (0.45f)); g.fillPath (gr); }
 
             g.setFont (mono (9.5f));
             g.setColour (col::textFaint);
@@ -178,13 +202,17 @@ namespace tonkori::fx
 
     private:
         std::function<DynMeters::Snapshot()> source;
+        std::function<double()> regionNow;
         std::deque<DynMeters::Snapshot> hist;
+        std::deque<float> regions;
         static constexpr int cap = 160;
 
         void timerCallback() override
         {
             hist.push_back (source());
+            regions.push_back (regionNow != nullptr ? (float) regionNow() : -1.0f);
             while ((int) hist.size() > cap) hist.pop_front();
+            while ((int) regions.size() > cap) regions.pop_front();
             repaint();
         }
     };

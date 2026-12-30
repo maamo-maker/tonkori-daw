@@ -101,4 +101,105 @@ namespace spectralpicturetest
         }
         dir.deleteRecursively();
     }
+
+    /** Its colours (30 Dec: "add in the comparisonics colours for the spectral editor"): each region of pitch in the colour it has on
+        the waveforms (View > Waveform Colours > Frequency colours), loudness in how strongly it stands out, on dark and on light. */
+    static void colourTests (te::Engine& engine, const juce::File& root)
+    {
+        namespace ui = tonkori::ui; namespace waves = tonkori::ui::spectral; namespace spec = tonkori::spectral;
+        const auto dir = root.getChildFile ("spectral-colours"); dir.createDirectory(); juce::WavAudioFormat wav;
+        const double rate = 48000.0, tau = juce::MathConstants<double>::twoPi; const auto& e = waves::bandEdges(); constexpr int regions = waves::numBands;
+        std::array<double, regions> tone {}; for (int b = 0; b < regions; ++b) tone[(size_t) b] = std::sqrt (e[(size_t) b] * e[(size_t) b + 1]);
+        auto write = [&] (const juce::String& name, const std::vector<std::pair<double, double>>& tones)      // (hertz, dBFS), a second each
+        {
+            juce::AudioBuffer<float> b (1, (int) (rate * (double) tones.size()));
+            for (int i = 0; i < b.getNumSamples(); ++i) { const auto& [hz, dB] = tones[(size_t) (i / (int) rate)]; b.setSample (0, i, (float) (std::pow (10.0, dB / 20.0) * std::sin (tau * hz * i / rate))); }
+            const auto f = dir.getChildFile (name); f.deleteFile(); std::unique_ptr<juce::OutputStream> os = f.createOutputStream();
+            if (auto w = wav.createWriterFor (os, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (1).withBitsPerSample (24))) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            return f;
+        };
+        juce::AudioFormatManager fm; fm.registerBasicFormats(); const juce::Colour grounds[] { juce::Colour (0xff15171b), juce::Colour (0xffece7dc) };
+        auto picture = [&] (const juce::File& f, double seconds, juce::Colour floor, bool hues, int w = 160, int h = 300)
+        {
+            ui::SpectralPicture::Ask ask; ask.file = f; ask.t0 = 0.0; ask.t1 = seconds; ask.low = 20.0; ask.high = 20000.0; ask.w = w; ask.h = h; ask.window = 2; ask.hues = hues;
+            ask.floor = floor; ask.mid = juce::Colour (0xff808080); ask.top = floor.getBrightness() < 0.5f ? juce::Colour (0xfff0f0f0) : juce::Colour (0xff101010);
+            ui::SpectralPicture::Came came {}; return ui::SpectralPicture::make (ask, fm, nullptr, came);
+        };
+        /** In the middle of the n-th tone: what stands out most from the ground, and its row. */
+        auto brightest = [&] (const juce::Image& im, int n, int of, juce::Colour floor) { const int x = (2 * n + 1) * im.getWidth() / (2 * of); int at = 0; double most = 0.0; for (int y = 0; y < im.getHeight(); ++y) if (const double c = ui::contrastRatio (im.getPixelAt (x, y), floor); c > most) { most = c; at = y; } return std::tuple { im.getPixelAt (x, at), at, most }; };
+        auto turn = [] (juce::Colour a, juce::Colour b) { const float d = std::abs (a.getHue() - b.getHue()); return juce::jmin (d, 1.0f - d); };
+
+        // ===== the same sound, the same colour as on the waveforms
+        {
+            std::vector<std::pair<double, double>> tones; for (double hz : tone) tones.push_back ({ hz, -20.0 }); const auto f = write ("regions.wav", tones);
+            waves::Analysis seen; { std::unique_ptr<juce::AudioFormatReader> in (fm.createReaderFor (f)); waves::analyse (*in, seen, {}); seen.complete = true; }
+            juce::StringArray wrong; double furthest = 0.0;
+            for (auto ground : grounds)
+            {
+                const auto im = picture (f, regions, ground, true); if (! im.isValid()) { wrong.add ("no picture"); break; }
+                for (int b = 0; b < regions; ++b)
+                {
+                    const auto [c, y, most] = brightest (im, b, regions, ground); const auto* seg = seen.at (b + 0.5); const auto wave = seg != nullptr ? waves::colourFor (*seg, waves::Mode::comparisonics) : juce::Colour();
+                    const double row = 20000.0 * std::pow (20.0 / 20000.0, (y + 0.5) / im.getHeight()); const auto what = juce::String (juce::roundToInt (tone[(size_t) b])) + " Hz" + (ground.getBrightness() < 0.5f ? "" : " on paper") + " " + c.toDisplayString (false) + ", the waveform " + wave.toDisplayString (false);
+                    if (std::abs (std::log2 (row / tone[(size_t) b])) > 0.2) wrong.add (what + ": at " + juce::String (juce::roundToInt (row)) + " Hz");
+                    if (b == regions - 1) { if (c.getSaturation() > 0.2f) wrong.add (what + ": air has a colour"); }
+                    else { furthest = std::max (furthest, (double) turn (c, wave)); if (turn (c, wave) > 0.035f || c.getSaturation() < 0.4f) wrong.add (what); }
+                    if (most < 4.5) wrong.add (what + ": only " + juce::String (most, 1) + ":1 from the ground");
+                }
+            }
+            check (wrong.isEmpty(), "Spectral Editor: each region of pitch in the colour it has on the waveforms, on a dark ground and on a light one (the furthest hue " + juce::String (360.0 * furthest, 1) + " degrees off)" + (wrong.isEmpty() ? juce::String() : ": " + wrong.joinIntoString ("; ")));
+        }
+
+        // ===== the louder, the further from the ground, in every region
+        {
+            juce::StringArray wrong;
+            for (int b = 0; b < regions; ++b)
+            {
+                std::vector<std::pair<double, double>> tones; for (double dB : { -80.0, -60.0, -40.0, -20.0 }) tones.push_back ({ tone[(size_t) b], dB }); const auto f = write ("levels-" + juce::String (b) + ".wav", tones);
+                for (auto ground : grounds) { const auto im = picture (f, 4.0, ground, true); double last = 1.0; juce::String row; bool ok = im.isValid(); for (int n = 0; ok && n < 4; ++n) { const double c = std::get<2> (brightest (im, n, 4, ground)); row << juce::String (c, 2) << " "; ok = c > last * 1.12; last = c; } if (! ok) wrong.add (juce::String (juce::roundToInt (tone[(size_t) b])) + " Hz: " + row); }
+            }
+            check (wrong.isEmpty(), "Spectral Editor: in its colours too, a louder sound stands out more, from -80 to -20 dBFS in all eight regions" + (wrong.isEmpty() ? juce::String() : ": " + wrong.joinIntoString ("; ")));
+        }
+
+        // ===== switched off, the picture is what it was: the scheme's own three colours and what lies between them. And opaque either way
+        {
+            const auto f = noise (dir.getChildFile ("noise.wav"), wav, rate, 1, { 0 }, 4.0, 0.1f); int coloured[2] {}, clear = 0;
+            for (int on = 0; on < 2; ++on) { const auto im = picture (f, 4.0, juce::Colour (0xff202020), on == 1); for (int y = 0; y < im.getHeight(); ++y) for (int x = 0; x < im.getWidth(); ++x) { const auto c = im.getPixelAt (x, y); clear += c.getAlpha() != 255; coloured[on] += c.getSaturation() > 0.1f; } }
+            check (coloured[0] == 0 && coloured[1] > 160 * 300 / 2 && clear == 0, "Spectral Editor: plain, no pixel has a hue of its own; in colours most have (" + juce::String (coloured[0]) + " and " + juce::String (coloured[1]) + " of 48000), and none is see-through");
+        }
+
+        // ===== the window: in colours when it is first opened; the button takes them off and puts them back; the next window is as it was left
+        {
+            const auto was = ui::colours::schemeName; auto edit = engine64test::newSession (engine, dir, "spectral-colours", 1); auto* t = te::getAudioTracks (*edit)[0]; const auto f = noise (dir.getChildFile ("clip.wav"), wav, rate, 1, { 0 }, 8.0, 0.15f);
+            auto clip = t->insertWaveClip ("colours", f, { { te::TimePosition(), te::TimePosition::fromSeconds (8.0) }, {} }, false); std::optional<bool> kept; juce::StringArray wrong, cut, faint, covered, crossed; int words = 0;
+            ui::SpectralEditorPanel::Hooks h; h.edit = [&] { return edit.get(); }; h.selectedClip = [&]() -> te::AudioClipBase* { return clip.get(); }; h.inColours = [&] { return kept.value_or (true); }; h.keepColours = [&] (bool on) { kept = on; };
+            // (how much of the canvas has a hue)
+            auto hued = [] (ui::SpectralEditorPanel& p) { const auto shot = p.createComponentSnapshot (p.canvas(), false, 1.0f); int some = 0, all = 0; for (int y = 3; y < shot.getHeight() - 3; y += 4) for (int x = 3; x < shot.getWidth() - 3; x += 4) { ++all; some += shot.getPixelAt (x, y).getSaturation() > 0.35f; } return all > 0 ? (double) some / all : 0.0; };
+            auto until = [&] (ui::SpectralEditorPanel& p, std::function<bool (double)> right) { double v = 0.0; for (const auto end = juce::Time::getMillisecondCounter() + 8000; juce::Time::getMillisecondCounter() < end;) { juce::MessageManager::getInstance()->runDispatchLoopUntil (60); v = hued (p); if (right (v) && p.drawnPart() > 0.5) break; } return v; };
+            spec::Region box; box.t0 = 1.0; box.t1 = 3.0; box.f0 = 1200.0; box.f1 = 6000.0; box.gainDb = -24.0; spec::add (*clip, box, nullptr); box.t0 = 4.0; box.t1 = 5.5; box.f0 = 60.0; box.f1 = 300.0; box.heal = true; spec::add (*clip, box, nullptr);
+            for (auto* scheme : { "Paper", "Ink" })
+            {
+                if (auto* q = ui::findPalette (scheme)) ui::applyPalette (*q);
+                ui::LookAndFeel laf; juce::LookAndFeel::setDefaultLookAndFeel (&laf); kept.reset();
+                {
+                    ui::SpectralEditorPanel panel (h); panel.addToDesktop (0); panel.setVisible (true);
+                    if (const double v = until (panel, [] (double x) { return x > 0.4; }); v <= 0.4 || ! panel.colourButton().getToggleState()) wrong.add (juce::String (scheme) + ": opened with " + juce::String (juce::roundToInt (100.0 * v)) + " % in colour");
+                    // the key beside the scale: the colour of each pitch, where the picture has that pitch
+                    for (double hz : { 100.0, 250.0, 630.0, 1600.0, 4000.0 }) { const auto shot = panel.createComponentSnapshot (panel.getLocalBounds(), false, 1.0f); const auto at = panel.placeOf (0.0, hz).toInt(); const auto c = shot.getPixelAt (panel.canvas().getX() - 2, at.y), want = waves::colourOfPitch (hz); if (turn (c, want) > 0.05f || c.getSaturation() < 0.35f) wrong.add (juce::String (scheme) + ": the key at " + juce::String (hz) + " Hz is " + c.toDisplayString (false) + ", not " + want.toDisplayString (false)); }
+                    everyplugintest::readWords (panel, juce::String ("Spectral Editor in ") + scheme, cut, faint, covered, crossed, words);
+                    panel.colourButton().triggerClick(); if (const double v = until (panel, [] (double x) { return x < 0.1; }); v >= 0.1 || kept != std::optional<bool> (false)) wrong.add (juce::String (scheme) + ": switched off, " + juce::String (juce::roundToInt (100.0 * v)) + " % in colour");
+                    everyplugintest::readWords (panel, juce::String ("Spectral Editor, plain, in ") + scheme, cut, faint, covered, crossed, words);
+                }
+                {
+                    ui::SpectralEditorPanel panel (h); panel.addToDesktop (0); panel.setVisible (true); if (const double v = until (panel, [] (double x) { return x < 0.1; }); v >= 0.1 || panel.colourButton().getToggleState()) wrong.add (juce::String (scheme) + ": the next window forgot");
+                    panel.colourButton().triggerClick(); if (const double v = until (panel, [] (double x) { return x > 0.4; }); v <= 0.4 || kept != std::optional<bool> (true)) wrong.add (juce::String (scheme) + ": switched on again, " + juce::String (juce::roundToInt (100.0 * v)) + " % in colour");
+                }
+                juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+            }
+            if (auto* q = ui::findPalette (was)) ui::applyPalette (*q);
+            check (wrong.isEmpty(), "Spectral Editor: opens in colours, with their key beside the scale; Colours takes them off and puts them back, and is remembered" + (wrong.isEmpty() ? juce::String() : ": " + wrong.joinIntoString ("; ")));
+            check (cut.isEmpty() && faint.isEmpty() && covered.isEmpty() && crossed.isEmpty(), "Spectral Editor: every word in it can be read, in colours and plain, in Paper and in Ink (" + juce::String (words) + " words)" + (cut.isEmpty() ? "" : "; cut: " + cut.joinIntoString (", ")) + (faint.isEmpty() ? "" : "; faint: " + faint.joinIntoString (", ")) + (covered.isEmpty() ? "" : "; covered: " + covered.joinIntoString (", ")) + (crossed.isEmpty() ? "" : "; crossed: " + crossed.joinIntoString (", ")));
+        }
+        dir.deleteRecursively();
+    }
 }

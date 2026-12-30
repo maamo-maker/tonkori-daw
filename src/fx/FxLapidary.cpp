@@ -609,6 +609,13 @@ namespace tonkori::fx
                     g.setColour (col::textFaint);
                     g.fillPath (dashed);
                 }
+                if (spectral::inSpectra())
+                {
+                    // what is lifted and what is taken away, in the colours of the pitches
+                    auto fill = now; const float end = fill.getCurrentPosition().x;
+                    fill.lineTo (end, yOf (0.0)); fill.lineTo (xOf (mc::gridFrequency (0)), yOf (0.0)); fill.closeSubPath();
+                    g.setGradientFill (spectral::octaves (plot.getX(), plot.getRight(), 20.0, 20000.0, col::lane, 0.45f)); g.fillPath (fill);
+                }
                 g.setColour (col::text);
                 g.strokePath (now, juce::PathStrokeType (1.8f));
                 g.setFont (tonkori::ui::font (11.0f));
