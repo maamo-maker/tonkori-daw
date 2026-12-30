@@ -3,13 +3,13 @@
 {
     auto three = std::make_shared<std::array<te::EditItemID, 3>>();
     auto clipAt = [this, three] (int i) { return dynamic_cast<te::AudioClipBase*> (te::findClipForID (*edit(), (*three)[(size_t) i])); };
-    // the region of pitch whose colour most of a clip's waveform has, about a place in it (0 to 1); -1 with none
+    // the region of pitch whose colour most of a clip's waveform has, about a place in it (0 to 1); -1 with none, -2 where it is out of view
     auto regionAt = [this, clipAt] (int i, double place) -> double
     {
         namespace sp = tonkori::ui::spectral;
         auto* c = clipAt (i); auto canvases = allById ("arrange.canvas"); if (c == nullptr || canvases.isEmpty() || mc.arrange == nullptr) return -1.0;
         auto* canvas = canvases.getFirst(); const auto r = canvas->getLocalArea (nullptr, mc.arrange->getScreenBoundsOfClip (*c)); const int x = r.getX() + juce::roundToInt (place * r.getWidth());
-        const auto area = juce::Rectangle<int> (x - 9, r.getY() + 16, 18, r.getHeight() - 18).getIntersection (canvas->getLocalBounds()); if (area.isEmpty()) return -1.0;
+        const auto area = juce::Rectangle<int> (x - 9, r.getY() + 16, 18, r.getHeight() - 18).getIntersection (canvas->getLocalBounds()); if (area.getWidth() < 10) return -2.0;
         const auto shot = canvas->createComponentSnapshot (area, true, 1.0f); std::vector<double> v;
         for (int y = 0; y < shot.getHeight(); ++y) for (int k = 0; k < shot.getWidth(); ++k)
         {
@@ -32,7 +32,10 @@
                 (*three)[(size_t) i] = c->itemID; if (i == 1) c->setIsReversed (true);
                 if (i == 2) { c->setTimeStretchMode (tonkori::stretch::algorithms().front().mode); c->setSpeedRatio (0.5); c->setLength (te::TimeDuration::fromSeconds (12.0), true); }
             }
-            mc.view->follow = false; mc.view->viewStart = 999.0; mc.view->pixelsPerSecond = 24.0; mc.view->changed(); mc.arrange->repaint();
+            // (all three in view, however small the screen: on the build Mac's the third clip ran out of the window)
+            auto canvases = allById ("arrange.canvas"); const double width = canvases.isEmpty() ? 600.0 : (double) canvases.getFirst()->getWidth();
+            mc.view->follow = false; mc.view->viewStart = 999.0; mc.view->pixelsPerSecond = juce::jmin (24.0, width / 31.0); mc.view->changed(); mc.arrange->repaint();
+            log ("    the arrangement is " + juce::String (juce::roundToInt (width)) + " points wide");
         },
         [clipAt] { return clipAt (0) != nullptr && clipAt (1) != nullptr && clipAt (2) != nullptr ? juce::String() : juce::String ("no clips"); }, 9000);
     S ("Colours of the sound: each clip has them where the sound now lies", [this] { mc.view->changed(); },
