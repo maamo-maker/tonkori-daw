@@ -60,6 +60,7 @@
 #include "exchange/Mxf.h"
 #include "model/GainLine.h"
 #include "music/SameClip.h"
+#include "music/PadLauncher.h"
 #include "shared/SharedProject.h"
 #include "spectral/SpectralEdit.h"
 #include "engine/Audition.h"
@@ -655,6 +656,8 @@ private:
     // Build 56: control surfaces (MainSurfaces.inc)
     std::unique_ptr<tonkori::surfaces::Manager> surfaceManager;
     std::unique_ptr<tonkori::routing::BusNames> busNames;    // a send goes by the name its bus has now (model/Routing.h)
+    std::unique_ptr<tonkori::launcher::SlotRecorder> slotRecorder;     // recording into the launcher's slots (music/SlotRecorder.h)
+    std::unique_ptr<tonkori::launcher::PadLauncher> padLauncher;       // and the pads that launch them (music/PadLauncher.h)
     std::unique_ptr<tonkori::same::Mirror> sameClips;        // clips in the launcher and the arrangement are one (music/SameClip.h)
     std::unique_ptr<ToolWindow> surfacesWindow;
     void setUpSurfaces();
@@ -792,7 +795,7 @@ private:
     void exportAudio();
     void importAudio();
     void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
-    void showClipLauncher(); void showSketch(); void printScore(); te::Clip* selectedClipForTools();   // MainMusicTools.inc
+    void makePadLauncher(); void showClipLauncher(); void showSketch(); void printScore(); te::Clip* selectedClipForTools();   // MainMusicTools.inc
     void importAdm(); void importAdmFile (const juce::File&); void exportAdm(); void exportAdmTo (juce::File);   // MainAdm.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
