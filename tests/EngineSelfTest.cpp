@@ -736,6 +736,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "NotesFaultsTests.inc"           // the note editor made right: exports wait, any rate, notes where they are drawn, edits kept (group 261)
 #include "NotesDetectTests.inc"           // its detector: the pitch, the attacks, what lies between, the key; kept for the next time (group 262)
 #include "NotesInAppTests.inc"             // the notes in the clip itself, with the session's Undo (group 263)
+#include "NotesEditingTests.inc"           // what can be done to a note, in the core and with the mouse and the keys (group 264)
 #include "NoteBench.inc"                   // --note-bench: what the detector and the render do to sounds that are known, in figures
 #include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
@@ -1126,6 +1127,7 @@ int main (int argc, char* argv[])
                 std::cout << "[263] The notes of a recording in the clip itself: the session's Undo, saved and copied with it, each edit at the cost of its note, after the regions and before the warp" << std::endl;
                 notesinapp::tests (engine, dir);
             }
+            if (all || only.contains ("264")) notesediting::tests (engine, dir);
             if (all || only.contains ("67"))
             {
                 std::cout << "[67] Build 50: track comments, Duplicate Tracks with options, the Missing Plug-ins report, Tab to Transient, safes and RecordLock, Batch Rename, multi-stem bounce, Commit, live re-render for loudness, solo modes, shuttle, automation modes, pin and hide" << std::endl;

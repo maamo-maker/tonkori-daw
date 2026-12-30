@@ -85,6 +85,7 @@ namespace tonkori::notes
         juce::int64 numSamples = 0;
         int hop = notes::hop, window = notes::window;
         bool fine = false;                       // by the detector (Detect.h): each pitch is the one at its frame's middle, so what is made of it can be exact
+        std::vector<std::pair<double, double>> hisses;   // where an s, an sh or an f is, in order (by the detector)
         std::vector<PitchFrame> frames;          // one per hop
 
         double frameTime (int i) const          { return (i * hop + window / 2) / sampleRate; }
@@ -294,16 +295,33 @@ namespace tonkori::notes
         double formantShift = 0;       // semitones
         double gainDb = 0;
         double newStart = -1, newEnd = -1;   // timing; < 0 = unchanged
+        bool mute = false;
+        double fadeIn = 0, fadeOut = 0;      // seconds
+        double hissDb = 0;             // its s, sh and f against its tone
+        double glide = -1;             // seconds it takes to go over into the next note it touches; < 0 = as sung
+        bool apart = false;            // free of the next note though they touch: what moves the one leaves the other
+        bool copy = false;             // sounds what was sung at start..end once more, at newStart..newEnd (always given)
+        double seat = 0;               // a correction of what was found: the voice is this much over the pitch line (an octave, mostly). `centre` has it in it
+        std::vector<std::pair<double, double>> inside;   // places in it that were moved: where in the sung note, where in the one that sounds (0 to 1, in order)
+        std::vector<std::pair<double, double>> drawn;    // its pitch drawn by hand: where in the sung note (0 to 1, in order), semitones over its centre
 
         double editedStart() const { return newStart >= 0 ? newStart : start; }
         double editedEnd() const   { return newEnd >= 0 ? newEnd : end; }
         double editedCentre() const { return centre + pitchOffset; }
 
-        bool pitchEdited() const   { return std::abs (pitchOffset) > 1e-6 || std::abs (driftAmount - 1) > 1e-6 || std::abs (modulationAmount - 1) > 1e-6 || std::abs (formantShift) > 1e-6; }
+        bool pitchEdited() const   { return std::abs (pitchOffset) > 1e-6 || std::abs (driftAmount - 1) > 1e-6 || std::abs (modulationAmount - 1) > 1e-6 || std::abs (formantShift) > 1e-6 || ! drawn.empty(); }
         bool timeEdited() const    { return (newStart >= 0 && std::abs (newStart - start) > 1e-6) || (newEnd >= 0 && std::abs (newEnd - end) > 1e-6); }
-        bool edited() const        { return pitchEdited() || timeEdited() || std::abs (gainDb) > 1e-6; }
+        bool levelEdited() const   { return mute || std::abs (gainDb) > 1e-6 || fadeIn > 0 || fadeOut > 0; }
+        bool edited() const        { return pitchEdited() || timeEdited() || levelEdited() || ! inside.empty() || glide >= 0 || std::abs (hissDb) > 1e-6; }
 
-        void resetEdits() { pitchOffset = 0; driftAmount = modulationAmount = 1; formantShift = 0; gainDb = 0; newStart = newEnd = -1; }
+        /** As it was sung (a copy stays where it was put). */
+        void resetEdits()
+        {
+            pitchOffset = 0; driftAmount = modulationAmount = 1; formantShift = 0; gainDb = 0;
+            mute = apart = false; fadeIn = fadeOut = hissDb = 0; glide = -1;
+            inside.clear(); drawn.clear();
+            if (copy) newEnd = newStart + end - start; else newStart = newEnd = -1;
+        }
     };
 
     /** Splits the pitch track into notes.
@@ -549,11 +567,11 @@ namespace tonkori::notes
                     for (int k = last + 1; k < i; ++k) p[(size_t) k] = last < 0 ? m : p[(size_t) last] + (m - p[(size_t) last]) * (k - last) / (double) (i - last);
                     last = i;
                 }
-            for (int k = last + 1; k < n; ++k) p[(size_t) k] = last < 0 ? note.centre : p[(size_t) last];
+            for (int k = last + 1; k < n; ++k) p[(size_t) k] = last < 0 ? note.centre - note.seat : p[(size_t) last];
             const auto slow = slowLine (p, a.sampleRate / a.hop);
             drift.assign ((size_t) all, 0.0f);
             modulation.assign ((size_t) all, 0.0f);
-            for (int i = 0; i < n; ++i) { drift[(size_t) i] = (float) (slow[(size_t) i] - note.centre); modulation[(size_t) i] = (float) (p[(size_t) i] - slow[(size_t) i]); }
+            for (int i = 0; i < n; ++i) { drift[(size_t) i] = (float) (slow[(size_t) i] + note.seat - note.centre); modulation[(size_t) i] = (float) (p[(size_t) i] - slow[(size_t) i]); }
             return;
         }
         const int s = note.firstFrame, e = note.lastFrame + 1, len = juce::jmax (0, e - s);
@@ -565,9 +583,9 @@ namespace tonkori::notes
             double sum = 0; int cnt = 0;
             for (int j = i - half; j <= i + half; ++j)
                 if (j >= 0 && j < len && a.frames[(size_t) (s + j)].midi > 0) { sum += a.frames[(size_t) (s + j)].midi; ++cnt; }
-            const double slow = cnt > 0 ? sum / cnt : note.centre;
+            const double slow = cnt > 0 ? sum / cnt : note.centre - note.seat;
             const double m = a.frames[(size_t) (s + i)].midi > 0 ? a.frames[(size_t) (s + i)].midi : slow;
-            drift[(size_t) i] = (float) (slow - note.centre);
+            drift[(size_t) i] = (float) (slow + note.seat - note.centre);
             modulation[(size_t) i] = (float) (m - slow);
         }
     }
@@ -632,6 +650,29 @@ namespace tonkori::notes
         }
     }
 
+    /** How loud a note is, in dB: the power of its voiced part. */
+    inline double loudnessOf (const Analysis& a, const Note& n)
+    {
+        double sum = 0; int count = 0;
+        for (int f = juce::jmax (0, n.firstFrame); f <= n.lastFrame && f < (int) a.frames.size(); ++f)
+            if (a.frames[(size_t) f].midi > 0) { sum += std::pow (10.0, a.frames[(size_t) f].levelDb / 10.0); ++count; }
+        return count > 0 ? 10.0 * std::log10 (juce::jmax (1.0e-12, sum / count)) : -120.0;
+    }
+
+    /** Brings notes nearer to each other in level: `amount` 1 makes them as loud as the middle one of them. What is between them stays. */
+    inline void levelNotes (std::vector<Note>& notes, const Analysis& a, double amount, const std::vector<int>& which = {})
+    {
+        std::vector<std::pair<size_t, double>> all;
+        for (size_t i = 0; i < notes.size(); ++i)
+            if ((which.empty() || std::find (which.begin(), which.end(), (int) i) != which.end()) && ! notes[i].mute)
+                if (const double l = loudnessOf (a, notes[i]); l > -90.0) all.push_back ({ i, l + notes[i].gainDb });
+        if (all.size() < 2) return;
+        std::vector<double> v;
+        for (auto& [i, l] : all) v.push_back (l);
+        std::nth_element (v.begin(), v.begin() + (long) v.size() / 2, v.end());
+        for (auto& [i, l] : all) notes[i].gainDb = juce::jlimit (-60.0, 24.0, notes[i].gainDb + amount * (v[v.size() / 2] - l));
+    }
+
     /** Quantise note starts toward a grid (seconds), keeping each note's length. */
     inline void quantiseTime (std::vector<Note>& notes, double gridSeconds, double gridOffset, double amount, const std::vector<int>& which = {})
     {
@@ -647,6 +688,100 @@ namespace tonkori::notes
         }
     }
 
+    /** Points along a note (0 to 1), for a part of it, or for a longer one it became part of: from..to of the old one is 0..1 of the new. What
+        lies outside is left out, and the line is cut where it leaves. */
+    inline std::vector<std::pair<double, double>> partOf (const std::vector<std::pair<double, double>>& points, double from, double to, double higher = 0.0)
+    {
+        std::vector<std::pair<double, double>> r;
+        const double span = juce::jmax (1.0e-9, to - from);
+        const auto put = [&] (double x, double y) { r.push_back ({ (x - from) / span, y + higher }); };
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            const auto [x, y] = points[i];
+            if (i > 0)
+                for (const double edge : { from, to })
+                    if (const auto [x0, y0] = points[i - 1]; x0 < edge && x > edge) put (edge, y0 + (y - y0) * (edge - x0) / (x - x0));
+            if (x >= from && x <= to) put (x, y);
+        }
+        return r;
+    }
+
+    /** Fewer points for the same line, none of it further off than `off`. */
+    inline std::vector<std::pair<double, double>> simplified (const std::vector<std::pair<double, double>>& p, double off)
+    {
+        if (p.size() < 3) return p;
+        std::vector<char> keep (p.size(), 0);
+        keep.front() = keep.back() = 1;
+        std::vector<std::pair<size_t, size_t>> todo { { 0, p.size() - 1 } };
+        while (! todo.empty())
+        {
+            const auto [a, b] = todo.back();
+            todo.pop_back();
+            double most = off; size_t at = 0;
+            for (size_t i = a + 1; i < b; ++i)
+            {
+                const double w = p[b].first > p[a].first ? (p[i].first - p[a].first) / (p[b].first - p[a].first) : 0.0, d = std::abs (p[i].second - p[a].second - w * (p[b].second - p[a].second));
+                if (d > most) { most = d; at = i; }
+            }
+            if (at > 0) { keep[at] = 1; todo.push_back ({ a, at }); todo.push_back ({ at, b }); }
+        }
+        std::vector<std::pair<double, double>> r;
+        for (size_t i = 0; i < p.size(); ++i) if (keep[i]) r.push_back (p[i]);
+        return r;
+    }
+
+    /** A stroke of the pen over a note: `stroke` by steps of `step` seconds from its beginning, semitones over its centre. What was drawn
+        before stays where the stroke does not reach; between two strokes it is as it sounded. */
+    inline void drawOver (Note& n, const std::map<int, double>& stroke, double step, const Analysis& a)
+    {
+        if (stroke.empty() || n.end <= n.start) return;
+        const double long_ = n.end - n.start;
+        const auto x = [&] (int k) { return juce::jlimit (0.0, 1.0, k * step / long_); };
+        const int k0 = stroke.begin()->first, k1 = stroke.rbegin()->first;
+        std::map<double, double> all;
+        for (auto& [k, y] : stroke) all[x (k)] = y;
+        if (! n.drawn.empty())
+        {
+            std::vector<float> slow, fast;
+            const auto sungTo = [&] (double from, double to)
+            {
+                if (slow.empty()) decompose (a, n, slow, fast);
+                for (double at = from + step / long_; at < to - 0.5 * step / long_; at += step / long_)
+                    if (const int f = a.frameAt (n.start + at * long_) - n.firstFrame; f >= 0 && f < (int) slow.size()) all[at] = n.driftAmount * slow[(size_t) f] + n.modulationAmount * fast[(size_t) f];
+            };
+            if (n.drawn.back().first < x (k0)) sungTo (n.drawn.back().first, x (k0));
+            if (n.drawn.front().first > x (k1)) sungTo (x (k1), n.drawn.front().first);
+            for (auto& [u, y] : n.drawn) if (u < x (k0) - 1.0e-6 || u > x (k1) + 1.0e-6) all[u] = y;
+        }
+        std::vector<std::pair<double, double>> line (all.begin(), all.end());
+        n.drawn = simplified (line, 0.01);
+    }
+
+    /** What a note is pinned at, from its beginning to its end: a moment as it was sung, and when it sounds. */
+    inline std::vector<std::pair<double, double>> pinsOf (const Note& n, const std::pair<double, double>& to)
+    {
+        // a note made longer or shorter begins as it did: only what follows its attack is stretched
+        constexpr double attack = 0.04;
+        const double was = n.end - n.start, is = to.second - to.first;
+        std::vector<std::pair<double, double>> v { { n.start, to.first } };
+        if ((std::abs (is - was) > 1.0e-6 || ! n.inside.empty()) && was > 3.0 * attack && is > 3.0 * attack
+            && (n.inside.empty() || juce::jmin (n.inside.front().first * was, n.inside.front().second * is) > 2.0 * attack))
+            v.push_back ({ n.start + attack, to.first + attack });
+        for (auto& [u, w] : n.inside) v.push_back ({ n.start + u * was, to.first + w * is });
+        v.push_back ({ n.end, to.second });
+        return v;
+    }
+    inline double along (const std::vector<std::pair<double, double>>& pins, double t, bool backwards = false)
+    {
+        const auto x = [backwards] (const std::pair<double, double>& p) { return backwards ? p.second : p.first; };
+        const auto y = [backwards] (const std::pair<double, double>& p) { return backwards ? p.first : p.second; };
+        if (pins.empty()) return t;
+        if (t <= x (pins.front())) return y (pins.front()) + t - x (pins.front());
+        for (size_t i = 1; i < pins.size(); ++i)
+            if (t <= x (pins[i])) { const double d = x (pins[i]) - x (pins[i - 1]); return d > 0 ? y (pins[i - 1]) + (t - x (pins[i - 1])) * (y (pins[i]) - y (pins[i - 1])) / d : y (pins[i]); }
+        return y (pins.back()) + t - x (pins.back());
+    }
+
     /** Splits note i at time t (both halves keep the edits). */
     inline bool splitNote (std::vector<Note>& notes, const Analysis& a, size_t i, double t)
     {
@@ -658,17 +793,27 @@ namespace tonkori::notes
         left.end = t; left.lastFrame = juce::jmax (left.firstFrame, f - 1);
         right.start = t; right.firstFrame = juce::jmin (right.lastFrame, f);
         // in a note that was moved, the place it is split at has moved with it
-        const double moved = n.timeEdited() ? n.editedStart() + (t - n.start) * (n.editedEnd() - n.editedStart()) / (n.end - n.start) : -1.0;
+        const std::pair<double, double> asked { n.editedStart(), n.editedEnd() };
+        const double moved = ! n.inside.empty() ? along (pinsOf (n, asked), t) : n.timeEdited() ? n.editedStart() + (t - n.start) * (n.editedEnd() - n.editedStart()) / (n.end - n.start) : -1.0;
         left.newStart = n.newStart; left.newEnd = moved; right.newStart = moved; right.newEnd = n.newEnd;
+        left.fadeOut = right.fadeIn = 0; left.glide = -1; left.apart = false;
         auto centreOf = [&] (const Note& x)
         {
             std::vector<float> v;
             for (int k = x.firstFrame; k <= x.lastFrame; ++k) if (a.frames[(size_t) k].midi > 0) v.push_back (a.frames[(size_t) k].midi);
             if (v.empty()) return x.centre;
             std::nth_element (v.begin(), v.begin() + (long) v.size() / 2, v.end());
-            return (double) v[v.size() / 2];
+            return (double) v[v.size() / 2] + x.seat;
         };
         left.centre = centreOf (left); right.centre = centreOf (right);
+        const double u = (t - n.start) / (n.end - n.start), w = (moved - asked.first) / juce::jmax (1.0e-9, asked.second - asked.first);
+        left.drawn = partOf (n.drawn, 0.0, u, n.centre - left.centre); right.drawn = partOf (n.drawn, u, 1.0, n.centre - right.centre);
+        left.inside.clear(); right.inside.clear();
+        for (auto& [x, y] : n.inside)
+        {
+            if (x < u - 1.0e-6) left.inside.push_back ({ x / u, y / w });
+            if (x > u + 1.0e-6) right.inside.push_back ({ (x - u) / (1.0 - u), (y - w) / (1.0 - w) });
+        }
         notes[i] = left;
         notes.insert (notes.begin() + (long) i + 1, right);
         return true;
@@ -677,13 +822,29 @@ namespace tonkori::notes
     /** Merges note i with the next one. */
     inline bool mergeWithNext (std::vector<Note>& notes, const Analysis& a, size_t i)
     {
-        if (i + 1 >= notes.size()) return false;
+        if (i + 1 >= notes.size() || notes[i].copy || notes[i + 1].copy) return false;
         auto n = notes[i];
         const auto& m = notes[i + 1];
+        const auto was = n;
         n.end = m.end; n.lastFrame = m.lastFrame; n.newEnd = m.newEnd;
+        n.fadeOut = m.fadeOut; n.glide = m.glide; n.apart = m.apart;
         std::vector<float> v;
         for (int k = n.firstFrame; k <= n.lastFrame; ++k) if (a.frames[(size_t) k].midi > 0) v.push_back (a.frames[(size_t) k].midi);
-        if (! v.empty()) { std::nth_element (v.begin(), v.begin() + (long) v.size() / 2, v.end()); n.centre = v[v.size() / 2]; }
+        if (! v.empty()) { std::nth_element (v.begin(), v.begin() + (long) v.size() / 2, v.end()); n.centre = v[v.size() / 2] + n.seat; }
+        // what was drawn, and moved inside, is where it was
+        const double long_ = n.end - n.start;
+        const auto spread_ = [&] (const Note& x) { return std::pair<double, double> { -(x.start - n.start) / juce::jmax (1.0e-9, x.end - x.start), (n.end - x.start) / juce::jmax (1.0e-9, x.end - x.start) }; };
+        n.drawn = partOf (was.drawn, spread_ (was).first, spread_ (was).second, was.centre - n.centre);
+        for (auto& q : partOf (m.drawn, spread_ (m).first, spread_ (m).second, m.editedCentre() - n.editedCentre())) n.drawn.push_back (q);
+        n.inside.clear();
+        if (! was.inside.empty() || ! m.inside.empty())
+        {
+            const double s = n.editedStart(), e = n.editedEnd();
+            const auto pin = [&] (double from, double to) { if (e > s) n.inside.push_back ({ (from - n.start) / long_, juce::jlimit (0.0, 1.0, (to - s) / (e - s)) }); };
+            for (auto& [u, w] : was.inside) pin (was.start + u * (was.end - was.start), was.editedStart() + w * (was.editedEnd() - was.editedStart()));
+            pin (was.end, was.editedEnd());
+            for (auto& [u, w] : m.inside) pin (m.start + u * (m.end - m.start), m.editedStart() + w * (m.editedEnd() - m.editedStart()));
+        }
         notes[i] = n;
         notes.erase (notes.begin() + (long) i + 1);
         return true;
@@ -714,6 +875,70 @@ namespace tonkori::notes
         std::vector<float> shift, formant;    // per frame
     };
 
+    /** Where one note goes over into the next that it touches, in frames: it is on its way from `from` to `to`, and they meet at `meet`. */
+    struct Slide { size_t left = 0; int from = 0, meet = 0, to = 0; double half = -1; };      // half: of the time that was asked for, in frames (< 0: as sung)
+
+    /** The pitch line from one frame to another without its holes. */
+    inline std::vector<double> wholeLine (const Analysis& a, int from, int to, double otherwise)
+    {
+        const int n = juce::jmax (0, to - from + 1);
+        std::vector<double> p ((size_t) n, otherwise);
+        int last = -1;
+        for (int i = 0; i < n; ++i)
+            if (const float m = from + i >= 0 && from + i < (int) a.frames.size() ? a.frames[(size_t) (from + i)].midi : 0.0f; m > 0)
+            {
+                p[(size_t) i] = m;
+                for (int k = last + 1; k < i; ++k) p[(size_t) k] = last < 0 ? m : p[(size_t) last] + (m - p[(size_t) last]) * (k - last) / (double) (i - last);
+                last = i;
+            }
+        if (last >= 0) for (int k = last + 1; k < n; ++k) p[(size_t) k] = p[(size_t) last];
+        return p;
+    }
+
+    inline bool meets (const Note& n, const Note& next) { return ! n.copy && ! next.copy && ! n.apart && next.start - n.end < 0.005; }
+
+    /** The slides the edits have a say in: next to a note whose pitch was changed, and those given a length of their own. `notes` in order, no copies. */
+    inline std::vector<Slide> slidesOf (const Analysis& a, const std::vector<Note>& notes)
+    {
+        std::vector<Slide> all;
+        const double frame = a.hop / a.sampleRate;
+        for (size_t i = 0; i + 1 < notes.size(); ++i)
+        {
+            const auto &n = notes[i], &m = notes[i + 1];
+            if (! meets (n, m) || ! (n.pitchEdited() || m.pitchEdited() || n.glide >= 0)) continue;
+            const int wide = juce::jmax (3, (int) std::round (0.25 / frame));
+            Slide s; s.left = i; s.meet = m.firstFrame;
+            const int least = juce::jmax (s.meet - wide, (n.firstFrame + n.lastFrame) / 2), most = juce::jmin (s.meet + wide, (m.firstFrame + m.lastFrame) / 2);
+            const double a0 = n.centre - n.seat, d = m.centre - m.seat - a0;
+            s.from = juce::jmax (least, s.meet - 3); s.to = juce::jmin (most, s.meet + 3);
+            if (std::abs (d) >= 0.5)
+            {
+                const auto p = wholeLine (a, least, most, a0);
+                const auto way = [&] (int f) { return (p[(size_t) (f - least)] - a0) / d; };
+                s.from = juce::jlimit (least, most, s.meet); while (s.from > least && way (s.from) > 0.15) --s.from;
+                s.to = juce::jlimit (least, most, s.meet);   while (s.to < most && way (s.to) < 0.85) ++s.to;
+                if (s.from == s.meet) while (s.from + 1 < s.to && way (s.from + 1) <= 0.15) ++s.from;
+                if (s.to == s.meet) while (s.to - 1 > s.from && way (s.to - 1) >= 0.85) --s.to;
+                // the whole of it, when it is to be another: on to where it stands still
+                if (n.glide >= 0)
+                {
+                    const int more = (int) std::round (0.05 / frame), f0 = s.from, t0 = s.to;
+                    while (s.from > juce::jmax (least, f0 - more) && way (s.from) > 0.0 && way (s.from - 1) < way (s.from) - 0.002) --s.from;
+                    while (s.to < juce::jmin (most, t0 + more) && way (s.to) < 1.0 && way (s.to + 1) > way (s.to) + 0.002) ++s.to;
+                }
+            }
+            if (n.glide >= 0)
+            {
+                s.half = 0.5 * n.glide / frame;
+                s.from = juce::jlimit (least, s.meet, juce::jmin (s.from, (int) std::floor (s.meet - s.half) - 1));
+                s.to = juce::jlimit (s.meet, most, juce::jmax (s.to, (int) std::ceil (s.meet + s.half) + 1));
+            }
+            all.push_back (s);
+        }
+        return all;
+    }
+
+    /** `notes` in order; copies have a plan of their own (render). */
     inline PitchPlan planPitch (const Analysis& a, const std::vector<Note>& notes)
     {
         PitchPlan p;
@@ -734,6 +959,57 @@ namespace tonkori::notes
                 p.formant[(size_t) f] = (float) note.formantShift;
                 owned[(size_t) f] = 1;
             }
+            // what was drawn is the pitch, whatever was sung there; it comes in and goes out over 20 ms
+            if (! note.drawn.empty() && note.end > note.start)
+            {
+                const auto& q = note.drawn;
+                const double soft = 0.02 / (note.end - note.start);
+                size_t at = 0;
+                for (int f = note.firstFrame; f <= note.lastFrame; ++f)
+                {
+                    const double x = juce::jlimit (0.0, 1.0, (a.frameTime (f) - note.start) / (note.end - note.start));
+                    while (at + 1 < q.size() && q[at + 1].first < x) ++at;
+                    double y = q[at].second, w = 1.0;
+                    if (x < q.front().first) { y = q.front().second; w = 1.0 - (q.front().first - x) / soft; }
+                    else if (x > q.back().first) { y = q.back().second; w = 1.0 - (x - q.back().first) / soft; }
+                    else if (at + 1 < q.size() && q[at + 1].first > q[at].first) y += (q[at + 1].second - y) * (x - q[at].first) / (q[at + 1].first - q[at].first);
+                    if (w <= 0) continue;
+                    const auto k = (size_t) (f - note.firstFrame);
+                    const double drawn_ = note.pitchOffset + y - drift[k] - mod[k];
+                    p.shift[(size_t) f] = (float) (p.shift[(size_t) f] + w * (drawn_ - p.shift[(size_t) f]));
+                }
+            }
+        }
+        // from one note to the next it touches: the way that was sung, as wide as the step is now, or one of the length asked for. (The move
+        // went from the one's to the other's at once, in the middle of the way.)
+        for (auto& s : slidesOf (a, notes))
+        {
+            const auto &l = notes[s.left], &r = notes[s.left + 1];
+            const int from = juce::jmax (0, s.from), to = juce::jmin ((int) n - 1, s.to);
+            if (to <= from) continue;
+            const auto line = wholeLine (a, from, to, l.centre - l.seat);
+            const auto sung = [&] (int f) { return line[(size_t) (f - from)]; };
+            const auto smooth = [] (double x) { x = juce::jlimit (0.0, 1.0, x); return x * x * (3.0 - 2.0 * x); };
+            if (s.half >= 0)
+            {
+                const double t0 = sung (from) + p.shift[(size_t) from], t1 = sung (to) + p.shift[(size_t) to];
+                for (int f = from; f <= to; ++f)
+                {
+                    const double way = s.half < 0.5 ? (f >= s.meet ? 1.0 : 0.0) : smooth ((f - (s.meet - s.half)) / (2.0 * s.half));
+                    p.shift[(size_t) f] = (float) (t0 + way * (t1 - t0) - sung (f));
+                    owned[(size_t) f] = 1;
+                }
+                continue;
+            }
+            const double a0 = l.centre - l.seat, d = r.centre - r.seat - a0;
+            double way = 0;
+            for (int f = from; f <= to; ++f)
+            {
+                way = juce::jmax (way, std::abs (d) >= 0.5 ? juce::jlimit (0.0, 1.0, ((sung (f) - a0) / d - 0.15) / 0.7) : smooth ((f - from) / (double) (to - from)));
+                const double left = f < s.meet ? p.shift[(size_t) f] : l.pitchOffset, right = f < s.meet ? r.pitchOffset : p.shift[(size_t) f];
+                p.shift[(size_t) f] = (float) (left + way * (right - left));
+                owned[(size_t) f] = 1;
+            }
         }
         // glide between edited and unedited neighbours over ~25 ms instead of jumping
         const int ramp = juce::jmax (1, (int) std::round (0.025 * a.sampleRate / a.hop));
@@ -750,6 +1026,11 @@ namespace tonkori::notes
                 if (dist <= ramp) s[f] = best * (1.0f - (float) dist / (float) (ramp + 1));
             }
         p.shift = s;
+        // an s has no pitch to move: it stays as it was, but for 10 ms at its ends
+        for (auto& [h0, h1] : a.hisses)
+            for (int f = a.frameAt (h0); f <= a.frameAt (h1) && f < (int) n; ++f)
+                if (const double t = a.frameTime (f); t > h0 && t < h1 && a.frames[(size_t) f].midi <= 0)
+                    p.shift[(size_t) f] *= (float) (1.0 - juce::jmin (1.0, juce::jmin (t - h0, h1 - t) / 0.01));
         return p;
     }
 
@@ -800,6 +1081,21 @@ namespace tonkori::notes
         constexpr double touching = 0.005, shortest = 0.02, apart = 0.002, same = 1.0e-6;
         const size_t n = notes.size();
         std::vector<std::pair<double, double>> out;
+        if (std::any_of (notes.begin(), notes.end(), [] (const Note& x) { return x.copy; }))
+        {
+            // copies are where they were put, and in no one's way
+            std::vector<Note> sung;
+            for (auto& x : notes) if (! x.copy) sung.push_back (x);
+            const auto there = placed (sung, total);
+            size_t k = 0;
+            for (auto& x : notes)
+            {
+                if (! x.copy) { out.push_back (there[k++]); continue; }
+                const double most = total > 0 ? total : 1.0e12, s = juce::jlimit (0.0, juce::jmax (0.0, most - shortest), x.newStart);
+                out.push_back ({ s, juce::jlimit (juce::jmin (most, s + shortest), most, x.newEnd) });
+            }
+            return out;
+        }
         out.reserve (n);
         const auto startMoved = [] (const Note& x) { return x.newStart >= 0 && std::abs (x.newStart - x.start) > same; };
         const auto endMoved = [] (const Note& x) { return x.newEnd >= 0 && std::abs (x.newEnd - x.end) > same; };
@@ -814,12 +1110,12 @@ namespace tonkori::notes
         for (size_t i = 0; i < n; ++i)
         {
             const auto& x = notes[i];
-            if (i > 0 && x.start - notes[i - 1].end < touching)
+            if (i > 0 && x.start - notes[i - 1].end < touching && ! notes[i - 1].apart)
             {
                 auto& e = edges.back();
                 if (startMoved (x)) { e.want = e.was + (x.newStart - x.start); e.fixed = false; }
             }
-            else edges.push_back ({ x.start, startMoved (x) ? x.newStart : x.start, juce::jmin (apart, i > 0 ? x.start - notes[i - 1].end : x.start), ! startMoved (x) });
+            else edges.push_back ({ x.start, startMoved (x) ? x.newStart : x.start, juce::jmax (0.0, juce::jmin (apart, i > 0 ? x.start - notes[i - 1].end : x.start)), ! startMoved (x) });
             of[i].first = edges.size() - 1;
             const double own = i > 0 && of[i].first == of[i - 1].second ? x.start - notes[i - 1].end : 0.0;       // (after the edge it shares, by a hair)
             edges.push_back ({ x.end, endMoved (x) ? x.newEnd : x.end, own + juce::jmin (shortest, x.end - x.start), ! endMoved (x) });
@@ -857,9 +1153,10 @@ namespace tonkori::notes
         return out;
     }
 
-    /** Whether a note is somewhere else than it was, or longer or shorter: it may be by its neighbour's move alone. */
-    inline bool isMoved (const Note& n, const std::pair<double, double>& to) { return to.first != n.start || to.second != n.end; }
+    /** Whether a note is somewhere else than it was, or longer or shorter: it may be by its neighbour's move alone. Or moved inside. */
+    inline bool isMoved (const Note& n, const std::pair<double, double>& to) { return to.first != n.start || to.second != n.end || ! n.inside.empty(); }
 
+    /** `notes` without the copies, in order. */
     inline TimeMap planTime (const std::vector<Note>& notes, double total = 0)
     {
         TimeMap m;
@@ -871,17 +1168,12 @@ namespace tonkori::notes
             // the gap before the note, and the one after it, take up the move: they are pinned at the neighbours, or 50 ms away
             if (i == 0) m.anchors.push_back ({ juce::jmax (0.0, juce::jmin (n.start, to[i].first) - 0.05), juce::jmax (0.0, juce::jmin (n.start, to[i].first) - 0.05) });
             else if (! isMoved (notes[i - 1], to[i - 1])) m.anchors.push_back ({ notes[i - 1].end, notes[i - 1].end });
-            m.anchors.push_back ({ n.start, to[i].first });
-            // a note made longer or shorter begins as it did: only what follows its attack is stretched
-            constexpr double attack = 0.04;
-            const double was = n.end - n.start, is = to[i].second - to[i].first;
-            if (std::abs (is - was) > 1.0e-6 && was > 3.0 * attack && is > 3.0 * attack) m.anchors.push_back ({ n.start + attack, to[i].first + attack });
-            m.anchors.push_back ({ n.end, to[i].second });
+            for (auto& pin : pinsOf (n, to[i])) m.anchors.push_back (pin);
             if (i + 1 == notes.size()) m.anchors.push_back ({ juce::jmax (n.end, to[i].second) + 0.05, juce::jmax (n.end, to[i].second) + 0.05 });
             else if (! isMoved (notes[i + 1], to[i + 1])) m.anchors.push_back ({ notes[i + 1].start, notes[i + 1].start });
         }
         std::sort (m.anchors.begin(), m.anchors.end());
-        m.anchors.erase (std::unique (m.anchors.begin(), m.anchors.end(), [] (auto& x, auto& y) { return std::abs (x.first - y.first) < 1e-9; }), m.anchors.end());
+        m.anchors.erase (std::unique (m.anchors.begin(), m.anchors.end(), [] (auto& x, auto& y) { return std::abs (x.first - y.first) < 1e-9 && std::abs (x.second - y.second) < 1e-4; }), m.anchors.end());   // (one place at two moments: notes that touched are apart, with nothing between them)
         m.prepare();
         return m;
     }
@@ -908,7 +1200,7 @@ namespace tonkori::notes
             {
                 const auto a = (int64) std::llround (x * fs) - s0, b = juce::jlimit (pins.back().second, len, (int64) std::llround (y * fs) - s0);
                 if (a > pins.back().first && a < len) pins.push_back ({ a, b });
-                else if (a == pins.back().first && a > 0) pins.back().second = b;
+                else if (a == pins.back().first && a > 0) { if (b > pins.back().second + 1) pins.push_back ({ a, b }); else pins.back().second = b; }      // (nothing was there, and now there is room: silence)
             }
             pins.push_back ({ len, len });
             size_t n = 0;
@@ -917,7 +1209,7 @@ namespace tonkori::notes
                 Piece p { pins[i].first, pins[i + 1].first, pins[i].second, pins[i + 1].second, false, false };
                 const double mid = (double) (s0 + (p.x0 + p.x1) / 2) / fs;
                 while (n < notes.size() && notes[n].end < mid) ++n;
-                p.note = n < notes.size() && notes[n].start <= mid;
+                p.note = n < notes.size() && notes[n].start <= mid && p.x1 > p.x0;
                 p.whole = std::abs ((p.x1 - p.x0) - (p.y1 - p.y0)) <= 1;
                 if (p.whole && ! pieces.empty() && pieces.back().whole && std::abs ((p.y0 - p.x0) - (pieces.back().y0 - pieces.back().x0)) <= 1)
                 { pieces.back().x1 = p.x1; pieces.back().y1 = p.y1; pieces.back().note = pieces.back().note || p.note; }
@@ -1002,6 +1294,7 @@ namespace tonkori::notes
         // half of the gap
         auto into = [&] (const Piece& gap) -> std::pair<int, int>
         {
+            if (gap.x1 == gap.x0) return { 0, (int) juce::jmin ((int64) fade, (gap.y1 - gap.y0) / 2) };          // (it dies away in silence)
             const int room = (int) juce::jmin ((int64) context, juce::jmin (gap.x1 - gap.x0, gap.y1 - gap.y0) / 2), same = juce::jmin (2 * fade, 2 * room / 3);
             return { same, juce::jmin (fade, room - same) };
         };
@@ -1068,15 +1361,19 @@ namespace tonkori::notes
     inline double& pitchLeadRef() { static double v = 0; return v; }   // test hook: extra lead (s)
 
     /** Where a clip's edits have the sound worked out anew: around every note with a pitch or a time edit, the gaps that take up its move
-        with it. `to`: where the notes are (placed). In seconds, in order, apart. */
-    inline std::vector<std::pair<double, double>> islandsOf (const std::vector<Note>& notes, const std::vector<std::pair<double, double>>& to, double total)
+        with it, and the slides from one note to the next. `to`: where the notes are (placed). In seconds, in order, apart. */
+    inline std::vector<std::pair<double, double>> islandsOf (const Analysis& a, const std::vector<Note>& notes, const std::vector<std::pair<double, double>>& to, double total)
     {
+        const auto slides = slidesOf (a, notes);
+        std::vector<std::pair<double, double>> reach (notes.size(), { 1.0e12, -1.0 });         // of each note's slides
+        for (auto& s : slides)
+            for (size_t k : { s.left, s.left + 1 }) { reach[k].first = juce::jmin (reach[k].first, a.frameTime (s.from)); reach[k].second = juce::jmax (reach[k].second, a.frameTime (s.to)); }
         std::vector<std::pair<double, double>> islands;
         const double pad = 0.06;
         for (size_t i = 0; i < notes.size(); ++i)
         {
             const auto& n = notes[i];
-            if (! n.pitchEdited() && ! isMoved (n, to[i])) continue;
+            if (! n.pitchEdited() && ! isMoved (n, to[i]) && n.glide < 0) continue;
             // into half of a gap that is wide enough, so that the note beyond it is another render; a narrow one is crossed
             const double before = i > 0 ? n.start - notes[i - 1].end : 1.0, after = i + 1 < notes.size() ? notes[i + 1].start - n.end : 1.0;
             double s = n.start - (before >= 0.04 ? juce::jmin (pad, 0.499 * before) : pad), e = n.end + (after >= 0.04 ? juce::jmin (pad, 0.499 * after) : pad);
@@ -1085,6 +1382,13 @@ namespace tonkori::notes
                 s = juce::jmin (s, (i > 0 ? notes[i - 1].end : juce::jmin (n.start, to[i].first) - 0.05) - pad);
                 e = juce::jmax (e, (i + 1 < notes.size() ? notes[i + 1].start : juce::jmax (n.end, to[i].second) + 0.05) + pad);
             }
+            if (! n.pitchEdited() && ! isMoved (n, to[i]))
+            {
+                // the way to the next note alone: what lies around it
+                if (reach[i].second < 0) continue;
+                s = reach[i].first - pad; e = reach[i].second + pad;
+            }
+            else if (reach[i].second > 0) { s = juce::jmin (s, reach[i].first - pad); e = juce::jmax (e, reach[i].second + pad); }
             s = juce::jmax (0.0, s); e = juce::jmin (total, e);
             if (! islands.empty() && s <= islands.back().second) islands.back().second = juce::jmax (islands.back().second, e);
             else islands.push_back ({ s, e });
@@ -1100,16 +1404,54 @@ namespace tonkori::notes
         bool operator== (const Touched& o) const { return start == o.start && end == o.end && mark == o.mark; }
     };
 
-    /** The stretches the edits change (islands, and notes at another level), each a render of its own: with all of them known, a new edit
+    /** Whose each s is (Analysis::hisses): the note it lies in, or the one it leads into, or the one it follows, within 80 ms. -1: no one's. `notes`
+        in order, no copies. */
+    inline std::vector<int> hissesOf (const Analysis& a, const std::vector<Note>& notes)
+    {
+        std::vector<int> whose;
+        size_t k = 0;
+        for (auto& [h0, h1] : a.hisses)
+        {
+            while (k < notes.size() && notes[k].end <= h0) ++k;
+            int is = -1;
+            double most = 0;
+            for (size_t i = k; i < notes.size() && notes[i].start < h1; ++i)
+                if (const double in = juce::jmin (h1, notes[i].end) - juce::jmax (h0, notes[i].start); in > most) { most = in; is = (int) i; }
+            if (is < 0 && k < notes.size() && notes[k].start - h1 < 0.08) is = (int) k;
+            if (is < 0 && k > 0 && h0 - notes[k - 1].end < 0.08) is = (int) k - 1;
+            whose.push_back (is);
+        }
+        return whose;
+    }
+
+    /** The notes that were sung, and those that are copies. */
+    inline std::pair<std::vector<Note>, std::vector<Note>> apartOf (const std::vector<Note>& notes)
+    {
+        std::pair<std::vector<Note>, std::vector<Note>> r;
+        for (auto& n : notes) (n.copy ? r.second : r.first).push_back (n);
+        std::stable_sort (r.second.begin(), r.second.end(), [] (const Note& x, const Note& y) { return x.newStart < y.newStart; });
+        return r;
+    }
+
+    /** The stretches the edits change (islands, notes at another level, copies), each a render of its own: with all of them known, a new edit
         makes only those that are not there yet. */
-    inline std::vector<Touched> touched (const Analysis& a, const std::vector<Note>& notes)
+    inline std::vector<Touched> touched (const Analysis& a, const std::vector<Note>& list)
     {
         const double total = (double) a.numSamples / a.sampleRate;
-        const auto to = placed (notes, total);
+        const auto [notes, copies] = apartOf (list);
+        const auto to = placed (notes, total), put = placed (copies, total);
         std::vector<Touched> all;
-        for (auto& [s, e] : islandsOf (notes, to, total)) all.push_back ({ s, e, 0 });
+        for (auto& [s, e] : islandsOf (a, notes, to, total)) all.push_back ({ s, e, 0 });
         for (size_t i = 0; i < notes.size(); ++i)
-            if (std::abs (notes[i].gainDb) >= 1e-6 && to[i].second > to[i].first) all.push_back ({ juce::jmax (0.0, to[i].first - 0.006), juce::jmin (total, to[i].second + 0.006), 0 });
+            if (notes[i].levelEdited() && to[i].second > to[i].first) all.push_back ({ juce::jmax (0.0, to[i].first - 0.006), juce::jmin (total, to[i].second + 0.006), 0 });
+        for (auto& [s, e] : put) all.push_back ({ juce::jmax (0.0, s - 0.012), juce::jmin (total, e + 0.012), 0 });
+        if (std::any_of (notes.begin(), notes.end(), [] (const Note& n) { return std::abs (n.hissDb) > 1e-6; }))
+        {
+            const auto time = planTime (notes, total);
+            const auto whose = hissesOf (a, notes);
+            for (size_t h = 0; h < whose.size(); ++h)
+                if (whose[h] >= 0 && std::abs (notes[(size_t) whose[h]].hissDb) > 1e-6) all.push_back ({ juce::jmax (0.0, time.map (a.hisses[h].first) - 0.006), juce::jmin (total, time.map (a.hisses[h].second) + 0.006), 0 });
+        }
         std::sort (all.begin(), all.end(), [] (const Touched& x, const Touched& y) { return x.start < y.start; });
         std::vector<Touched> joined;
         for (auto& t : all) if (! joined.empty() && t.start <= joined.back().end) joined.back().end = juce::jmax (joined.back().end, t.end); else joined.push_back (t);
@@ -1118,13 +1460,22 @@ namespace tonkori::notes
         {
             juce::uint64 h = 14695981039346656037ull;
             auto mix = [&h] (double v) { juce::uint64 b; std::memcpy (&b, &v, 8); h = (h ^ b) * 1099511628211ull; h ^= h >> 29; };
+            const auto mixAll = [&mix] (const Note& n)
+            {
+                for (double v : { n.start, n.end, n.centre, (double) n.firstFrame, (double) n.lastFrame, n.pitchOffset, n.driftAmount, n.modulationAmount, n.formantShift, n.gainDb,
+                                  n.mute ? 1.0 : 0.0, n.fadeIn, n.fadeOut, n.hissDb, n.glide, n.apart ? 1.0 : 0.0, n.seat, (double) n.inside.size(), (double) n.drawn.size() }) mix (v);
+                for (auto& [x, y] : n.inside) { mix (x); mix (y); }
+                for (auto& [x, y] : n.drawn) { mix (x); mix (y); }
+            };
             while (from < notes.size() && juce::jmax (notes[from].end, to[from].second) < t.start - 0.03) ++from;
             for (size_t i = from; i < notes.size(); ++i)
             {
                 const auto& n = notes[i];
                 if (juce::jmin (n.start, to[i].first) > t.end + 0.03) break;       // (further than a glide from one note to the next reaches)
-                for (double v : { n.start, n.end, n.centre, (double) n.firstFrame, (double) n.lastFrame, n.pitchOffset, n.driftAmount, n.modulationAmount, n.formantShift, n.gainDb, to[i].first, to[i].second }) mix (v);
+                mixAll (n); mix (to[i].first); mix (to[i].second);
             }
+            for (size_t i = 0; i < copies.size(); ++i)
+                if (put[i].first - 0.012 < t.end && put[i].second + 0.012 > t.start) { mix (2.0); mixAll (copies[i]); mix (put[i].first); mix (put[i].second); }
             t.mark = h;
         }
         return joined;
@@ -1132,9 +1483,10 @@ namespace tonkori::notes
 
     /** Renders the edits of a clip of any length. Null when `keepGoing` stopped it or, with `why`, when the disk is full. `only`: nothing
         but what lies in these stretches (of `touched`). */
-    inline std::shared_ptr<const EditedAudio> render (std::shared_ptr<const DiskAudio> audio, const Analysis& a, const std::vector<Note>& notes,
+    inline std::shared_ptr<const EditedAudio> render (std::shared_ptr<const DiskAudio> audio, const Analysis& a, const std::vector<Note>& list,
                                                       const KeepGoing& keepGoing = {}, juce::String* why = nullptr, const std::vector<Touched>* only = nullptr)
     {
+        const auto [notes, copies] = apartOf (list);
         const auto wanted = [only] (double s, double e) { return only == nullptr || std::any_of (only->begin(), only->end(), [s, e] (const Touched& t) { return s < t.end && e > t.start; }); };
         const auto full = [why] { if (why != nullptr && why->isEmpty()) *why = "The Mac's own disk is full"; return std::shared_ptr<const EditedAudio>(); };
         const auto stopped = [&keepGoing] { return keepGoing && ! keepGoing(); };
@@ -1149,7 +1501,7 @@ namespace tonkori::notes
         const auto to = placed (notes, (double) total / fs);
         const auto back = time.inverted();
 
-        const auto islands = islandsOf (notes, to, (double) total / fs);
+        const auto islands = islandsOf (a, notes, to, (double) total / fs);
 
         const int fade = (int) (0.010 * fs);
         constexpr int piece = 16384;
@@ -1205,7 +1557,7 @@ namespace tonkori::notes
 
             // 2. pitch: realtime-mode stretcher driven by the pitch curve, looked up through the time map
             bool anyPitch = false;
-            for (auto& n : notes) if (n.pitchEdited() && n.end > is && n.start < ie) { anyPitch = true; break; }
+            for (int f = a.frameAt (is), last = a.frameAt (ie); f <= last && f < (int) pitch.shift.size(); ++f) if (pitch.shift[(size_t) f] != 0.0f || pitch.formant[(size_t) f] != 0.0f) { anyPitch = true; break; }
             if (anyPitch)
             {
                 RB rb ((size_t) fs, (size_t) nch, RB::OptionProcessRealTime | RB::OptionEngineFiner | RB::OptionFormantPreserved
@@ -1299,20 +1651,20 @@ namespace tonkori::notes
         // 5 ms inside a note that stands alone; between two that touch it goes from the one's level to the other's. (Each note had a
         // curve of its own: two neighbours turned down were at full level for a moment where they met.)
         const int ramp = (int) (0.005 * fs);
-        struct Level { juce::int64 a0, a1; float g, before; bool on; };
+        struct Level { juce::int64 a0, a1; float g, before; bool on; double in, out; };                          // in, out: its fades, in samples
         std::vector<Level> levels;
         for (auto& n : notes)
         {
-            const bool set = std::abs (n.gainDb) >= 1e-6;
+            const bool set = n.levelEdited();
             const auto a0 = juce::jmax ((juce::int64) 0, (juce::int64) (time.map (n.start) * fs)), a1 = juce::jmin (total, (juce::int64) (time.map (n.end) * fs));
             if (! set || a1 <= a0 || ! wanted ((double) a0 / fs, (double) a1 / fs)) continue;
-            Level l { a0, a1, juce::Decibels::decibelsToGain ((float) n.gainDb), 1.0f, false };
+            Level l { a0, a1, n.mute ? 0.0f : juce::Decibels::decibelsToGain ((float) n.gainDb), 1.0f, false, juce::jmin (n.fadeIn * fs, (double) (a1 - a0)), juce::jmin (n.fadeOut * fs, (double) (a1 - a0)) };
             if (! levels.empty() && a0 - levels.back().a1 < ramp)
             {
                 auto& b = levels.back();
                 b.on = true;                                    // goes on at its level up to this one
                 b.a1 = juce::jmax (b.a0, a0);
-                l.before = b.g;
+                l.before = b.out > 0 ? 0.0f : b.g;
             }
             levels.push_back (l);
         }
@@ -1329,10 +1681,82 @@ namespace tonkori::notes
                     float in = 1.0f, away = 1.0f;
                     if (i - l.a0 < ramp) in = (float) (i - l.a0) / ramp;
                     if (! l.on && l.a1 - 1 - i < ramp) away = (float) (l.a1 - 1 - i) / ramp;
-                    const float k = away < in ? 1.0f + (l.g - 1.0f) * away : l.before + (l.g - l.before) * in;
+                    float own = l.g;
+                    const auto rise = [] (double x) { return (float) (0.5 - 0.5 * std::cos (juce::MathConstants<double>::pi * juce::jlimit (0.0, 1.0, x))); };
+                    if (l.in > 0) own *= rise ((double) (i - l.a0) / l.in);
+                    if (l.out > 0) own *= rise ((double) (l.a1 - i) / l.out);
+                    const float k = away < in ? 1.0f + (own - 1.0f) * away : l.before + (own - l.before) * in;
                     for (int c = 0; c < nch; ++c) got.setSample (c, q, got.getSample (c, q) * k);
                 }
                 if (! out.write (at, got, 0, count)) return full();
+            }
+        }
+
+        // each note's s, sh and f against its tone
+        if (std::any_of (notes.begin(), notes.end(), [] (const Note& n) { return std::abs (n.hissDb) > 1e-6; }))
+        {
+            const auto whose = hissesOf (a, notes);
+            for (size_t h = 0; h < whose.size(); ++h)
+            {
+                if (whose[h] < 0 || std::abs (notes[(size_t) whose[h]].hissDb) <= 1e-6) continue;
+                const auto a0 = juce::jmax ((juce::int64) 0, (juce::int64) (time.map (a.hisses[h].first) * fs)), a1 = juce::jmin (total, (juce::int64) (time.map (a.hisses[h].second) * fs));
+                if (a1 <= a0 || ! wanted ((double) a0 / fs, (double) a1 / fs)) continue;
+                const float g = juce::Decibels::decibelsToGain ((float) notes[(size_t) whose[h]].hissDb);
+                for (auto at = a0; at < a1; at += piece)
+                {
+                    const int count = (int) juce::jmin ((juce::int64) piece, a1 - at);
+                    if (! out.read (at, count, got)) return full();
+                    for (int q = 0; q < count; ++q)
+                    {
+                        const auto i = at + q;
+                        const float k = 1.0f + (g - 1.0f) * juce::jmin (1.0f, (float) juce::jmin (i - a0, a1 - 1 - i) / (float) ramp);
+                        for (int c = 0; c < nch; ++c) got.setSample (c, q, got.getSample (c, q) * k);
+                    }
+                    if (! out.write (at, got, 0, count)) return full();
+                }
+            }
+        }
+
+        // copies: the note made as it is there, laid over what is here. One voice sings one note at a time, so it takes the place of what is under it
+        const auto put = placed (copies, (double) total / fs);
+        for (size_t i = 0; i < copies.size(); ++i)
+        {
+            const auto [s, e] = put[i];
+            if (! wanted (s - 0.012, e + 0.012)) continue;
+            auto n = copies[i];
+            const double was = n.end - n.start, is = e - s;
+            n.copy = false;
+            n.newStart = n.newEnd = -1;
+            const bool longer = std::abs (is - was) > 1.0e-6;
+            double begins = n.start;
+            if (longer || ! n.inside.empty()) { begins = juce::jlimit (0.0, juce::jmax (0.0, (double) total / fs - is), n.start); n.newStart = begins; n.newEnd = begins + is; }
+            std::shared_ptr<const EditedAudio> own;
+            if (n.edited()) { own = render (audio, a, { n }, keepGoing, why); if (own == nullptr) return {}; }
+            const auto from = (juce::int64) std::llround (begins * fs), at0 = (juce::int64) std::llround (s * fs), many = (juce::int64) std::llround (is * fs);
+            for (auto k = -(juce::int64) fade; k < many + fade; k += piece)
+            {
+                if (stopped()) return {};
+                const int count = (int) juce::jmin ((juce::int64) piece, many + fade - k);
+                got.clear(); original.clear();
+                const auto part = [&] (juce::int64 start, juce::AudioBuffer<float>& b, const auto& read)               // (only what there is of it)
+                {
+                    const int skip = (int) juce::jmax ((juce::int64) 0, -start), have = (int) juce::jmin ((juce::int64) count, total - start) - skip;
+                    if (have <= 0) return true;
+                    for (int c = 0; c < nch; ++c) outPtr[(size_t) c] = b.getWritePointer (c, skip);
+                    juce::AudioBuffer<float> to_ (outPtr.data(), nch, have);
+                    return (bool) read (start + skip, have, to_);
+                };
+                if (! part (from + k, original, [&] (juce::int64 x, int c, juce::AudioBuffer<float>& b) { return own != nullptr ? own->read (x, c, b) : source.read (x, c, b); })) return full();
+                if (! part (at0 + k, got, [&] (juce::int64 x, int c, juce::AudioBuffer<float>& b) { return out.read (x, c, b); })) return full();
+                for (int q = 0; q < count; ++q)
+                {
+                    const auto y = k + q;
+                    const double g = y < 0 ? (double) (y + fade + 1) / (fade + 1) : y >= many ? 1.0 - (double) (y - many + 1) / (fade + 1) : 1.0;
+                    const auto w = (float) (0.5 - 0.5 * std::cos (juce::MathConstants<double>::pi * g));
+                    for (int c = 0; c < nch; ++c) got.setSample (c, q, y >= 0 && y < many ? original.getSample (c, q) : got.getSample (c, q) + w * (original.getSample (c, q) - got.getSample (c, q)));
+                }
+                const int skip = (int) juce::jmax ((juce::int64) 0, -(at0 + k)), have = (int) juce::jmin ((juce::int64) count, total - (at0 + k)) - skip;
+                if (have > 0 && ! out.write (at0 + k + skip, got, skip, have)) return full();
             }
         }
         return out.finish();

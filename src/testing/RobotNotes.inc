@@ -95,7 +95,7 @@
             if (e == nullptr || e->all().size() != 6) return;
             e->select ({});
             e->correctPitch (1.0, 0.0);
-            const auto at = e->placeOf (e->all()[5].id);
+            const auto at = e->placeOf (e->all()[5].id).translated (0.0f, -0.3f * e->boundsOf (e->all()[5].id).getHeight());               // its upper third
             e->mouseDoubleClick (mouse (*e, at, at, false, 2));
         },
         [this, dock, photograph]
@@ -116,6 +116,57 @@
             return split == 7 && merged == 6 && std::abs (fourth - 62.0) < 0.02 && back ? juce::String()
                        : juce::String ((int) split) + " notes after the split, " + juce::String ((int) merged) + " after the merge, the fourth at " + juce::String (fourth, 2) + (back ? "" : ", Undo did not bring the recording back");
         }, 1500, 15000);
+    SP ("Notes: a note held sounds alone; the ring to the next made longer, a corner pulled in for a fade, the pitch drawn by hand, a copy with Option; the Inspector has their figures", [this, dock, drag, mouse]
+        {
+            auto* e = dock();
+            if (e == nullptr || e->all().size() != 6) return;
+            using E = tonkori::ui::NotesEditor;
+            e->fit();
+            std::vector<int> id;
+            for (auto& n : e->all()) id.push_back (n.id);
+            const float row = e->boundsOf (id[0]).getHeight();
+            if (const auto ring = e->ringOf (id[4])) drag (*e, *ring, ring->translated (24.0f, 0.0f));
+            const auto box = e->boundsOf (id[2]);
+            drag (*e, box.getTopRight().translated (-4.0f, 0.2f * row), box.getTopRight().translated (-40.0f, 0.2f * row));
+            e->setTool (E::Tool::draw);
+            const auto last = e->boundsOf (id[5]);
+            e->mouseDown (mouse (*e, { last.getX() + 0.25f * last.getWidth(), last.getCentreY() }, { last.getX() + 0.25f * last.getWidth(), last.getCentreY() }, false));
+            for (int i = 0; i <= 40; ++i) e->mouseDrag (mouse (*e, { last.getX() + (0.25f + 0.0125f * (float) i) * last.getWidth(), last.getCentreY() - 1.5f * row * std::sin ((float) i * 0.157f) }, { last.getX() + 0.25f * last.getWidth(), last.getCentreY() }, true));
+            e->mouseUp (mouse (*e, { last.getX() + 0.75f * last.getWidth(), last.getCentreY() }, { last.getX() + 0.25f * last.getWidth(), last.getCentreY() }, true));
+            e->setTool (E::Tool::inside);
+            const auto fourth = e->placeOf (id[3]);
+            drag (*e, fourth, fourth.translated (16.0f, 0.0f));
+            e->setTool (E::Tool::pitchTime);
+            const auto a = e->placeOf (id[0]), z = a.translated (0.0f, -3.0f * row);
+            const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::altModifier);
+            e->mouseDown (mouse (*e, a, a, false, 1, mods));
+            for (int i = 1; i <= 8; ++i) e->mouseDrag (mouse (*e, a + (z - a) * (0.125f * (float) i), a, true, 1, mods));
+            e->mouseUp (mouse (*e, z, a, true, 1, mods));
+            // and one is held: the timer has it sound
+            const auto held = e->placeOf (id[1]);
+            e->mouseDown (mouse (*e, held, held, false));
+        },
+        [this, dock, photograph, mouse]
+        {
+            auto* e = dock();
+            if (e == nullptr) return juce::String ("the notes are not open");
+            if (mc.spectralKeeper->isWorking()) return juce::String ("still being made");
+            const bool sounded = mc.notePreview != nullptr && mc.notePreview->note.isHeld();
+            const auto held = e->placeOf (e->all()[1].id);
+            e->mouseUp (mouse (*e, held, held, false));
+            if (! sounded) return juce::String ("the note that is held does not sound");
+            const auto n = e->all();
+            e->select ({ n[5].id });
+            photograph (*e, "notes-dock-tools.png");
+            photograph (mc, "notes-with-inspector.png");
+            const bool all = n.size() == 7 && n[4].glide > 0.05 && n[2].fadeOut > 0.03 && n[5].drawn.size() > 4 && n[3].inside.size() == 1 && n[6].copy;
+            for (int i = 0; i < 5; ++i) invoke (Cmd::undo);
+            mc.spectralKeeper->finish (15000);
+            auto* c = e->clip();
+            const bool back = c != nullptr && ! tonkori::notes::listOf (*c).isValid();
+            return all && back ? juce::String() : juce::String ((int) n.size()) + " notes, slide " + juce::String (n[4].glide, 3) + ", fade " + juce::String (n[2].fadeOut, 3) + ", " + juce::String ((int) n[5].drawn.size()) + " points drawn, "
+                       + juce::String ((int) n[3].inside.size()) + " handles" + (back ? "" : "; five Undos did not bring the recording back");
+        }, 2500, 20000);
     SP ("Notes: the same key closes them, and the arrangement has its room again", [this] { invoke (Cmd::openPianoRoll); },
         [this]
         {
