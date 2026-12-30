@@ -166,8 +166,8 @@ namespace everyplugintest
         if (i.kind == fx::Info::Kind::noteTool && (id == "out" || id == "outOn")) return true;                   // nor out of a note tool
         if ((i.id == "strip.channel" || i.id == "strip.bus") && (id == "b1.gain" || id == "b5.gain")) return true;   // a pass filter has no gain; every band is saved with one
         if (i.id == "eq.match") return id != "in" && id != "inOn" && id != "out" && id != "outOn";               // nothing to match before a reference is heard: M31Tests.inc hears one
-        // times of a needle, a peak's fall and a window's length: seen over seconds, in a picture that moves anyway (read in the code, 30 Dec); a layer of speakers there are none of here
-        return (i.id == "meter.modulometer" && (id == "release" || id == "accel" || id == "integ" || id == "ref")) || (i.id == "meter.level" && (id == "peakRel" || id == "hold")) || (i.id == "meter.wordlength" && id == "window")
+        // times of a needle, a peak's fall and a window's length, and how often a needle is drawn again: seen over seconds, in a picture that moves anyway (read in the code, 30 Dec); a layer of speakers there are none of here
+        return (i.id == "meter.modulometer" && (id == "release" || id == "accel" || id == "integ" || id == "ref" || id == "fps")) || (i.id == "meter.level" && (id == "peakRel" || id == "hold")) || (i.id == "meter.wordlength" && id == "window")
             || (i.id == "meter.surround" && (id == "top" || id == "bottom"))
             // the weights of a layout of many channels (ImmersiveLoudnessTests.inc measures them), a tolerance around a target of one's own, and how many minutes are remembered
             || (i.id == "meter.loudness" && (id == "layout" || id == "tol")) || (i.id == "fx.palimpsest" && id == "memory");

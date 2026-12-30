@@ -87,8 +87,6 @@ namespace tonkori::fx
                 g.setColour (col::line.withAlpha (0.5f));
                 g.drawVerticalLine (juce::roundToInt (map (d, true)), r.getY(), r.getBottom());
                 g.drawHorizontalLine (juce::roundToInt (map (d, false)), r.getX(), r.getRight());
-                g.setColour (col::textFaint);
-                g.drawText (juce::String ((int) d), juce::Rectangle<float> (map (d, true) + 2, r.getBottom() - 12, 26, 11), juce::Justification::left);
             }
             g.setColour (col::lineStrong);
             g.drawLine (map (lo, true), map (lo, false), map (0, true), map (0, false), 1.0f);
@@ -106,6 +104,12 @@ namespace tonkori::fx
             g.setColour (col::accent);
             g.strokePath (p, juce::PathStrokeType (2.0f));
             g.restoreState();
+
+            // the levels along the foot, over the curve: it begins in the corner where the first of them stands, and with a gate it
+            // runs along the foot itself
+            g.setFont (mono (9.0f));
+            for (float d = lo; d < 0.0f; d += 12.0f)
+                plated (g, juce::String ((int) d), { map (d, true) + (d == lo ? 13.0f : 2.0f), r.getBottom() - 13.0f, 24.0f, 11.0f }, juce::Justification::centredLeft, col::textFaint, col::bg.darker (0.15f));
 
             if (dotIn > lo)
             {
