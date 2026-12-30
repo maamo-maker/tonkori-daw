@@ -111,11 +111,23 @@ Tonkori works with surfaces that speak HUI or Mackie Control over MIDI, and with
 |---|---|
 | Faders | The tracks' volume, by the mixer's own scale. The motors follow, and leave a fader alone while your hand is on it |
 | Touching a fader | A touch of the volume, so automation in Touch, Latch and Write records it |
-| Knobs | Pan. Pressing one puts it back in the centre |
+| Knobs | Pan, a send, or a plug-in's parameters (below). Each turn is one step of Undo, and a touch for automation |
 | Mute, Solo, Record Ready | As the track's own buttons, with its groups, its safes and the solo mode |
 | Bank and Channel buttons | Eight tracks on, or one |
 | Play, Stop, Record, Rewind, Fast Forward, Zero, Loop | The transport |
+| Jog wheel | The cursor, by the step set in {{Edit > Nudge}}. With Scrub lit you hear the sound under it. With Shuttle lit, on a HUI, it sets a speed: a quarter of normal speed for each step, either way |
+| Timecode display | The app's own counter. SMPTE/Beats changes that counter between timecode and bars and beats |
 | Displays and meters | The tracks' names and their levels |
+
+What the knobs do:
+
+| Press | The knobs | Pressing a knob |
+|---|---|---|
+| Pan | Each strip's pan | Puts it in the centre |
+| Send | Each strip's first send, half a decibel a step. On a Mackie Control each further press of Send goes to the next one. On a HUI, Send A to Send E choose | Turns the send off, and on again where it was |
+| Plug-in | The selected track's plug-ins, one a knob, then the parameters of the one you open. Left and Right turn the page, Up and Down go to the plug-in before or after, and Plug-in goes back to the list | Opens the plug-in. On a parameter, puts back its default |
+
+A HUI shows its plug-in on the four knobs and the display it has for that, so its strips keep the pan or the sends. Insert/Param goes between the list and the parameters, its scroll knob turns the page, and Bypass is the plug-in's. An Extender carries on with the next eight parameters.
 
 The strips are the mixer's, in its order. Hidden tracks are left out. Each move of a fader is one step of Undo.
 

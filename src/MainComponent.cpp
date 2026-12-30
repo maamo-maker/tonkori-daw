@@ -778,6 +778,7 @@ MainComponent::~MainComponent()
     scriptConsoleWindow = nullptr;
     scripting = nullptr;                 // the script worker stops first: what it would still ask of the session is dropped
     shuttle = nullptr;
+    jogWheel = nullptr;
     trackListWindow = nullptr;
     groupsListWindow = nullptr;
     clipListToolWindow = nullptr;
@@ -1056,7 +1057,8 @@ void MainComponent::loadEdit (const juce::File& requested)
             if (p->windowState != nullptr) p->windowState->hideWindowForShutdown();      // hidden ones too (closing keeps editors)
     }
 
-    shuttle = nullptr;                                             // it moves the old session's transport
+    shuttle = nullptr;                                             // they move the old session's transport
+    jogWheel = nullptr;
     trackListWindow = nullptr;                                     // it lists the old session's tracks
     groupsListWindow = nullptr;                                    // it lists the old session's groups
     clipListToolWindow = nullptr;                                  // it lists the old session's clips

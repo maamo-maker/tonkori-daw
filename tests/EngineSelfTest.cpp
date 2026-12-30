@@ -629,6 +629,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MidiControlTests.inc"
 // Build 56: control surfaces (groups 104 to 106)
 #include "SurfacesTests.inc"
+#include "SurfaceKnobsTests.inc"         // a control surface's knobs on the sends and a plug-in, its jog wheel, its clock (group 260)
 #include "StabilityTests.inc"
 #include "RenderJobTests.inc"            // lane D: a render job whose clip is gone (group 114)
 #include "PresetLibraryTests.inc"          // Build 57, main line: factory presets as data (group 115)            // lane D: stability (groups 113 and 114)
@@ -1660,6 +1661,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[244] Nomos: a wave's shape played as a melody on its samples, four sequencers, MIDI in, memory keys and padlocks; the tongues told apart, each composer's method kept; in the engine" << std::endl;
                 nomostest::tests (engine, dir);
+            }
+            if (all || only.contains ("260"))
+            {
+                std::cout << "[260] Control surfaces: the knobs on the sends and on a plug-in's parameters, the jog wheel with scrub and shuttle, the clock; Mackie Control, its Extender and HUI" << std::endl;
+                surfaceknobs::tests (engine, dir);
             }
             if (all || only.contains ("245"))
             {
