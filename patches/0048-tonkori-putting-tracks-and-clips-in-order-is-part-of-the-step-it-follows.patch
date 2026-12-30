@@ -1,0 +1,67 @@
+diff --git a/modules/tracktion_engine/model/clips/tracktion_ClipOwner.cpp b/modules/tracktion_engine/model/clips/tracktion_ClipOwner.cpp
+index f1c3469..1317596 100644
+--- a/modules/tracktion_engine/model/clips/tracktion_ClipOwner.cpp
++++ b/modules/tracktion_engine/model/clips/tracktion_ClipOwner.cpp
+@@ -10,6 +10,9 @@
+ 
+ namespace tracktion::inline engine {
+ 
++// (Tonkori, patch 0048, in tracktion_TrackUtils.cpp)
++void sortWithinLastTransaction (juce::UndoManager&, const std::function<void (juce::UndoManager*)>&);
++
+ struct ClipOwner::ClipList : public ValueTreeObjectList<Clip>,
+                              private juce::AsyncUpdater
+ {
+@@ -123,7 +126,7 @@ struct ClipOwner::ClipList : public ValueTreeObjectList<Clip>,
+ 
+     void handleAsyncUpdate() override
+     {
+-        sortClips (parent, &edit.getUndoManager());
++        sortWithinLastTransaction (edit.getUndoManager(), [this] (juce::UndoManager* um) { sortClips (parent, um); });     // Tonkori (patch 0048)
+     }
+ 
+     static void sortClips (juce::ValueTree& state, juce::UndoManager* um)
+diff --git a/modules/tracktion_engine/model/tracks/tracktion_TrackUtils.cpp b/modules/tracktion_engine/model/tracks/tracktion_TrackUtils.cpp
+index 8d08a57..f8ae8e0 100644
+--- a/modules/tracktion_engine/model/tracks/tracktion_TrackUtils.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_TrackUtils.cpp
+@@ -272,10 +272,38 @@ void TrackList::sortTracksByType (juce::ValueTree& editState, juce::UndoManager*
+     editState.sort (sorter, um, true);
+ }
+ 
++//==============================================================================
++// Tonkori (patch 0048): a list of tracks or clips is put in order a moment after something was added to it or moved in it. That belongs to
++// the step of Undo it follows: when the command had ended its step by then, the order became a step of its own, without a name, and the
++// first Undo did nothing one could see. The manager has no way to say "still the last step", so its flag is reached for here (naming a
++// private member in an explicit instantiation is allowed)
++namespace
++{
++    template <auto member>
++    struct NewTransactionFlag
++    {
++        friend bool juce::UndoManager::* getNewTransactionFlag()      { return member; }
++    };
++
++    bool juce::UndoManager::* getNewTransactionFlag();
++    template struct NewTransactionFlag<&juce::UndoManager::newTransaction>;
++}
++
++void sortWithinLastTransaction (juce::UndoManager& um, const std::function<void (juce::UndoManager*)>& sort)
++{
++    if (! um.canUndo())
++        return sort (nullptr);
++
++    auto& startsNew = um.*getNewTransactionFlag();
++    const auto wasStartingNew = std::exchange (startsNew, false);
++    sort (&um);
++    startsNew = wasStartingNew;
++}
++
+ void TrackList::handleAsyncUpdate()
+ {
+     if (! edit.isLoading())
+-        sortTracksByType (edit.state, &edit.getUndoManager());
++        sortWithinLastTransaction (edit.getUndoManager(), [this] (juce::UndoManager* um) { sortTracksByType (edit.state, um); });
+ }
+ 
+ //==============================================================================

@@ -49,6 +49,28 @@ The Inspector shows the figures of the chosen notes. Type a pitch as a name, a n
 
 Every edit is a step of the session's own Undo, is saved with the session, and goes with the clip when you copy it, warp it or reverse it. The recording is never changed. What you have not edited plays bit for bit. An export waits until every edit is in.
 
+## Layers under a clip
+
+Select an audio clip and press [[Opt Cmd Y]], or choose {{Clip > Layers}}. Choose Fast or Best and press **Find**. What the clip is made of is looked for in the background, with the models of {{Clip > Separate Stems...}}, and you go on working. The clip shows how far it is along its lower edge. The same key stops it.
+
+Then each layer lies on a lane under the clip: drums, bass, vocals and other, or six of them, and **Rest**, which is what none of the others took. They always add up to the recording. Until you change one the clip plays the recording itself.
+
+| On a lane | |
+|---|---|
+| **M**, **S** | Mute and solo, within the clip |
+| The level | Drag up or down, with Shift finely. A double-click: 0 dB |
+| The pan | Drag sideways. A double-click: the middle |
+| A drag across the lane | Chooses a stretch of that layer. [[Delete]] makes it silent there. The clip gain keys make it louder and softer there |
+| A right-click | As it was, and the commands for all of them |
+
+The figure at the right of the clip's name is how many layers it has. It is lit when one of them is not as it was. A click on it folds the lanes away, or opens them.
+
+Every change is a step of the session's Undo. The layers go with the clip when you copy it, stretch it or turn it round, and the Spectral Editor and the notes work on the clip as its layers leave it. What was found is kept in a **Layers** folder beside the session: another clip of the same recording has its layers at once.
+
+Of a recording longer than ten minutes only the clip's part is taken apart, with ten seconds to both sides.
+
+To mix the layers on strips, choose {{Clip > Layers to Tracks}}.
+
 ## Tonkori Notes, the plug-in
 
 Tonkori Notes is the app's own pitch and timing editor. It shows the voices of a chord and of a mix too, and works in other hosts. Right-click an audio clip and choose **Edit with ARA > Tonkori Notes**. Every note becomes a blob on a piano roll, with its pitch curve drawn through it.

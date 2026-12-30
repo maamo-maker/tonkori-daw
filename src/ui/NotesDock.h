@@ -1288,10 +1288,7 @@ namespace tonkori::ui
         /** The recording as the clip's regions leave it: what the notes are made from. */
         static juce::File sourceOf (te::AudioClipBase& c)
         {
-            if (! tonkori::spectral::isCurrent (c)) return tonkori::spectral::beforeWarp (c);
-            if (const auto l = tonkori::spectral::listOf (c); l.isValid() && l[tonkori::spectral::offsetProp].toString().isNotEmpty())
-                if (const auto f = te::SourceFileReference::findFileFromString (c.edit, l[tonkori::spectral::offsetProp].toString()); f.existsAsFile()) return f;
-            return tonkori::spectral::originalOf (c);
+            return tonkori::spectral::underNotes (c);
         }
 
         void refresh()

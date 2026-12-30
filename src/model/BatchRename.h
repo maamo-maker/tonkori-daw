@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "TempoWarp.h"
+#include "SessionFiles.h"
 
 namespace te = tracktion;
 
@@ -110,13 +111,16 @@ namespace tonkori::rename
         for (auto* t : te::getAudioTracks (edit))
             for (auto* c : t->getClips())
                 if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
-                {
                     if (auto it = fileTo.find (ac->getSourceFileReference().getFile().getFullPathName()); it != fileTo.end())
                         ac->getSourceFileReference().setToFile (it->second, te::SourceFileReference::PathStyle::chooseBest, false);
-                    const auto warpFrom = ac->state.getProperty (tempo::warpSourceProp).toString();
-                    if (auto it = fileTo.find (warpFrom); warpFrom.isNotEmpty() && it != fileTo.end())
-                        ac->state.setProperty (tempo::warpSourceProp, it->second.getFullPathName(), um);
-                }
+        // and so does what was made of it: a warp, a process, the lists of regions, notes and layers
+        session::forEachSource (edit.state, [&] (juce::ValueTree& v, const juce::Identifier& id)
+        {
+            const auto path = v[id].toString();
+            if (id == te::IDs::source || path.isEmpty()) return;
+            if (auto it = fileTo.find (te::SourceFileReference::findFileFromString (edit, path).getFullPathName()); it != fileTo.end())
+                v.setProperty (id, id == tempo::warpSourceProp ? it->second.getFullPathName() : te::SourceFileReference::findPathFromFile (edit, it->second, true), um);
+        });
         return res;
     }
 }

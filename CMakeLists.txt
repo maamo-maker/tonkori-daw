@@ -133,6 +133,7 @@ set(TONKORI_ENGINE_SOURCES
     src/net/Gate.cpp
     src/shared/SharedProject.cpp
     src/spectral/SpectralEdit.cpp
+    src/stems/LayerModel.cpp
     src/net/Fetch.cpp
     src/engine/AudioCodec.cpp)
 if (APPLE)
