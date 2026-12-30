@@ -39,6 +39,7 @@ It comes after #118 (the editor's audit, Quantise and the pencil) and contains i
 - Groups 229 (the editor's speed, and its picture kept piece by piece against one drawn afresh), 230, 8, 43 and 252: pass as before on the Linux box. The six groups together: 441 checks, none failing.
 - The editor driven at random on the Linux box (presses, drags, moves of the pointer, keys, menus, views, sizes, Undo and Redo), 6 runs of 6,000 steps: no fault.
 - Under the address sanitizer on the Linux box: groups 253, 252 and 229, and two such random runs. No report. (Group 229's time limits do not hold there: the sanitizer makes everything some ten times slower.)
+- On the Mac, the first full run: group 253 passed, all 19, and group 229's speed and picture checks with it. Of 4,243 checks in all, one failed: the source's rule that nothing asks juce::String for zero decimals, on two lines that came with #118. They are corrected there and here.
 - Before and after pictures of the editor, drawn with the app's own look and faces, went to the owner with this change.
 
 ## Where it is
