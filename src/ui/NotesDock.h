@@ -61,6 +61,12 @@ namespace tonkori::ui
             for (int k = 0; k < 12; ++k) root.addItem (juce::StringArray { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }[k], k + 1);
             for (int k = 0; k < notes::Scale::types().size(); ++k) type.addItem (notes::Scale::types()[k], k + 1);
             for (auto* c : { &root, &type }) { addAndMakeVisible (c); c->onChange = [this] { scaleChosen(); }; c->setWantsKeyboardFocus (false); }
+            engine.addItem ("Stretcher", 1); engine.addItem ("Voice", 2);
+            engine.setSelectedId (1, juce::dontSendNotification);
+            engine.setTooltip ("What moves this clip's notes to another pitch. Voice: Tonkori's own, for one voice or one instrument at a time. Stretcher: the library, as before");
+            engine.setWantsKeyboardFocus (false);
+            engine.onChange = [this] { engineChosen(); };
+            addAndMakeVisible (engine);
             root.setTooltip ("The key the notes are pulled to. It begins as the key the take is in");
             for (auto* b : { &correct, &quantise, &follow, &large, &close }) { addAndMakeVisible (b); b->setWantsKeyboardFocus (false); }
             correct.setTooltip ("Pulls the chosen notes, or all of them, to the scale");
@@ -106,6 +112,7 @@ namespace tonkori::ui
             for (size_t i = 0; i < list.size(); ++i) if (list[i].id == id) { const auto [a, b] = across (i); const float h = juce::jmax (6.0f, rowHeight()); return { a, yOf (list[i].editedCentre()) - 0.5f * h, b - a, h }; }
             return {};
         }
+        void setEngine (bool voice) { engine.setSelectedId (voice ? 2 : 1, juce::sendNotificationSync); }
         void setTool (Tool t) { button (t)->setToggleState (true, juce::sendNotification); if (hooks.say) hooks.say (button (t)->getButtonText()); }
         void select (std::set<int> ids) { selection = std::move (ids); ++version_; repaint(); }
         void setScale (int key, int kind) { scale.root = key; scale.type = kind; root.setSelectedId (key + 1, juce::dontSendNotification); type.setSelectedId (kind + 1, juce::dontSendNotification); repaint(); }
@@ -414,7 +421,8 @@ namespace tonkori::ui
             root.setBounds (r.removeFromLeft (58)); r.removeFromLeft (4);
             type.setBounds (r.removeFromLeft (juce::jmin (134, juce::jmax (80, r.getWidth() - 220)))); r.removeFromLeft (10);
             correct.setBounds (r.removeFromLeft (108)); r.removeFromLeft (4);
-            quantise.setBounds (r.removeFromLeft (84));
+            quantise.setBounds (r.removeFromLeft (84)); r.removeFromLeft (10);
+            engine.setBounds (r.getWidth() > 90 ? r.removeFromLeft (juce::jmin (104, r.getWidth())) : juce::Rectangle<int>());
             if (! fitted && list.size() > 0) fitPitch();
         }
 
@@ -670,7 +678,7 @@ namespace tonkori::ui
     private:
         Hooks hooks;
         juce::TextButton pitch { "Pitch & Time" }, drift { "Drift" }, vibrato { "Vibrato" }, formant { "Formant" }, level { "Level" }, draw { "Draw" }, inside { "Handles" }, cutter { "Cut" }, hear { "Hear" }, correct { "Correct Pitch..." }, quantise { "Quantise" }, follow { "Follow" }, large { "Larger" }, close { "Close" };
-        juce::ComboBox root, type;
+        juce::ComboBox root, type, engine;
         static constexpr int keysWidth = 54, rulerHeight = 20;
         static int barHeight() { return 36; }
         static constexpr int toolCount = 9;
@@ -1239,6 +1247,20 @@ namespace tonkori::ui
             juce::CallOutBox::launchAsynchronously (std::make_unique<Amount> ([safe = juce::Component::SafePointer<NotesEditor> (this)] (double a) { if (safe != nullptr) safe->quantiseTime (a); }), quantise.getScreenBounds(), nullptr);
         }
 
+        void engineChosen()
+        {
+            auto* c = clip();
+            const int now = engine.getSelectedId() == 2 ? 1 : 0;
+            if (c == nullptr || (found == nullptr && ! notes::listOf (*c).isValid()) || (int) notes::listOf (*c).getProperty (notes::engineProp, 0) == now) return;
+            auto& um = c->edit.getUndoManager();
+            um.beginNewTransaction ("How Notes Are Moved");
+            notes::setNotes (*c, list, &um, &scale);
+            notes::listOf (*c).setProperty (notes::engineProp, now, &um);
+            um.beginNewTransaction();
+            refresh();
+            if (hooks.say) hooks.say (now == 1 ? "This clip's notes are moved by Tonkori's own engine, for one voice" : "This clip's notes are moved by the stretcher");
+        }
+
         void scaleChosen()
         {
             scale.root = juce::jmax (0, root.getSelectedId() - 1); scale.type = juce::jmax (0, type.getSelectedId() - 1);
@@ -1293,6 +1315,7 @@ namespace tonkori::ui
             else if (found != nullptr && found->key.root >= 0) { scale.root = found->key.root; scale.type = found->key.minor ? 2 : 1; }
             root.setSelectedId (scale.root + 1, juce::dontSendNotification);
             type.setSelectedId (scale.type + 1, juce::dontSendNotification);
+            engine.setSelectedId (has && notes::engineIn (l) == notes::Engine::voice ? 2 : 1, juce::dontSendNotification);
             for (auto it = selection.begin(); it != selection.end();) if (indexOf (list, *it) < 0) it = selection.erase (it); else ++it;
             place();
             if (! fitted && ! list.empty() && getHeight() > 0) fitPitch();

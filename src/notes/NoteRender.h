@@ -105,9 +105,9 @@ namespace tonkori::notes
     /** Makes `to`. `last`: a file made before of the same recording, or nothing. Empty when it went well, else why not ("cancelled"). `made` is
         told what is in it. */
     inline juce::String makeFile (const juce::File& from, const Analysis& a, const std::vector<Note>& notes, const MadeFile* last, const juce::File& to, juce::AudioFormatManager& fm,
-                                  const std::function<bool (double)>& go, MadeFile& made)
+                                  const std::function<bool (double)>& go, MadeFile& made, Engine engine = Engine::stretcher)
     {
-        made = { to, from, touched (a, notes) };
+        made = { to, from, touched (a, notes, engine) };
         const auto cannot = [&to] { return to.getFileName() + " could not be written: is the disk full?"; };
         const auto part = to.getSiblingFile (to.getFileName() + ".part");
         to.getParentDirectory().createDirectory();
@@ -144,7 +144,7 @@ namespace tonkori::notes
             const auto next = juce::jmin (anew.size(), done + 32);
             const std::vector<Touched> some (anew.begin() + (std::ptrdiff_t) done, anew.begin() + (std::ptrdiff_t) next);
             const auto progress = 0.5 + 0.5 * (double) done / (double) anew.size();
-            const auto sound = render (source, a, notes, [&go, progress] { return ! go || go (progress); }, &why, &some);
+            const auto sound = render (source, a, notes, [&go, progress] { return ! go || go (progress); }, &why, &some, engine);
             if (sound == nullptr) { part.deleteFile(); return why.isNotEmpty() ? why : juce::String ("cancelled"); }
             for (auto& r : sound->where())
                 for (auto at = r.getStart(); at < r.getEnd(); at += b.getNumSamples())

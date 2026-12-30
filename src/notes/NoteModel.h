@@ -11,7 +11,7 @@
     has a number of its own that stays with it, so what is selected stays selected, and a command can name it. */
 namespace tonkori::notes
 {
-    inline const juce::Identifier noteType ("NOTE"), rootProp ("root"), scaleProp ("scale"), versionProp ("version");
+    inline const juce::Identifier noteType ("NOTE"), rootProp ("root"), scaleProp ("scale"), versionProp ("version"), engineProp ("engine");
 
     constexpr int renderVersion = 1;                   // of how edits are made: files that were made another way are made again
 
@@ -97,6 +97,8 @@ namespace tonkori::notes
     }
 
     inline Scale scaleIn (const juce::ValueTree& list) { Scale s; s.root = juce::jlimit (0, 11, (int) list.getProperty (rootProp, s.root)); s.type = list.getProperty (scaleProp, s.type); return s; }
+
+    inline Engine engineIn (const juce::ValueTree& list) { return (int) list.getProperty (engineProp, 0) == 1 ? Engine::voice : Engine::stretcher; }
 
     inline bool anyEdited (const std::vector<Note>& notes) { return std::any_of (notes.begin(), notes.end(), [] (const Note& n) { return n.edited() || n.copy; }); }
 

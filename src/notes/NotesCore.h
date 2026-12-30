@@ -9,6 +9,7 @@
 #include <rubberband/rubberband/RubberBandStretcher.h>
 #include "util/Crew.h"
 #include "notes/EditedAudio.h"
+#include "notes/Resynth.h"
 #include <set>
 
 /*  Tonkori Notes: the engine behind the note editor (no UI, no plug-in code; tested headless).
@@ -869,6 +870,9 @@ namespace tonkori::notes
     //==============================================================================
     // Rendering
 
+    /** What moves a note to another pitch: the stretching library, or Tonkori's own (Resynth.h), for one voice. */
+    enum class Engine { stretcher = 0, voice = 1 };
+
     /** Edited pitch minus original pitch (semitones) at frame f, and the formant shift. */
     struct PitchPlan
     {
@@ -1362,14 +1366,14 @@ namespace tonkori::notes
 
     /** Where a clip's edits have the sound worked out anew: around every note with a pitch or a time edit, the gaps that take up its move
         with it, and the slides from one note to the next. `to`: where the notes are (placed). In seconds, in order, apart. */
-    inline std::vector<std::pair<double, double>> islandsOf (const Analysis& a, const std::vector<Note>& notes, const std::vector<std::pair<double, double>>& to, double total)
+    inline std::vector<std::pair<double, double>> islandsOf (const Analysis& a, const std::vector<Note>& notes, const std::vector<std::pair<double, double>>& to, double total, Engine engine = Engine::stretcher)
     {
         const auto slides = slidesOf (a, notes);
         std::vector<std::pair<double, double>> reach (notes.size(), { 1.0e12, -1.0 });         // of each note's slides
         for (auto& s : slides)
             for (size_t k : { s.left, s.left + 1 }) { reach[k].first = juce::jmin (reach[k].first, a.frameTime (s.from)); reach[k].second = juce::jmax (reach[k].second, a.frameTime (s.to)); }
         std::vector<std::pair<double, double>> islands;
-        const double pad = 0.06;
+        const double pad = engine == Engine::voice ? 0.12 : 0.06;                   // (the voice's harmonics turn back to where they were in the note that follows)
         for (size_t i = 0; i < notes.size(); ++i)
         {
             const auto& n = notes[i];
@@ -1435,13 +1439,13 @@ namespace tonkori::notes
 
     /** The stretches the edits change (islands, notes at another level, copies), each a render of its own: with all of them known, a new edit
         makes only those that are not there yet. */
-    inline std::vector<Touched> touched (const Analysis& a, const std::vector<Note>& list)
+    inline std::vector<Touched> touched (const Analysis& a, const std::vector<Note>& list, Engine engine = Engine::stretcher)
     {
         const double total = (double) a.numSamples / a.sampleRate;
         const auto [notes, copies] = apartOf (list);
         const auto to = placed (notes, total), put = placed (copies, total);
         std::vector<Touched> all;
-        for (auto& [s, e] : islandsOf (a, notes, to, total)) all.push_back ({ s, e, 0 });
+        for (auto& [s, e] : islandsOf (a, notes, to, total, engine)) all.push_back ({ s, e, 0 });
         for (size_t i = 0; i < notes.size(); ++i)
             if (notes[i].levelEdited() && to[i].second > to[i].first) all.push_back ({ juce::jmax (0.0, to[i].first - 0.006), juce::jmin (total, to[i].second + 0.006), 0 });
         for (auto& [s, e] : put) all.push_back ({ juce::jmax (0.0, s - 0.012), juce::jmin (total, e + 0.012), 0 });
@@ -1460,6 +1464,7 @@ namespace tonkori::notes
         {
             juce::uint64 h = 14695981039346656037ull;
             auto mix = [&h] (double v) { juce::uint64 b; std::memcpy (&b, &v, 8); h = (h ^ b) * 1099511628211ull; h ^= h >> 29; };
+            if (engine != Engine::stretcher) mix ((double) engine);
             const auto mixAll = [&mix] (const Note& n)
             {
                 for (double v : { n.start, n.end, n.centre, (double) n.firstFrame, (double) n.lastFrame, n.pitchOffset, n.driftAmount, n.modulationAmount, n.formantShift, n.gainDb,
@@ -1481,10 +1486,74 @@ namespace tonkori::notes
         return joined;
     }
 
+    /** The pitch that was sung at every frame, in Hz, held through the holes in a note: 0 where there is none. */
+    inline std::vector<double> sungLine (const Analysis& a, const std::vector<Note>& notes)
+    {
+        std::vector<double> hz (a.frames.size(), 0.0);
+        for (size_t i = 0; i < a.frames.size(); ++i) if (a.frames[i].midi > 0) hz[i] = midiToHz (a.frames[i].midi);
+        for (auto& n : notes)
+        {
+            const int s = juce::jmax (0, n.firstFrame), e = juce::jmin ((int) a.frames.size() - 1, n.lastFrame);
+            const auto line = wholeLine (a, s, e, n.centre - n.seat);
+            for (int f = s; f <= e; ++f) hz[(size_t) f] = midiToHz (line[(size_t) (f - s)]);
+        }
+        // an s inside a note has none
+        for (auto& [h0, h1] : a.hisses)
+            for (int f = a.frameAt (h0); f <= a.frameAt (h1) && f < (int) hz.size(); ++f) if (a.frames[(size_t) f].midi <= 0) hz[(size_t) f] = 0;
+        return hz;
+    }
+
+    /** One stretch at its new pitch, by Resynth. `moved`: the sound with its notes in their places, which is `source` itself unless `warped`. */
+    enum class Reached { done, notOneVoice, stopped, diskFull };
+    template <typename Splice>
+    inline Reached moveVoice (const DiskAudio& source, const DiskAudio& moved, bool warped, juce::int64 s0, juce::int64 len, double is, const Analysis& a, const TimeMap& back, const PitchPlan& pitch,
+                              const std::vector<double>& sung, const KeepGoing& keepGoing, const Splice& splice, juce::String*)
+    {
+        const double fs = source.getRate();
+        const int nch = source.getNumChannels(), margin = (int) (0.12 * fs), piece = 16384, n = (int) len;
+        std::vector<std::vector<double>> x ((size_t) nch, std::vector<double> ((size_t) (n + 2 * margin), 0.0));
+        juce::AudioBuffer<float> b (nch, piece);
+        const auto fetch = [&] (const DiskAudio& from, juce::int64 at, int into, int count)
+        {
+            for (int k = 0; k < count; k += piece)
+            {
+                const int m = juce::jmin (piece, count - k), skip = (int) juce::jlimit ((juce::int64) 0, (juce::int64) m, -(at + k));      // (nothing is before the beginning)
+                if (m > skip && ! from.read (at + k + skip, m - skip, b)) return false;
+                for (int c = 0; c < nch; ++c) for (int i = 0; i < m - skip; ++i) x[(size_t) c][(size_t) (into + k + skip + i)] = b.getSample (c, i);
+            }
+            return true;
+        };
+        if (! fetch (source, s0 - margin, 0, margin) || ! fetch (moved, warped ? 0 : s0, margin, n) || ! fetch (source, s0 + len, margin + n, margin)) return Reached::diskFull;
+
+        const auto frame = [&] (double s) { return (back.map (is + (s - margin) / fs) * a.sampleRate - a.window / 2) / a.hop; };
+        const auto line = [&] (const std::vector<float>& v, double s) { const double f = frame (s); const int k = (int) std::floor (f); return k >= 0 && k + 1 < (int) v.size() ? v[(size_t) k] + (f - k) * (v[(size_t) k + 1] - v[(size_t) k]) : 0.0; };
+        Resynth::Plan plan;
+        plan.hertz = [&] (double s)
+        {
+            const double f = frame (s);
+            const int k = (int) std::floor (f);
+            if (k < 0 || k + 1 >= (int) sung.size()) return 0.0;
+            const double u = sung[(size_t) k], v = sung[(size_t) k + 1];
+            return u > 0 && v > 0 ? u + (f - k) * (v - u) : f - k < 0.5 ? u : v;
+        };
+        plan.semitones = [&] (double s) { return line (pitch.shift, s); };
+        plan.formant = [&] (double s) { return line (pitch.formant, s); };
+        double voice = 0;
+        if (! Resynth::run (x, fs, plan, margin, margin + n, keepGoing, &voice)) return Reached::stopped;
+        if (voice < 0.7) return Reached::notOneVoice;                                 // (one voice is 0.95 and more of its sound, and two at once 0.6)
+        for (int k = 0; k < n; k += piece)
+        {
+            const int m = juce::jmin (piece, n - k);
+            for (int c = 0; c < nch; ++c) for (int i = 0; i < m; ++i) b.setSample (c, i, (float) x[(size_t) c][(size_t) (margin + k + i)]);
+            if (! splice (b, m)) return Reached::diskFull;
+        }
+        return Reached::done;
+    }
+
     /** Renders the edits of a clip of any length. Null when `keepGoing` stopped it or, with `why`, when the disk is full. `only`: nothing
         but what lies in these stretches (of `touched`). */
     inline std::shared_ptr<const EditedAudio> render (std::shared_ptr<const DiskAudio> audio, const Analysis& a, const std::vector<Note>& list,
-                                                      const KeepGoing& keepGoing = {}, juce::String* why = nullptr, const std::vector<Touched>* only = nullptr)
+                                                      const KeepGoing& keepGoing = {}, juce::String* why = nullptr, const std::vector<Touched>* only = nullptr, Engine engine = Engine::stretcher)
     {
         const auto [notes, copies] = apartOf (list);
         const auto wanted = [only] (double s, double e) { return only == nullptr || std::any_of (only->begin(), only->end(), [s, e] (const Touched& t) { return s < t.end && e > t.start; }); };
@@ -1501,7 +1570,8 @@ namespace tonkori::notes
         const auto to = placed (notes, (double) total / fs);
         const auto back = time.inverted();
 
-        const auto islands = islandsOf (a, notes, to, (double) total / fs);
+        const auto islands = islandsOf (a, notes, to, (double) total / fs, engine);
+        const auto sung = engine == Engine::voice ? sungLine (a, notes) : std::vector<double>();
 
         const int fade = (int) (0.010 * fs);
         constexpr int piece = 16384;
@@ -1558,6 +1628,15 @@ namespace tonkori::notes
             // 2. pitch: realtime-mode stretcher driven by the pitch curve, looked up through the time map
             bool anyPitch = false;
             for (int f = a.frameAt (is), last = a.frameAt (ie); f <= last && f < (int) pitch.shift.size(); ++f) if (pitch.shift[(size_t) f] != 0.0f || pitch.formant[(size_t) f] != 0.0f) { anyPitch = true; break; }
+            if (anyPitch && engine == Engine::voice && a.fine && len <= (juce::int64) (90.0 * fs))
+            {
+                // Tonkori's own: the voice taken apart, its harmonics moved (Resynth.h)
+                const auto reached = moveVoice (source, moved, warped != nullptr, s0, len, is, a, back, pitch, sung, keepGoing, splice, why);
+                if (reached == Reached::stopped) return {};
+                if (reached == Reached::diskFull) return full();
+                if (reached == Reached::done) continue;
+                // (not one voice: the stretcher does it)
+            }
             if (anyPitch)
             {
                 RB rb ((size_t) fs, (size_t) nch, RB::OptionProcessRealTime | RB::OptionEngineFiner | RB::OptionFormantPreserved
@@ -1731,7 +1810,7 @@ namespace tonkori::notes
             double begins = n.start;
             if (longer || ! n.inside.empty()) { begins = juce::jlimit (0.0, juce::jmax (0.0, (double) total / fs - is), n.start); n.newStart = begins; n.newEnd = begins + is; }
             std::shared_ptr<const EditedAudio> own;
-            if (n.edited()) { own = render (audio, a, { n }, keepGoing, why); if (own == nullptr) return {}; }
+            if (n.edited()) { own = render (audio, a, { n }, keepGoing, why, nullptr, engine); if (own == nullptr) return {}; }
             const auto from = (juce::int64) std::llround (begins * fs), at0 = (juce::int64) std::llround (s * fs), many = (juce::int64) std::llround (is * fs);
             for (auto k = -(juce::int64) fade; k < many + fade; k += piece)
             {
@@ -1763,12 +1842,12 @@ namespace tonkori::notes
     }
 
     /** The same for audio that is in memory: a buffer the size of `source`; untouched regions are exact copies. */
-    inline juce::AudioBuffer<float> render (const juce::AudioBuffer<float>& source, double fs, const Analysis& a, const std::vector<Note>& notes)
+    inline juce::AudioBuffer<float> render (const juce::AudioBuffer<float>& source, double fs, const Analysis& a, const std::vector<Note>& notes, Engine engine = Engine::stretcher)
     {
         juce::AudioBuffer<float> out;
         out.makeCopyOf (source);
         if (const auto disk = onDisk (source, fs); disk != nullptr)
-            if (const auto e = render (disk, a, notes); e != nullptr) e->read (0, out.getNumSamples(), out);
+            if (const auto e = render (disk, a, notes, {}, nullptr, nullptr, engine); e != nullptr) e->read (0, out.getNumSamples(), out);
         return out;
     }
 

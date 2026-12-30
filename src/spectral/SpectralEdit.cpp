@@ -134,7 +134,7 @@ namespace tonkori::spectral
     static juce::String markOfNotes (const juce::File& from, const juce::ValueTree& list)
     {
         juce::MemoryOutputStream s;
-        s << from.getFullPathName() << "|" << juce::String (from.getSize()) << "|" << notes::detectorVersion << "|" << notes::renderVersion;
+        s << from.getFullPathName() << "|" << juce::String (from.getSize()) << "|" << notes::detectorVersion << "|" << notes::renderVersion << (notes::engineIn (list) == notes::Engine::voice ? "|voice 1" : "");
         // all of them (where a moved note stops is its neighbour's doing), and all that is saved of each: what is added to a note later is in it
         for (auto& n : notes::notesIn (list))
         {
@@ -232,7 +232,7 @@ namespace tonkori::spectral
             if (wrong.isEmpty() && step[1])
             {
                 if (const auto what = found->find (job->to, [&go] { return go (0.0); }))
-                    wrong = notes::makeFile (job->to, what->all.analysis, notes::notesIn (job->notes), before.get(), job->sung, fm, go, *made);
+                    wrong = notes::makeFile (job->to, what->all.analysis, notes::notesIn (job->notes), before.get(), job->sung, fm, go, *made, notes::engineIn (job->notes));
                 else wrong = stop.load() || over.load() ? juce::String ("cancelled") : job->to.getFileName() + " could not be read.";
                 ++past;
             }
