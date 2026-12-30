@@ -32,10 +32,13 @@ namespace tonkori::midiedit
                 addAndMakeVisible (b);
             }
             const char* toolNames[] = { "Select", "Draw", "Erase", "Split" };
-            const char* toolTips[] = { "Select, move, resize (1). Opt-drag duplicates. Cmd-click draws.", "Draw notes (2)", "Erase notes (3)", "Split notes (4)" };
+            const char* toolTips[] = { "Select, move, resize (1). Opt-drag duplicates. Cmd-click draws.", "The pencil: draw notes (B, or 2). A click draws a note one grid step long.", "Erase notes (3)", "Split notes (4)" };
+            const char* toolIds[] = { "midi.tool.select", "midi.tool.draw", "midi.tool.erase", "midi.tool.split" };
             for (int i = 0; i < 4; ++i)
             {
-                auto* b = toolButtons.add (new juce::TextButton (toolNames[i]));
+                auto* b = toolButtons.add (new GlyphButton (toolNames[i]));
+                b->setComponentID (toolIds[i]);
+                if ((Tool) i == Tool::draw) b->glyph = [] (juce::Graphics& g, juce::Rectangle<float> box, juce::Colour ink) { pencil::draw (g, box, ink); };
                 b->setClickingTogglesState (true);
                 b->setRadioGroupId (12);
                 b->setWantsKeyboardFocus (false);
@@ -393,10 +396,14 @@ namespace tonkori::midiedit
         {
             for (auto* c : more)
                 if (c != nullptr) state.open (*c);
+            shownOthers = (int) state.others.size();
             layoutViews();
             state.changed();
         }
 
+        /** The host's: the editor's clip has left the session (deleted, its track deleted, its making undone) and no other
+            open clip could take its place. The editor touches nothing from then on; its dock and its window close it. */
+        std::function<void()> onGone;
         /** The host's: move the editor between its dock and a window. */
         std::function<void()> onPopOut;
         /** The host's: Cmd-Opt-E, the docked editor larger or back. */
@@ -416,6 +423,15 @@ namespace tonkori::midiedit
             });
         }
 
+        void paintOverChildren (juce::Graphics& g) override
+        {
+            if (! state.gone()) return;
+            // (seen only where nothing closes the editor: its dock and its window do, a message after the clip left)
+            g.fillAll (colours::panel.withAlpha (0.82f));
+            g.setColour (colours::text);
+            g.setFont (15.0f);
+            g.drawFittedText ("This clip is no longer in the session. Edit > Undo brings it back.", getLocalBounds().reduced (20), juce::Justification::centred, 2);
+        }
         void paint (juce::Graphics& g) override
         {
             if (! relief::on())
@@ -450,10 +466,11 @@ namespace tonkori::midiedit
             struct Part { juce::Component* c; int width, gap, rank; bool fromRight; };       // rank: the higher, the sooner it goes under the button
             std::vector<Part> parts;
             parts.push_back ({ &panelButton, 52, 6, 5, false });
-            for (int i = 0; i < viewButtons.size(); ++i) parts.push_back ({ viewButtons[i], 74, i + 1 < viewButtons.size() ? 1 : 9, 1, false });
-            for (int i = 0; i < toolButtons.size(); ++i) parts.push_back ({ toolButtons[i], 54, i + 1 < toolButtons.size() ? 1 : 9, 3, false });
+            for (int i = 0; i < viewButtons.size(); ++i) parts.push_back ({ viewButtons[i], 74, i + 1 < viewButtons.size() ? 1 : 8, 1, false });
+            // (the tools, the pencil among them, are never under the button at the toolbar's end: rank 1, as the views)
+            for (int i = 0; i < toolButtons.size(); ++i) parts.push_back ({ toolButtons[i], (Tool) i == Tool::draw ? 64 : 54, i + 1 < toolButtons.size() ? 1 : 8, 1, false });
             parts.push_back ({ &gridBox, 92, 3, 4, false });
-            parts.push_back ({ &snapButton, 46, 8, 6, false });
+            parts.push_back ({ &snapButton, 46, 7, 6, false });
             parts.push_back ({ &quantiseButton, 72, 3, 7, false });
             parts.push_back ({ &quantiseBox, 92, 8, 8, false });
             parts.push_back ({ &keyBox, 54, 3, 12, false });
@@ -494,6 +511,7 @@ namespace tonkori::midiedit
         /** Live 12's keys in its MIDI note editor, and a few from Logic and Cubase where Live has none. */
         bool keyPressed (const juce::KeyPress& k) override
         {
+            if (state.gone()) return false;                 // (its clip is no longer in the session: nothing is touched)
             // several clips open: what is done to notes is done in each clip that has some selected (or in all, when none is)
             if (state.edited().size() > 1 && worksOnNotes (k))
             {
@@ -1064,7 +1082,8 @@ namespace tonkori::midiedit
         DrumLabels drumLabels;
         DrumGrid drums;
         ScoreView score;
-        juce::OwnedArray<juce::TextButton> viewButtons, toolButtons;
+        juce::OwnedArray<juce::TextButton> viewButtons;
+        juce::OwnedArray<GlyphButton> toolButtons;
         juce::ComboBox gridBox, keyBox, scaleBox, laneBox;
         static constexpr int freeId = 100;           // the grid menu's Free: Snap off
         static constexpr int adaptiveId = 101;       // and its Adaptive: the grid follows the zoom
@@ -1236,6 +1255,14 @@ namespace tonkori::midiedit
 
         void changeListenerCallback (juce::ChangeBroadcaster*) override
         {
+            if (shownOthers != (int) state.others.size()) { shownOthers = (int) state.others.size(); layoutViews(); }      // (a clip that left the session left the editor)
+            if (const bool g = state.gone(); g != shownGone)
+            {
+                shownGone = g;
+                setInterceptsMouseClicks (! g, ! g);            // the mouse reaches nothing of an editor whose clip is gone
+                repaint();
+                if (g && onGone) onGone();                      // (the host closes it a message later, not from inside this)
+            }
             const auto redraw = state.takeRedraw();
             auto show = [&] (auto& view) { if (view.isVisible()) { if (redraw.everything) view.refreshAll(); else view.refresh(); } };
             show (clipBars); show (overview); show (ruler); show (chordStrip); show (keys); show (grid); show (drums);
@@ -1368,6 +1395,8 @@ namespace tonkori::midiedit
         Chopped chopped;
         juce::String typed;                          // a velocity being typed
         bool scoreEntryPlaced = false;               // the score's place for the next note has been put in the clip
+        int shownOthers = 0;                         // how many clips beside the one in front the layout was made for
+        bool shownGone = false;                      // the editor shows that its clip has left the session
         te::MidiNote* steppedTo = nullptr;           // the note Opt and an arrow went to last (compared, never read)
         double extendFrom = 0.0;                     // where Shift with the arrows began to select time
         struct HeldKey { int key = 0; Tool tool = Tool::select; bool focus = false; double since = 0.0; } keyHeld;
@@ -1506,6 +1535,9 @@ namespace tonkori::midiedit
             m.addSeparator();
             m.addSubMenu (gridTitle(), gridMenu());
             m.addSeparator();
+            // the pencil: the Draw tool, on and off from here as from its button and from B
+            m.addItem ("Pencil: draw notes  (B)", true, state.tool == Tool::draw, [this] { chooseTool (state.tool == Tool::draw ? Tool::select : Tool::draw); state.changed(); });
+            m.addSeparator();
 
             len.addItem ("Legato  (L)", run ("Legato", [] (auto& cl, auto& s) { mt::legato (cl, s); }));
             len.addItem ("Legato with a little overlap", run ("Legato", [] (auto& cl, auto& s) { mt::legato (cl, s, 0.03); }));
@@ -1643,10 +1675,25 @@ namespace tonkori::midiedit
         void setEditor (std::unique_ptr<MidiEditor> e)
         {
             editor = std::move (e);
-            if (editor != nullptr) { addAndMakeVisible (*editor); editor->setDocked (true); }
+            if (editor != nullptr)
+            {
+                addAndMakeVisible (*editor);
+                editor->setDocked (true);
+                editor->onGone = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<ClipDock> (this)] { if (safe != nullptr) safe->closeGone(); }); };
+            }
             resized();
         }
         MidiEditor* getEditor() const { return editor.get(); }
+
+        /** The editor's clip has left the session: the dock closes, as the host closes it, and the host lays itself out
+            again. (It stayed open on a clip that was no longer there.) */
+        void closeGone()
+        {
+            if (editor == nullptr || ! editor->getState().gone()) return;        // (back meanwhile)
+            setVisible (false);
+            setEditor (nullptr);
+            if (auto* host = getParentComponent()) host->resized();
+        }
 
         /** The host's: the dock asks for a height (it is dragged). */
         std::function<void (int)> onHeightChange;
@@ -1706,6 +1753,7 @@ namespace tonkori::midiedit
                 editor = new MidiEditor (clip, v);
                 editor->setDocked (false);
                 editor->onPopOut = [this] { if (dock) juce::MessageManager::callAsync ([d = dock] { d(); }); };
+                editor->onGone = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MidiEditorWindow> (this)] { if (safe != nullptr) safe->closeGone(); }); };
                 setContentOwned (editor, false);
                 editor->fitOnOpen();
             }
@@ -1717,6 +1765,15 @@ namespace tonkori::midiedit
         }
 
         void closeButtonPressed() override { setVisible (false); }
+
+        /** The editor's clip has left the session: the window closes and lets the clip go. */
+        void closeGone()
+        {
+            if (editor == nullptr || ! editor->getState().gone()) return;        // (back meanwhile)
+            setVisible (false);
+            editor = nullptr;
+            clearContentComponent();
+        }
 
         te::MidiClip* getClip() const { return editor != nullptr ? editor->getClip() : nullptr; }
         MidiEditor* getEditor() const { return editor; }

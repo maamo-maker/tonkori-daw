@@ -27,6 +27,91 @@ namespace tonkori::midiedit
     using namespace tonkori::ui;
     namespace mt = tonkori::midi;
 
+    /** The pencil of the Draw tool: on its button, and the pointer over the notes while it is on. Its tip is at the lower
+        left, where it draws. (The owner, 30 Dec 2026: "make sure the pencil / draw function is present in the midi editor
+        interface". The tool was there as a word, Draw, with a crosshair for a pointer.) */
+    namespace pencil
+    {
+        struct Shape { juce::Path body, marks, lead; };
+        inline Shape shape (juce::Rectangle<float> box)
+        {
+            const float size = juce::jmin (box.getWidth(), box.getHeight()), k = 0.70710678f;
+            const juce::Point<float> at (box.getCentreX() - size * 0.5f, box.getCentreY() - size * 0.5f);
+            // along the pencil from its tip (0.06, 0.94) up to the right; across it, half its width
+            auto p = [&] (float along, float across) { return at + juce::Point<float> (0.06f + (along + across) * k, 0.94f - (along - across) * k) * size; };
+            const float half = 0.135f, cone = 0.30f, band = 0.88f, end = 1.10f;
+            Shape s;
+            s.body.startNewSubPath (p (0.0f, 0.0f));
+            s.body.lineTo (p (cone, half)); s.body.lineTo (p (end, half)); s.body.lineTo (p (end, -half)); s.body.lineTo (p (cone, -half));
+            s.body.closeSubPath();
+            s.marks.startNewSubPath (p (cone, half)); s.marks.lineTo (p (cone, -half));
+            s.marks.startNewSubPath (p (band, half)); s.marks.lineTo (p (band, -half));
+            s.lead.addTriangle (p (0.0f, 0.0f), p (0.12f, 0.054f), p (0.12f, -0.054f));
+            return s;
+        }
+        /** Thin strokes in one ink, as the app's other small drawings are. */
+        inline void draw (juce::Graphics& g, juce::Rectangle<float> box, juce::Colour ink)
+        {
+            const auto s = shape (box);
+            g.setColour (ink);
+            g.strokePath (s.body, juce::PathStrokeType (1.15f, juce::PathStrokeType::mitered));
+            g.strokePath (s.marks, juce::PathStrokeType (1.0f));
+            g.fillPath (s.lead);
+        }
+        /** The pointer: light with a dark edge, to be seen on any ground; it points with its tip. */
+        inline juce::MouseCursor cursor()
+        {
+            static const juce::MouseCursor made = []
+            {
+                constexpr int points = 24;
+                constexpr float scale = 2.0f;
+                juce::Image img (juce::Image::ARGB, (int) (points * scale), (int) (points * scale), true);
+                {
+                    juce::Graphics g (img);
+                    g.addTransform (juce::AffineTransform::scale (scale));
+                    const auto s = shape (juce::Rectangle<float> (1.5f, 1.5f, (float) points - 3.0f, (float) points - 3.0f));
+                    g.setColour (juce::Colours::white);
+                    g.fillPath (s.body);
+                    g.setColour (juce::Colour (0xff101010));
+                    g.strokePath (s.body, juce::PathStrokeType (1.4f, juce::PathStrokeType::mitered));
+                    g.strokePath (s.marks, juce::PathStrokeType (1.1f));
+                    g.fillPath (s.lead);
+                }
+                const auto tip = shape (juce::Rectangle<float> (1.5f, 1.5f, (float) points - 3.0f, (float) points - 3.0f)).body.getPointAlongPath (0.0f);
+                return juce::MouseCursor (juce::ScaledImage (img, scale), tip.roundToInt());
+            }();
+            return made;
+        }
+    }
+
+    /** A button with a small drawing before its word (the pencil on Draw). Its plate and its word are the theme's. */
+    class GlyphButton : public juce::TextButton
+    {
+    public:
+        using juce::TextButton::TextButton;
+        std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)> glyph;
+        static constexpr int mark = 12, gap = 4;
+
+        void paintButton (juce::Graphics& g, bool over, bool down) override
+        {
+            if (! glyph) { juce::TextButton::paintButton (g, over, down); return; }
+            auto& look = getLookAndFeel();
+            look.drawButtonBackground (g, *this, findColour (getToggleState() ? buttonOnColourId : buttonColourId), over, down);
+            {
+                juce::Graphics::ScopedSaveState keep (g);
+                g.setOrigin ((mark + gap) / 2, 0);                  // the word a little to the right: the drawing and it are centred together
+                look.drawButtonText (g, *this, over, down);
+            }
+            // the drawing in the word's own ink (the theme's: chosen by contrast on a lit button)
+            const auto seen = colours::panel.overlaidWith (getToggleState() ? findColour (buttonOnColourId) : findColour (buttonColourId));
+            auto ink = getToggleState() ? colours::onFill (seen) : findColour (textColourOffId);
+            if (! getToggleState() && contrastRatio (ink, seen) < 3.0) ink = colours::onFill (seen);
+            const float word = juce::GlyphArrangement::getStringWidth (look.getTextButtonFont (*this, getHeight()), getButtonText());
+            const float wordX = ((float) getWidth() - word) * 0.5f + (float) ((mark + gap) / 2);
+            glyph (g, { wordX - (float) (gap + mark), ((float) getHeight() - (float) mark) * 0.5f - 0.5f, (float) mark, (float) mark }, ink);
+        }
+    };
+
     enum class Tool { select, draw, erase, split };
     enum class View { piano, drums, score };
 
@@ -51,8 +136,16 @@ namespace tonkori::midiedit
             // the grid as this clip had it when it was last open (midi/MidiGrid.h)
             if (const auto had = mt::GridMemory::get().of (c)) { gridIndex = mt::clampedGrid (had->index); snap = had->snap; adaptive = had->adaptive; adaptiveStep = had->adaptiveStep; }
             keptGrid = gridChoice();
+            left = ! inSession (c);
         }
         ~EditorState() override { for (auto* v : listened) v->removeListener (this); }
+
+        /** Whether a clip is in the session: its state hangs under the session's. Deleting the clip or its track, or
+            undoing its making, takes it out; the engine keeps the object for as long as anything holds it. */
+        bool inSession (te::MidiClip& c) const { return c.state.getRoot() == edit.state; }
+        /** The clip in front has left the session, and no other open clip could take its place. The editor then touches
+            nothing: its host closes it (MidiEditor::onGone). Should the clip come back first (Undo), it works again. */
+        bool gone() const { return left; }
 
         te::MidiClip::Ptr clip;                       // the clip in front: the one being edited
         std::vector<te::MidiClip::Ptr> others;        // Live 11/12 multi-clip editing: the other clips opened with it
@@ -330,7 +423,7 @@ namespace tonkori::midiedit
         /** The mouse's: every view shows what this event changed now, not a message or two later. */
         void showNow()
         {
-            if (isUpdatePending()) { cancelPendingUpdate(); dropVanishedFromSelection(); }
+            if (isUpdatePending()) { cancelPendingUpdate(); if (std::exchange (sessionCheck, false)) checkSession(); dropVanishedFromSelection(); }
             sendSynchronousChangeMessage();
         }
         /** What a message asks of the views beside the notes they find changed themselves. */
@@ -352,6 +445,7 @@ namespace tonkori::midiedit
         void open (te::MidiClip& c)
         {
             if (&c == clip.get() || others.size() >= 7 || std::any_of (others.begin(), others.end(), [&c] (auto& o) { return o.get() == &c; })) return;
+            if (! inSession (c)) return;                        // (a clip that has left the session is not worked on: checkSession)
             others.push_back (&c);
             listenTo (c);
             changed();
@@ -666,6 +760,45 @@ namespace tonkori::midiedit
             for (auto* v : listened) if (*v == c.state) return;
             listened.add (new juce::ValueTree (c.state))->addListener (this);
         }
+        void listenNoMore (te::MidiClip& c)
+        {
+            for (int i = listened.size(); --i >= 0;)
+                if (*listened.getUnchecked (i) == c.state) { listened.getUnchecked (i)->removeListener (this); listened.remove (i); }
+        }
+
+        /** A clip that has left the session is let go. (The editor stayed open on it: what was drawn went into a clip
+            that plays nowhere. With the clip's making undone the engine has no note list for it and hands out one that
+            all such clips share: notes went into that, one deleted there stayed among the selected, and the first note
+            drawn ended what Redo could bring back, the clip with it.) One of the others leaves the editor; the one in
+            front gives its place to another, and with no other the editor is gone() until its clip is back.
+            Asked a message after the change: a clip moved to another track is out and in again within one. */
+        bool left = false, sessionCheck = false;
+        void checkSession()
+        {
+            if (clip == nullptr) return;
+            for (auto it = others.begin(); it != others.end();)
+            {
+                if (*it == nullptr || ! inSession (**it)) { if (*it != nullptr) listenNoMore (**it); it = others.erase (it); }
+                else ++it;
+            }
+            if (! inSession (*clip) && ! others.empty())
+            {
+                const auto was = clip;
+                setForeground (*others.front());                // (the one that left is now among the others)
+                others.erase (std::remove_if (others.begin(), others.end(), [&was] (const te::MidiClip::Ptr& o) { return o == was; }), others.end());
+                listenNoMore (*was);
+            }
+            const bool out = ! inSession (*clip);
+            if (out && ! left) { selected.clear(); picked = Held::none; hoverClip = nullptr; ++removals; dragEnd(); }
+            left = out;
+            ++notesVersion;
+            redraw.everything = true;
+        }
+        void valueTreeParentChanged (juce::ValueTree&) override
+        {
+            sessionCheck = true;
+            triggerAsyncUpdate();
+        }
         std::unique_ptr<te::TransportControl::ReallocationInhibitor> held;
         struct Rest : juce::Timer
         {
@@ -714,6 +847,7 @@ namespace tonkori::midiedit
         }
         void handleAsyncUpdate() override
         {
+            if (std::exchange (sessionCheck, false)) checkSession();
             dropVanishedFromSelection();
             sendSynchronousChangeMessage();         // (already a message later than the change: not another)
         }
@@ -2108,7 +2242,7 @@ namespace tonkori::midiedit
             auto* n = noteAt (e.position);
             if (s.focus && ! s.others.empty()) if (auto* o = n == nullptr ? otherClipAt (e.position) : nullptr; o != s.hoverClip) { s.hoverClip = o; repaint(); }
             if (const int g = n != nullptr ? notevar::groupOf (*n) : 0; g != s.hoverGroup) { s.hoverGroup = g; repaint(); }      // the whole group is lit
-            if (s.tool == Tool::draw)       setMouseCursor (juce::MouseCursor::CrosshairCursor);
+            if (s.tool == Tool::draw)       setMouseCursor (pencil::cursor());
             else if (s.tool == Tool::erase) setMouseCursor (juce::MouseCursor::PointingHandCursor);
             else if (s.tool == Tool::split) setMouseCursor (juce::MouseCursor::IBeamCursor);
             else if (n != nullptr)

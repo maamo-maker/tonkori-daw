@@ -18,11 +18,15 @@ To start from nothing, right-click empty space on a track and choose **New MIDI 
 
 The editor opens **docked under the arrangement**, fitted to the clip. **Window** pops it out and **Dock** puts it back.
 
+When its clip is deleted, the editor closes. **Edit > Undo** brings the clip back; double-click it to open it again. With several clips open, the one deleted leaves the editor and the others stay.
+
 ## The piano roll
 
 <figure class="wide" data-shot="part-midi-roll"><figcaption>The piano roll, in a window of its own.</figcaption></figure>
 
-Tools: Select, Draw, Erase and Split. [[B]] is Draw and [[E]] is Split; press for the tool and again to go back, or hold the key and the tool lasts as long as you hold it.
+Tools: Select, Draw, Erase and Split. They are on the bar at any width. **Draw is the pencil**: its button bears one, and while it is on the pointer over the notes is a pencil that draws with its tip. **Pencil** in the notes' right-click turns it on and off.
+
+[[B]] is Draw and [[E]] is Split; press for the tool and again to go back, or hold the key and the tool lasts as long as you hold it.
 
 | To | Do this |
 |---|---|
@@ -114,7 +118,7 @@ What you do to notes happens in every clip that has some selected: moving, trans
 |---|---|
 | Notes | Shows and hides the panel at the left |
 | Piano Roll, Drums, Score | The three faces of the same clip |
-| Select, Draw, Erase, Split | The tools |
+| Select, Draw, Erase, Split | The tools. Draw is the pencil |
 | Grid | From 8 bars to 1/64, with triplets and dotted values of 1/2 to 1/64; **Adaptive**, which follows the zoom; or **Free**. Drawing, moving and the drum steps use it. A bar is a bar in any metre |
 | Snap | Notes land on the grid. Hold [[Cmd]] while you drag to move freely |
 | Quantise, and the box beside it | The button quantises the selected notes, or all of them. The box says to what: **Grid**, the editor's own grid, or a value of its own from 1 bar to 1/64, with triplets and dotted values |

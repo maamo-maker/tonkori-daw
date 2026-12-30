@@ -1,4 +1,5 @@
 // Included by Robot.inc among the right-click steps, while the MIDI editor is open (before "Close the MIDI editor").
+// Its last step leaves the editor closed (its clip deleted, then brought back): the step after it closes it in any case.
 // The owner, 30 Dec 2026: quantise and grid choices as in the editor he works in every day, and Quantise and Humanise
 // on the right-click. In the app, as a hand does it: a right-click on a note, an item chosen, the toolbar read.
 {
@@ -113,4 +114,50 @@
            st.humanise = {};
            return gridSaid->joinIntoString ("; ");
        }, 500);
+
+    // The owner, 30 Dec 2026: "make sure the pencil / draw function is present in the midi editor interface".
+    S ("The pencil: the toolbar's Draw button turns Draw on; the notes' right-click has Pencil, which turns it off", [this, gridSaid]
+       {
+           gridSaid->clear();
+           auto buttons = allById ("midi.tool.draw");
+           auto* draw = buttons.isEmpty() ? nullptr : dynamic_cast<juce::Button*> (buttons.getFirst());
+           if (mc.currentMidiEditor() == nullptr || draw == nullptr || ! draw->isShowing()) { gridSaid->add ("no Draw button showing on the editor's toolbar"); return; }
+           draw->triggerClick();
+       },
+       [this, gridSaid]
+       {
+           auto* e = mc.currentMidiEditor();
+           if (e == nullptr) return juce::String ("no editor");
+           if (! gridSaid->isEmpty()) return gridSaid->joinIntoString ("; ");
+           auto& st = e->getState();
+           if (st.tool != tonkori::midiedit::Tool::draw) gridSaid->add ("the Draw button did not turn Draw on");
+           const juce::Point<float> corner ((float) e->getGrid().getWidth() - 24.0f, 5.0f);
+           auto menu = rightClick (e->getGrid(), corner);
+           const auto lacks = menuLacks (menu, "midi.notes", { "Pencil" });
+           if (lacks.isNotEmpty()) gridSaid->add (lacks);
+           if (! chooseIn (menu, "Pencil") || st.tool != tonkori::midiedit::Tool::select) gridSaid->add ("Pencil in the right-click did not turn Draw off");
+           e->chooseTool (tonkori::midiedit::Tool::select);                 // as it was found
+           return gridSaid->joinIntoString ("; ");
+       }, 400);
+
+    // A clip deleted while its editor is open: the editor stayed open on it, and a click there ended what Redo could bring back.
+    auto goneClip = std::make_shared<te::MidiClip::Ptr>();
+    S ("The clip of the open MIDI editor is deleted: the editor closes; Edit > Undo brings the clip back", [this, gridSaid, goneClip]
+       {
+           gridSaid->clear();
+           auto* e = mc.currentMidiEditor();
+           if (e == nullptr || e->getClip() == nullptr) { gridSaid->add ("no editor"); return; }
+           *goneClip = e->getClip();
+           edit()->getUndoManager().beginNewTransaction ("Delete clip");
+           (*goneClip)->removeFromParent();
+       },
+       [this, gridSaid, goneClip]
+       {
+           if (*goneClip == nullptr) return gridSaid->joinIntoString ("; ");
+           if (mc.midiEditorShowing()) gridSaid->add ("the editor is still open on the deleted clip");
+           edit()->getUndoManager().undo();
+           if ((*goneClip)->state.getRoot() != edit()->state) gridSaid->add ("Edit > Undo did not bring the clip back");
+           goneClip->reset();
+           return gridSaid->joinIntoString ("; ");
+       }, 600);
 }

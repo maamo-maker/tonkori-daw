@@ -383,6 +383,141 @@ namespace midigridtest
             check (closing && second->getSequence().getNumNotes() == 2, "MIDI editor, that clip changed after the editor has closed: nothing of it reaches the editor that is no more");
         }
 
+        // 15. The clip leaves the session while the editor has it open: deleted in the arrangement, its track deleted, or
+        //     its making undone. The editor stayed open on it, and what was drawn there went into a clip that plays nowhere.
+        //     With the making undone the engine has no note list left for the clip and hands out one it shares between all
+        //     such clips: notes drawn went into that, and one deleted there stayed among the selected (random driving found it)
+        {
+            // a click where a hand would click: on what the editor lets the mouse reach there
+            auto reached = [] (me::MidiEditor& e) -> juce::Component* { return e.getComponentAt (e.getLocalArea (&e.getGrid(), e.getGrid().getLocalBounds()).getCentre()); };
+            auto clickIn = [&] (Bench& b, me::MidiEditor& e)
+            {
+                auto* c = reached (e);
+                if (c == nullptr) return;
+                const auto p = c->getLocalPoint (&e, e.getLocalArea (&e.getGrid(), e.getGrid().getLocalBounds()).getCentre()).toFloat();
+                c->mouseDown (b.event (*c, p, p, false, 0));
+                c->mouseUp (b.event (*c, p, p, false, 0));
+                Bench::pump (2);
+            };
+            auto inSession = [] (te::MidiClip& c) { return c.state.getRoot() == c.edit.state; };
+            auto dockOn = [] (juce::Component& host, me::ClipDock& dock, te::MidiClip& c)
+            {
+                host.setSize (1400, 900);
+                host.addChildComponent (dock);
+                dock.setBounds (0, 480, 1400, 420);
+                dock.setEditor (std::make_unique<me::MidiEditor> (c, me::View::piano));
+                dock.setVisible (true);
+                Bench::pump (5);
+            };
+
+            // the clip deleted
+            {
+                Bench b (engine, dir);
+                b.notes ({ { 60, 0.0, 0.5 } });
+                b.ed->setSize (1240, 680);
+                b.ed->getState().tool = me::Tool::draw; b.ed->getState().changed();
+                juce::Component host; me::ClipDock dock;
+                dockOn (host, dock, *b.clip);
+                auto& um = b.edit->getUndoManager();
+                um.beginNewTransaction ("Delete clip");
+                b.clip->removeFromParent();
+                Bench::pump (30);
+                check (! inSession (*b.clip) && ! dock.isVisible() && dock.getEditor() == nullptr, "MIDI editor in its dock, its clip deleted from the session: the dock closes (it stayed open on a clip that was no longer there)");
+                // (an editor nothing closes: this bench's own)
+                clickIn (b, *b.ed);
+                const bool noKey = ! b.ed->keyPressed (juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0));
+                Bench::pump (2);
+                check (b.clip->getSequence().getNumNotes() == 1 && noKey && b.ed->getState().selected.empty(), "MIDI editor, its clip deleted from the session: a click with Draw makes no note in it and Cmd A selects none (" + juce::String (b.clip->getSequence().getNumNotes()) + " notes, " + juce::String ((int) b.ed->getState().selected.size()) + " selected)");
+                um.undo();
+                Bench::pump (30);
+                clickIn (b, *b.ed);
+                check (inSession (*b.clip) && b.clip->getSequence().getNumNotes() == 2, "MIDI editor, the deleting undone with the editor still there: it works on the clip again (" + juce::String (b.clip->getSequence().getNumNotes()) + " notes after a click with Draw)");
+            }
+
+            // its track deleted
+            {
+                Bench b (engine, dir);
+                b.notes ({ { 60, 0.0, 0.5 } });
+                juce::Component host; me::ClipDock dock;
+                dockOn (host, dock, *b.clip);
+                b.ed.reset();
+                b.edit->deleteTrack (te::getAudioTracks (*b.edit).getFirst());
+                Bench::pump (30);
+                check (! inSession (*b.clip) && ! dock.isVisible() && dock.getEditor() == nullptr, "MIDI editor in its dock, its clip's track deleted: the dock closes");
+            }
+
+            // its making undone
+            {
+                Bench b (engine, dir);
+                b.notes ({ { 60, 0.0, 0.5 } });
+                auto& um = b.edit->getUndoManager();
+                um.beginNewTransaction ("New clip");
+                auto made = te::getAudioTracks (*b.edit).getFirst()->insertMIDIClip ({ te::TimePosition::fromSeconds (20.0), te::TimePosition::fromSeconds (24.0) }, nullptr);
+                um.beginNewTransaction ("Note");
+                made->getSequence().addNote (64, te::BeatPosition::fromBeats (1.0), te::BeatDuration::fromBeats (0.5), 80, 0, &um);
+                me::MidiEditor e (*made, me::View::piano);
+                e.setVisible (true);
+                e.setSize (1240, 680);
+                e.getState().pxPerBeat = 60.0; e.getState().viewStart = 36.0; e.getState().rowH = 16.0f; e.getState().topPitch = 76;      // (the clip's beats 40 to 48 in the middle)
+                e.getState().tool = me::Tool::draw; e.getState().changed();
+                Bench::pump (5);
+                for (int i = 0; i < 4 && inSession (*made); ++i) um.undo();
+                Bench::pump (30);
+                clickIn (b, e);
+                auto& st = e.getState();
+                if (reached (e) != nullptr) { st.selectAll(); e.keyPressed (juce::KeyPress (juce::KeyPress::deleteKey, 0, 0)); Bench::pump (2); }         // (as the old editor let a hand do)
+                bool stale = false;
+                for (auto* n : st.selected) stale = stale || ! made->getSequence().getNotes().contains (n);
+                const int drawn = made->getSequence().getNumNotes();
+                if (! made->hasValidSequence()) made->getSequence().clear (nullptr);            // (the engine's shared list, as it was)
+                check (! inSession (*made) && drawn == 0 && ! stale, "MIDI editor, the making of its clip undone: a click with Draw makes no note anywhere, and nothing that is gone stays selected (" + juce::String (drawn) + " drawn" + (stale ? ", one gone still selected" : "") + ")");
+                for (int i = 0; i < 4 && ! (inSession (*made) && made->hasValidSequence() && made->getSequence().getNumNotes() == 1); ++i) um.redo();
+                Bench::pump (30);
+                clickIn (b, e);
+                check (inSession (*made) && made->getSequence().getNumNotes() == 2, "MIDI editor, the making done again with the editor still there: it works on the clip again (" + juce::String (made->hasValidSequence() ? made->getSequence().getNumNotes() : -1) + " notes after a click with Draw)");
+            }
+
+            // two clips open: the one that leaves is let go, and the editor stays on the other
+            {
+                Bench b (engine, dir);
+                b.notes ({ { 60, 0.0, 0.5 } });
+                b.ed.reset();
+                auto second = te::getAudioTracks (*b.edit).getFirst()->insertMIDIClip ({ te::TimePosition::fromSeconds (30.0), te::TimePosition::fromSeconds (34.0) }, nullptr);
+                auto third = te::getAudioTracks (*b.edit).getFirst()->insertMIDIClip ({ te::TimePosition::fromSeconds (40.0), te::TimePosition::fromSeconds (44.0) }, nullptr);
+                juce::Component host; me::ClipDock dock;
+                dockOn (host, dock, *b.clip);
+                dock.getEditor()->addClips ({ second.get(), third.get() });
+                Bench::pump (5);
+                third->removeFromParent();
+                Bench::pump (30);
+                auto* e = dock.getEditor();
+                if (e != nullptr) { e->addClips ({ third.get() }); Bench::pump (5); }           // (and, out of the session, it is not opened again)
+                const bool one = e != nullptr && dock.isVisible() && e->getState().clip.get() == b.clip.get() && e->getState().others.size() == 1 && e->getState().others.front().get() == second.get();
+                check (one, "MIDI editor, three clips open and one not in front deleted: it leaves the editor, which stays open on the two, and it cannot be opened beside them again" + juce::String (e != nullptr ? " (" + juce::String ((int) e->getState().others.size()) + " beside the front)" : " (closed)"));
+                b.clip->removeFromParent();
+                Bench::pump (30);
+                e = dock.getEditor();
+                const bool other = e != nullptr && dock.isVisible() && e->getState().clip.get() == second.get() && e->getState().others.empty();
+                check (other, "MIDI editor, two clips open and the one in front deleted: the other comes to the front, and the editor stays open" + juce::String (e == nullptr ? " (closed)" : e->getState().clip.get() == second.get() ? "" : " (the deleted one is still in front)"));
+            }
+
+            // moved to another track, it has not left
+            {
+                Bench b (engine, dir);
+                b.notes ({ { 60, 0.0, 0.5 } });
+                b.ed.reset();
+                b.edit->ensureNumberOfAudioTracks (2);
+                juce::Component host; me::ClipDock dock;
+                dockOn (host, dock, *b.clip);
+                dock.getEditor()->getState().tool = me::Tool::draw; dock.getEditor()->getState().changed();
+                b.clip->moveTo (*te::getAudioTracks (*b.edit)[1]);
+                Bench::pump (30);
+                auto* e = dock.getEditor();
+                if (e != nullptr) clickIn (b, *e);
+                check (e != nullptr && dock.isVisible() && e->getClip() == b.clip.get() && b.clip->getSequence().getNumNotes() == 2, "MIDI editor in its dock, its clip moved to another track: the editor stays open and works on it" + juce::String (e == nullptr ? " (closed)" : ""));
+            }
+        }
+
         //==============================================================================
         // What was asked for
 
@@ -606,6 +741,75 @@ namespace midigridtest
             check (std::abs (s.grid() - 16.0) < 1.0e-9, "MIDI editor, and 4 bars chosen there is 16 beats (" + b.num (s.grid()) + ")");
         }
         else check (false, "MIDI editor: no grid box");
+
+        // ---- the pencil (the owner, 30 Dec 2026: "make sure the pencil / draw function is present in the midi editor interface")
+        {
+            b.notes ({ { 60, 0.0, 0.5 } });
+            auto* draw = child<juce::TextButton> (ed, "midi.tool.draw");
+            // on the toolbar at every width the editor can have, whole, and never under the button at the toolbar's end
+            juce::StringArray lost;
+            for (int w : { 1600, 1240, 960, 800, 640, 560 })
+            {
+                ed.setSize (w, 680);
+                Bench::pump (2);
+                if (draw == nullptr || ! draw->isVisible() || draw->getWidth() < 60 || draw->getRight() > w || draw->getX() < 0) lost.add (juce::String (w));
+            }
+            ed.setSize (1240, 680);
+            Bench::pump (2);
+            check (draw != nullptr && lost.isEmpty() && draw->getButtonText() == "Draw", "MIDI editor, the pencil: the Draw button is on the toolbar, whole, at every width from 1600 down to 560" + juce::String (draw == nullptr ? " (no such button)" : lost.isEmpty() ? "" : " (not at " + lost.joinIntoString (", ") + ")"));
+
+            // it bears a pencil: a drawing before its word, apart from it, where the tool beside it has its word alone
+            auto inkRuns = [] (juce::TextButton* t)
+            {
+                std::vector<float> runs;                                                // each run of inked columns, in points
+                if (t == nullptr) return runs;
+                const float scale = 2.0f;
+                const auto img = t->createComponentSnapshot (t->getLocalBounds(), true, scale);
+                const auto ground = img.getPixelAt (img.getWidth() / 2, 10);            // (the button's own face, above its word)
+                int run = 0, empty = 0;
+                for (int x = 12; x < img.getWidth() - 12; ++x)
+                {
+                    bool ink = false;
+                    for (int y = 10; y < img.getHeight() - 10 && ! ink; ++y) ink = std::abs (img.getPixelAt (x, y).getBrightness() - ground.getBrightness()) > 0.25f;
+                    if (ink) { run += empty + 1; empty = 0; if (run == 1) runs.push_back (0.0f); runs.back() = (float) run / scale; }
+                    else if (run > 0 && ++empty >= 6) { run = 0; empty = 0; }           // (three points of nothing: the next is another thing)
+                }
+                return runs;
+            };
+            auto told = [] (const std::vector<float>& r) { juce::StringArray t; for (auto w : r) t.add (juce::String (w, 1)); return t.joinIntoString (" + "); };
+            auto* select = child<juce::TextButton> (ed, "midi.tool.select");
+            auto pencilAndWord = [] (const std::vector<float>& r) { return r.size() == 2 && r[0] >= 8.0f && r[0] <= 15.0f && r[1] > r[0]; };
+            const auto onDraw = inkRuns (draw), onSelect = inkRuns (select);
+            if (draw != nullptr) draw->setToggleState (true, juce::sendNotificationSync);
+            const auto onDrawLit = inkRuns (draw);
+            check (select != nullptr && pencilAndWord (onDraw) && pencilAndWord (onDrawLit) && onSelect.size() == 1, "MIDI editor, the pencil: the Draw button bears a pencil before its word, lit or not (points across: " + told (onDraw) + "; lit, " + told (onDrawLit) + "; the Select button has its word alone, " + told (onSelect) + ")");
+            check (draw != nullptr && draw->getTooltip().containsIgnoreCase ("pencil") && draw->getTooltip().contains ("B"), "MIDI editor, the pencil: the button's tip names the pencil and its key, B" + juce::String (draw != nullptr ? " (" + draw->getTooltip() + ")" : juce::String()));
+
+            // the button chooses it, a click then draws a note a grid step long, and the pointer over the notes is a pencil
+            s.gridIndex = 3;
+            const auto over = b.place (2.0, 64);
+            ed.getGrid().mouseMove (b.event (ed.getGrid(), over, over, false, 0));
+            const bool pencilOver = s.tool == me::Tool::draw && ed.getGrid().getMouseCursor() != juce::MouseCursor (juce::MouseCursor::CrosshairCursor) && ed.getGrid().getMouseCursor() != juce::MouseCursor (juce::MouseCursor::NormalCursor);
+            b.click (2.0, 64);
+            check (s.tool == me::Tool::draw && b.text() == "60 0+0.5, 64 2+0.5", "MIDI editor, the pencil: with Draw chosen on the toolbar a click draws a note one grid step long (" + b.text() + ")");
+            check (pencilOver, "MIDI editor, the pencil: over the notes the pointer is a pencil while Draw is on");
+            // B: to the pencil and back
+            if (select != nullptr) select->setToggleState (true, juce::sendNotificationSync);
+            b.key ('b');
+            const bool to = s.tool == me::Tool::draw && draw != nullptr && draw->getToggleState();
+            b.key ('b');
+            check (to && s.tool == me::Tool::select && select != nullptr && select->getToggleState(), "MIDI editor, the pencil: B goes to Draw, its button lit, and B again goes back to Select");
+            // and it is in the notes' right-click menu, ticked while it is on
+            auto m = rightClick (ed.getGrid(), b.place (10.0, 70));
+            const bool listed = has (m, { "Pencil" }) && ! ticked (m, { "Pencil" });
+            pick (m, { "Pencil" });
+            const bool on = s.tool == me::Tool::draw && draw != nullptr && draw->getToggleState();
+            m = rightClick (ed.getGrid(), b.place (10.0, 70));
+            const bool tickedNow = ticked (m, { "Pencil" });
+            pick (m, { "Pencil" });
+            check (listed && on && tickedNow && s.tool == me::Tool::select, "MIDI editor, the pencil: the notes' right-click has Pencil: draw notes, which turns Draw on (ticked then) and off again");
+            b.view();
+        }
         quantiseAsNew();
         s.humanise = {};
         b.view();
