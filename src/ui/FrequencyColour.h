@@ -169,6 +169,29 @@ namespace tonkori::ui::spectral
     }
     inline juce::Colour pitchOn (double hz, juce::Colour ground, float contrast = 3.0f)      { return regionOn (regionOfPitch (hz), ground, contrast); }
 
+    /** The regions' colours on a ground, an eighth of a region apart, worked out once for each ground: a waveform is drawn in hundreds of
+        strips, and an arrangement in hundreds of waveforms. (The interface's thread.) */
+    class Inks
+    {
+    public:
+        static constexpr int steps = 8;
+        using Row = std::array<juce::Colour, (size_t) ((numBands - 1) * steps + 1)>;
+
+        const Row& on (juce::Colour ground, float contrast)
+        {
+            const auto key = std::pair (ground.getARGB(), contrast);
+            if (const auto i = rows.find (key); i != rows.end()) return i->second;
+            if (rows.size() >= 256) rows.clear();
+            auto& r = rows[key];
+            for (size_t i = 0; i < r.size(); ++i) r[i] = regionOn ((double) i / steps, ground, contrast);
+            return r;
+        }
+        static juce::Colour at (const Row& r, double region) { return r[(size_t) juce::jlimit (0, (int) r.size() - 1, juce::roundToInt (region * steps))]; }
+
+    private:
+        std::map<std::pair<juce::uint32, float>, Row> rows;
+    };
+
     /** The colours along a pitch axis that runs from x0 to x1; hzAt (u): the pitch at u of the way (0 to 1). */
     template <typename HzAt>
     juce::ColourGradient along (float x0, float x1, HzAt&& hzAt, juce::Colour ground, float alpha, float contrast = 3.0f)

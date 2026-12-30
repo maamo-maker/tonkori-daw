@@ -1,4 +1,4 @@
-// The colours of what is sounding, everywhere sound is shown (group 252). The owner, 30 Dec: "add in comparisonics in everything
+// The colours of what is sounding, everywhere sound is shown (group 254). The owner, 30 Dec: "add in comparisonics in everything
 // relevant in the Tonkori application this includes plugins etc...". One palette (ui/FrequencyColour.h): here every plug-in's window
 // is drawn twice from the same moment, with the colours and without; what differs is where they are, and there they must run as the
 // pitches do. Then the parts whose colours move: a level's history, a goniometer, the meter bridge, a space.
@@ -139,6 +139,15 @@ namespace frequencycolourtest
             auto core = std::make_shared<tonkori::meters::MeterCore>(); core->prepare (rate); core->wantScope = true; juce::AudioBuffer<double> noise (2, 9600); juce::Random r (5); for (int c = 0; c < 2; ++c) for (int i = 0; i < 9600; ++i) noise.setSample (c, i, 0.2 * (r.nextDouble() * 2.0 - 1.0)); core->process (noise, 0, 9600);
             ui::SpectrumView bars; bars.setSource (core); bars.setSize (520, 200); bars.update(); if (const auto bad = rises (columns (shot (bars, true), shot (bars, false), bars.getLocalBounds()), 1.4, 5.0); bad.isNotEmpty()) wrong.add ("the meter bridge's spectrum: " + bad);
             check (wrong.isEmpty(), "Frequency colours: the goniometers' trace is in the colour of what sounds, and the meter bridge's thirds of an octave each in their own" + everyplugintest::list (wrong));
+        }
+
+        // ===== and quickly: a screen of a hundred clips, each on its track's ground, and an equalizer's window
+        {
+            sp::Inks inks; const auto t0 = juce::Time::getMillisecondCounterHiRes(); double furthest = 0.0;
+            for (int k = 0; k < 100; ++k) for (int clip = 0; clip < 100; ++clip) { const auto ground = ui::colours::lane.overlaidWith (ui::colours::trackColour (clip).withAlpha (0.28f)); const auto& r = inks.on (ground, 2.2f); if (k == 0) furthest = std::max (furthest, (double) std::abs (sp::Inks::at (r, 3.3).getHue() - sp::regionOn (3.3, ground, 2.2f).getHue())); }
+            const double clips = (juce::Time::getMillisecondCounterHiRes() - t0) / 100.0; const auto t1 = juce::Time::getMillisecondCounterHiRes();
+            for (int k = 0; k < 100; ++k) { auto g = sp::octaves (0.0f, 900.0f, 20.0, 20000.0, ui::colours::bg, 0.5f); juce::ignoreUnused (g); } const double axis = (juce::Time::getMillisecondCounterHiRes() - t1) / 100.0;
+            check (clips < 1.0 && axis < 2.0 && furthest < 0.02, "Frequency colours: worked out once for each ground (" + juce::String (clips, 3) + " ms for a hundred clips drawn again, " + juce::String (axis, 3) + " ms for a pitch axis)");
         }
 
         // ===== the waveforms: a file with nothing on its first two channels has its colour too; what is made for playing is forgotten again

@@ -3458,6 +3458,7 @@ public:
 private:
     ViewState& vs;
     ArrangeView& owner;
+    tonkori::ui::spectral::Inks regionInks;
     std::map<te::EditItemID, std::pair<std::shared_ptr<tonkori::ui::spectral::Analysis>, double>> lastColours;                // a stretched clip's, and how long the file they are of is
     std::map<te::EditItemID, tonkori::ui::thumbhold::Holder<te::SmartThumbnail>> thumbs;      // the last ready waveform held through a trim (ThumbHold.h)
 
@@ -4023,12 +4024,10 @@ private:
             if (an != nullptr && an->complete)
             {
                 // (each region's colour as it reads on this clip's own ground: on a pale one, darker)
-                const auto ground = colours::lane.overlaidWith (base.withAlpha (0.28f));
-                std::array<juce::Colour, 57> inks;
-                if (vs.waveMode == spectral::Mode::comparisonics) for (size_t i = 0; i < inks.size(); ++i) inks[i] = spectral::regionOn ((double) i / 8.0, ground, 2.2f);
+                const auto& inks = regionInks.on (colours::lane.overlaidWith (base.withAlpha (0.28f)), 2.2f);
                 auto inkOf = [&] (const spectral::Segment& s)
                 {
-                    return vs.waveMode == spectral::Mode::comparisonics && s.level >= 30 ? inks[(size_t) juce::jlimit (0, 56, juce::roundToInt (spectral::spectralPosition (s) * 8.0))] : spectral::colourFor (s, vs.waveMode);
+                    return vs.waveMode == spectral::Mode::comparisonics && s.level >= 30 ? spectral::Inks::at (inks, spectral::spectralPosition (s)) : spectral::colourFor (s, vs.waveMode);
                 };
                 const int strip = 3;
                 const auto srcLen = sourceRange.getLength().inSeconds();

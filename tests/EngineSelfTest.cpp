@@ -718,7 +718,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "YeniseiTests.inc"               // Yenisei: the throat singer, and the same mouth for any sound (group 245)
 #include "EveryPluginTests.inc"           // every plug-in looked at and listened to (groups 250 and 251)
 #include "SpectralPictureTests.inc"       // the Spectral Editor's window shows the sound (group 249)
-#include "FrequencyColourTests.inc"       // the colours of what is sounding, everywhere sound is shown (group 252)
+#include "FrequencyColourTests.inc"       // the colours of what is sounding, everywhere sound is shown (group 254)
 #include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
 #include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
@@ -1688,9 +1688,9 @@ int main (int argc, char* argv[])
                 everyplugintest::bypassTests();
                 everyplugintest::deadControlTests();
             }
-            if (all || only.contains ("252"))
+            if (all || only.contains ("254"))
             {
-                std::cout << "[252] Frequency colours: in every plug-in's spectrum and history, the goniometers, the meter bridge" << std::endl;
+                std::cout << "[254] Frequency colours: in every plug-in's spectrum and history, the goniometers, the meter bridge" << std::endl;
                 frequencycolourtest::tests (engine, dir);
                 frequencycolourtest::letterTests();
             }
