@@ -71,7 +71,7 @@ namespace tonkori::takes
     private:
         void recordingFinished (te::InputDeviceInstance&, te::EditItemID, const juce::ReferenceCountedArray<te::Clip>& clips) override
         {
-            for (auto* c : clips) if (c != nullptr) pending.add (c);
+            for (auto* c : clips) if (c != nullptr && c->getClipSlot() == nullptr) pending.add (c);      // (one in the clip launcher lies over nothing)
             triggerAsyncUpdate();                                   // a stop nobody flushes (MMC, a lock) is filed straight after
         }
         void handleAsyncUpdate() override { flush(); }

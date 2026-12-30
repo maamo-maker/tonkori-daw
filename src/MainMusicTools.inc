@@ -13,6 +13,23 @@ te::Clip* MainComponent::selectedClipForTools()
     return nullptr;
 }
 
+/** The clip launcher's pads: made with the first session, and kept from one to the next. What they are is the Mac's, not a session's. */
+void MainComponent::makePadLauncher()
+{
+    if (padLauncher != nullptr) { padLauncher->firstTrack = padLauncher->firstScene = 0; padLauncher->pads.lightsUnknown(); return; }
+    padLauncher = std::make_unique<tonkori::launcher::PadLauncher> ([this] { return edit.get(); }, [this] { return slotRecorder.get(); });
+    padLauncher->tell = [this] (const juce::String& s) { statusBar.flashMessage (s); };
+    padLauncher->recordBars = props().getDoubleValue ("tkSlotRecordBars", 0.0);
+    padLauncher->pads.setLayout (tonkori::pads::Layout::fromText (props().getValue ("tkLaunchPads")));
+    padLauncher->pads.setOn (props().getBoolValue ("tkLaunchPadsOn", false));
+    padLauncher->onChange = [this]
+    {
+        props().setValue ("tkLaunchPads", padLauncher->pads.getLayout().toText());
+        props().setValue ("tkLaunchPadsOn", padLauncher->pads.isOn());
+        props().setValue ("tkSlotRecordBars", padLauncher->recordBars);
+    };
+}
+
 void MainComponent::showClipLauncher()
 {
     if (clipLauncherWindow == nullptr)
@@ -20,6 +37,8 @@ void MainComponent::showClipLauncher()
         tonkori::ui::ClipLauncherPanel::Hooks h;
         h.edit = [this] { return edit.get(); };
         h.selectedClip = [this] { return selectedClipForTools(); };
+        h.recorder = [this] { return slotRecorder.get(); };
+        h.pads = padLauncher.get();
         h.openClip = [this] (te::Clip& c)
         {
             if (auto* mc = dynamic_cast<te::MidiClip*> (&c)) openMidiEditor (*mc, 0);

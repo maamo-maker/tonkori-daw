@@ -704,6 +704,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
 #include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
 #include "ThumbHoldTests.inc"              // Build 71: a clip stays drawn while it is trimmed (group 222)
+#include "LauncherMoreTests.inc"          // the clip launcher: follow actions, recording into a slot, pads, envelopes (group 248)
 #include "AudioPriorityTests.inc"         // who gets the processor first: the sound, then the interface (groups 246 and 247)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
@@ -1703,6 +1704,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[238] One kind of track, any routing: any track plays and sends into any other; loops refused; stems and commits of routed tracks" << std::endl;
                 uniformtest::tests (engine, dir);
+            }
+            if (all || only.contains ("248"))
+            {
+                std::cout << "[248] Clip launcher: follow actions, recording into a slot and hearing it from that very sample, pads, envelopes on launched clips" << std::endl;
+                launchermoretest::tests (engine, dir);
             }
             if (all || only.contains ("246"))
             {

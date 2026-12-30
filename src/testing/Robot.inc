@@ -1164,6 +1164,7 @@ private:
     }
 
     int tracksBefore = 0;
+    bool launcherRefused = false;
     int clipsBefore = 0;
 
     void buildFileMenuScript()

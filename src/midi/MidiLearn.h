@@ -5,6 +5,7 @@
 #include <atomic>
 #include <map>
 #include "ControllerMap.h"
+#include "LaunchPads.h"
 
 namespace te = tracktion;
 
@@ -345,6 +346,7 @@ namespace tonkori::midictl
         {
             const auto name = device.getName();
             if (isSurfacePort (name)) return true;                 // a control surface's port (Build 56): never a track's input
+            if (pads::LaunchPads::take (name, m)) return true;     // the pads that launch the clip launcher's slots
             if (auto* self = current().load (std::memory_order_acquire))
                 return self->handle (name, m);
             return false;

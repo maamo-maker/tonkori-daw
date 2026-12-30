@@ -68,6 +68,7 @@ namespace tonkori::launcher
             if (c == nullptr) return nullptr;
             share (*c);
             same::placeAudio (*c, *wave);
+            same::copyEnvelopes (source, *c);
             return c.get();
         }
         if (auto* midi = dynamic_cast<te::MidiClip*> (&source))
@@ -80,6 +81,7 @@ namespace tonkori::launcher
             const auto heard = midi::heard (*midi);
             share (*c);
             midi::setLoop (*c, heard);
+            same::copyEnvelopes (source, *c);
             return c.get();
         }
         return nullptr;
