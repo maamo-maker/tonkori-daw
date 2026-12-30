@@ -731,6 +731,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "WholeFilesTests.inc"            // the reference strip, Notes, MXF, spot mics, ambisonics and ADM on files of any length (group 243)
 #include "NotesFaultsTests.inc"           // the note editor made right: exports wait, any rate, notes where they are drawn, edits kept (group 261)
 #include "NotesDetectTests.inc"           // its detector: the pitch, the attacks, what lies between, the key; kept for the next time (group 262)
+#include "NotesInAppTests.inc"             // the notes in the clip itself, with the session's Undo (group 263)
 #include "NoteBench.inc"                   // --note-bench: what the detector and the render do to sounds that are known, in figures
 #include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
@@ -1115,6 +1116,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[262] The note editor's detector: 27.5 Hz to 4.2 kHz at any rate, octaves held, notes on their attacks and named by the pitch they hold, sibilants and breaths, the key and the tuning, kept for the next time" << std::endl;
                 notesdetect::tests (engine, dir);
+            }
+            if (all || only.contains ("263"))
+            {
+                std::cout << "[263] The notes of a recording in the clip itself: the session's Undo, saved and copied with it, each edit at the cost of its note, after the regions and before the warp" << std::endl;
+                notesinapp::tests (engine, dir);
             }
             if (all || only.contains ("67"))
             {

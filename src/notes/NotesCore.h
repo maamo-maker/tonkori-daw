@@ -280,6 +280,8 @@ namespace tonkori::notes
     /** A detected note and the user's edits to it. Times in seconds of the source. */
     struct Note
     {
+        int id = 0;                    // its own as long as it is there (0: it has none yet)
+
         // detected
         double start = 0, end = 0;     // original
         double centre = 60;            // MIDI, median of the note's middle
@@ -1065,10 +1067,75 @@ namespace tonkori::notes
 
     inline double& pitchLeadRef() { static double v = 0; return v; }   // test hook: extra lead (s)
 
-    /** Renders the edits of a clip of any length. Null when `keepGoing` stopped it or, with `why`, when the disk is full. */
-    inline std::shared_ptr<const EditedAudio> render (std::shared_ptr<const DiskAudio> audio, const Analysis& a, const std::vector<Note>& notes,
-                                                      const KeepGoing& keepGoing = {}, juce::String* why = nullptr)
+    /** Where a clip's edits have the sound worked out anew: around every note with a pitch or a time edit, the gaps that take up its move
+        with it. `to`: where the notes are (placed). In seconds, in order, apart. */
+    inline std::vector<std::pair<double, double>> islandsOf (const std::vector<Note>& notes, const std::vector<std::pair<double, double>>& to, double total)
     {
+        std::vector<std::pair<double, double>> islands;
+        const double pad = 0.06;
+        for (size_t i = 0; i < notes.size(); ++i)
+        {
+            const auto& n = notes[i];
+            if (! n.pitchEdited() && ! isMoved (n, to[i])) continue;
+            // into half of a gap that is wide enough, so that the note beyond it is another render; a narrow one is crossed
+            const double before = i > 0 ? n.start - notes[i - 1].end : 1.0, after = i + 1 < notes.size() ? notes[i + 1].start - n.end : 1.0;
+            double s = n.start - (before >= 0.04 ? juce::jmin (pad, 0.499 * before) : pad), e = n.end + (after >= 0.04 ? juce::jmin (pad, 0.499 * after) : pad);
+            if (isMoved (n, to[i]))
+            {
+                s = juce::jmin (s, (i > 0 ? notes[i - 1].end : juce::jmin (n.start, to[i].first) - 0.05) - pad);
+                e = juce::jmax (e, (i + 1 < notes.size() ? notes[i + 1].start : juce::jmax (n.end, to[i].second) + 0.05) + pad);
+            }
+            s = juce::jmax (0.0, s); e = juce::jmin (total, e);
+            if (! islands.empty() && s <= islands.back().second) islands.back().second = juce::jmax (islands.back().second, e);
+            else islands.push_back ({ s, e });
+        }
+        return islands;
+    }
+
+    /** A stretch the edits change, and a mark of all that decides how: the same stretch with the same mark sounds the same. */
+    struct Touched
+    {
+        double start = 0, end = 0;
+        juce::uint64 mark = 0;
+        bool operator== (const Touched& o) const { return start == o.start && end == o.end && mark == o.mark; }
+    };
+
+    /** The stretches the edits change (islands, and notes at another level), each a render of its own: with all of them known, a new edit
+        makes only those that are not there yet. */
+    inline std::vector<Touched> touched (const Analysis& a, const std::vector<Note>& notes)
+    {
+        const double total = (double) a.numSamples / a.sampleRate;
+        const auto to = placed (notes, total);
+        std::vector<Touched> all;
+        for (auto& [s, e] : islandsOf (notes, to, total)) all.push_back ({ s, e, 0 });
+        for (size_t i = 0; i < notes.size(); ++i)
+            if (std::abs (notes[i].gainDb) >= 1e-6 && to[i].second > to[i].first) all.push_back ({ juce::jmax (0.0, to[i].first - 0.006), juce::jmin (total, to[i].second + 0.006), 0 });
+        std::sort (all.begin(), all.end(), [] (const Touched& x, const Touched& y) { return x.start < y.start; });
+        std::vector<Touched> joined;
+        for (auto& t : all) if (! joined.empty() && t.start <= joined.back().end) joined.back().end = juce::jmax (joined.back().end, t.end); else joined.push_back (t);
+        size_t from = 0;
+        for (auto& t : joined)
+        {
+            juce::uint64 h = 14695981039346656037ull;
+            auto mix = [&h] (double v) { juce::uint64 b; std::memcpy (&b, &v, 8); h = (h ^ b) * 1099511628211ull; h ^= h >> 29; };
+            while (from < notes.size() && juce::jmax (notes[from].end, to[from].second) < t.start - 0.03) ++from;
+            for (size_t i = from; i < notes.size(); ++i)
+            {
+                const auto& n = notes[i];
+                if (juce::jmin (n.start, to[i].first) > t.end + 0.03) break;       // (further than a glide from one note to the next reaches)
+                for (double v : { n.start, n.end, n.centre, (double) n.firstFrame, (double) n.lastFrame, n.pitchOffset, n.driftAmount, n.modulationAmount, n.formantShift, n.gainDb, to[i].first, to[i].second }) mix (v);
+            }
+            t.mark = h;
+        }
+        return joined;
+    }
+
+    /** Renders the edits of a clip of any length. Null when `keepGoing` stopped it or, with `why`, when the disk is full. `only`: nothing
+        but what lies in these stretches (of `touched`). */
+    inline std::shared_ptr<const EditedAudio> render (std::shared_ptr<const DiskAudio> audio, const Analysis& a, const std::vector<Note>& notes,
+                                                      const KeepGoing& keepGoing = {}, juce::String* why = nullptr, const std::vector<Touched>* only = nullptr)
+    {
+        const auto wanted = [only] (double s, double e) { return only == nullptr || std::any_of (only->begin(), only->end(), [s, e] (const Touched& t) { return s < t.end && e > t.start; }); };
         const auto full = [why] { if (why != nullptr && why->isEmpty()) *why = "The Mac's own disk is full"; return std::shared_ptr<const EditedAudio>(); };
         const auto stopped = [&keepGoing] { return keepGoing && ! keepGoing(); };
         Editing out (audio, why);
@@ -1082,23 +1149,7 @@ namespace tonkori::notes
         const auto to = placed (notes, (double) total / fs);
         const auto back = time.inverted();
 
-        // islands of processing: around every note with pitch or time edits
-        std::vector<std::pair<double, double>> islands;
-        const double pad = 0.06;
-        for (size_t i = 0; i < notes.size(); ++i)
-        {
-            const auto& n = notes[i];
-            if (! n.pitchEdited() && ! isMoved (n, to[i])) continue;
-            double s = n.start - pad, e = n.end + pad;
-            if (isMoved (n, to[i]))
-            {
-                s = juce::jmin (s, (i > 0 ? notes[i - 1].end : juce::jmin (n.start, to[i].first) - 0.05) - pad);
-                e = juce::jmax (e, (i + 1 < notes.size() ? notes[i + 1].start : juce::jmax (n.end, to[i].second) + 0.05) + pad);
-            }
-            s = juce::jmax (0.0, s); e = juce::jmin ((double) total / fs, e);
-            if (! islands.empty() && s <= islands.back().second) islands.back().second = juce::jmax (islands.back().second, e);
-            else islands.push_back ({ s, e });
-        }
+        const auto islands = islandsOf (notes, to, (double) total / fs);
 
         const int fade = (int) (0.010 * fs);
         constexpr int piece = 16384;
@@ -1106,6 +1157,7 @@ namespace tonkori::notes
         std::vector<float*> outPtr ((size_t) nch);
         for (auto [is, ie] : islands)
         {
+            if (! wanted (is, ie)) continue;
             if (stopped()) return {};
             const auto s0 = (juce::int64) (is * fs), s1 = juce::jmin (total, (juce::int64) (ie * fs));
             if (s1 - s0 < 4 * hop) continue;
@@ -1253,7 +1305,7 @@ namespace tonkori::notes
         {
             const bool set = std::abs (n.gainDb) >= 1e-6;
             const auto a0 = juce::jmax ((juce::int64) 0, (juce::int64) (time.map (n.start) * fs)), a1 = juce::jmin (total, (juce::int64) (time.map (n.end) * fs));
-            if (! set || a1 <= a0) continue;
+            if (! set || a1 <= a0 || ! wanted ((double) a0 / fs, (double) a1 / fs)) continue;
             Level l { a0, a1, juce::Decibels::decibelsToGain ((float) n.gainDb), 1.0f, false };
             if (! levels.empty() && a0 - levels.back().a1 < ramp)
             {

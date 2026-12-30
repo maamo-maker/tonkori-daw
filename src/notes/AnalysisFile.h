@@ -12,6 +12,13 @@ namespace tonkori::notes
     public:
         explicit AnalysisStore (juce::File folderToUse, juce::int64 mostBytes = (juce::int64) 1 << 30) : folder (std::move (folderToUse)), most (mostBytes) {}
 
+        /** The one all of the app shares, and the note editor's plug-in in any host: in the Mac's caches, since it can all be made again. */
+        static AnalysisStore usual()
+        {
+            if (const auto there = juce::SystemStats::getEnvironmentVariable ("TONKORI_NOTES_KEPT", {}); there.isNotEmpty()) return AnalysisStore (juce::File (there));
+            return AnalysisStore (juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Caches").getChildFile ("Tonkori").getChildFile ("Notes"));
+        }
+
         /** A mark of the sound: all of a short one, and 512 places spread over a long one. False if stopped. */
         static bool markOf (const MonoSource& x, double fs, juce::String& mark, const KeepGoing& keepGoing = {})
         {

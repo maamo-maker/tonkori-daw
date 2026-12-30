@@ -1242,6 +1242,7 @@ private:
 #include "RobotMusicXml.inc"
 #include "RobotMusicTools.inc"
 #include "RobotShared.inc"
+#include "RobotNotes.inc"
 #include "RobotRouting.inc"
 #include "RobotMovieSound.inc"
 #include "RobotAdm.inc"

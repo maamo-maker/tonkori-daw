@@ -157,7 +157,7 @@ public:
                     for (int c = 0; c < nch; ++c) one.addFrom (0, 0, all, c, 0, count, 1.0f / (float) nch);
                 } };
                 // what was found in this very sound before is read, not looked for again
-                const tn::AnalysisStore kept (keptAnalyses());
+                const auto kept = tn::AnalysisStore::usual();
                 tn::Detected found;
                 juce::String mark;
                 if (! tn::AnalysisStore::markOf (mono, a->sampleRate, mark, Worker::goingOn)) a->failed = true;
@@ -176,13 +176,6 @@ public:
             a->ready = ! a->failed;
             MessageManager::callAsync ([self, a] { if (self != nullptr) self->analysisFinished (a); });
         });
-    }
-
-    /** Where what was found in a recording is kept, for the next time it is opened. It can all be made again. */
-    static File keptAnalyses()
-    {
-        if (const auto there = SystemStats::getEnvironmentVariable ("TONKORI_NOTES_KEPT", {}); there.isNotEmpty()) return File (there);
-        return File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("Caches").getChildFile ("Tonkori").getChildFile ("Notes");
     }
 
     std::function<void()> onAnalysed;   // set by the modifications' owner (document controller)

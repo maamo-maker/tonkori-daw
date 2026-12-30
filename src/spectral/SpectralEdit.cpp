@@ -1,4 +1,5 @@
 #include "SpectralEdit.h"
+#include "../notes/NoteRender.h"
 
 namespace tonkori::spectral
 {
@@ -81,13 +82,13 @@ namespace tonkori::spectral
     }
 
     //==============================================================================
-    Keeper::Keeper (te::Edit& e) : edit (e), root (e.state)
+    Keeper::Keeper (te::Edit& e) : edit (e), root (e.state), found (std::make_unique<notes::Finder> (e.engine.getAudioFileFormatManager().readFormatManager))
     {
         root.addListener (this);
         // a session closed while a file was being made, or whose files were thrown away: they are made again
         for (auto* t : te::getAudioTracks (edit))
             for (auto* c : t->getClips())
-                if (auto* a = dynamic_cast<te::AudioClipBase*> (c); a != nullptr && listOf (*a).isValid()) { changed.insert (a->itemID.toString()); startTimer (50); }
+                if (auto* a = dynamic_cast<te::AudioClipBase*> (c); a != nullptr && (listOf (*a).isValid() || notes::listOf (*a).isValid())) { changed.insert (a->itemID.toString()); startTimer (50); }
     }
 
     Keeper::~Keeper()
@@ -102,44 +103,82 @@ namespace tonkori::spectral
     void Keeper::note (juce::ValueTree t)
     {
         // up to the list, and from there to its clip; anything else in the session is no concern of ours
-        if (t.hasType (regionType)) t = t.getParent();
-        if (! t.hasType (treeType)) { if (! t.getChildWithName (treeType).isValid()) return; } else t = t.getParent();
+        const bool ofNotes = t.hasType (notesType) || t.getParent().hasType (notesType);
+        if (isList (t.getParent())) t = t.getParent();
+        if (isList (t)) t = t.getParent();
+        else if (! t.getChildWithName (treeType).isValid() && ! t.getChildWithName (notesType).isValid()) return;
         if (! t.isValid()) return;
         changed.insert (te::EditItemID::fromID (t).toString());
-        startTimer (60);                                             // (a drag of a level is many changes: the file is made when it rests)
+        startTimer (ofNotes ? 15 : 60);                              // (a drag of a level is many changes: the file is made when it rests; a note changes when it is let go of)
     }
 
     void Keeper::note (juce::ValueTree parent, juce::ValueTree removed)
     {
-        if (! removed.hasType (treeType)) { note (parent); return; }
-        // the list itself went (Undo of the first region): the clip plays its recording again
+        if (! isList (removed)) { note (parent); return; }
+        // a list itself went (Undo of the first region, or of the first edit of a note): the clip plays what the other asks for, or its recording
         if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForState (edit, parent)))
-            if (const auto f = te::SourceFileReference::findFileFromString (edit, removed[originalProp].toString()), made = te::SourceFileReference::findFileFromString (edit, removed[offsetProp].toString());
-                beforeWarp (*c) == made && f != juce::File())
-            {
-                Job j;
-                j.clip = c->itemID; j.original = j.to = f;
-                if (isWarped (*c)) j.warp = tempo::planWarp (*c, {}, f);
-                if (isThere (j)) play (*c, j);
-                else { undone[c->itemID.toString()] = f; startTimer (60); }
-            }
+        {
+            const auto f = te::SourceFileReference::findFileFromString (edit, removed[originalProp].toString()), made = te::SourceFileReference::findFileFromString (edit, removed[offsetProp].toString());
+            // (given another file since, it plays on: the list was of the past)
+            const bool other = listOf (*c).isValid() || notes::listOf (*c).isValid();
+            if (f == juce::File() || (beforeWarp (*c) != made && ! (other && isCurrent (*c)))) return;
+            auto j = jobFor (*c, f);
+            if (isWarped (*c)) j.warp = tempo::planWarp (*c, {}, j.last());
+            if (isThere (j)) play (*c, j);
+            else if (listOf (*c).isValid() || notes::listOf (*c).isValid()) { changed.insert (c->itemID.toString()); startTimer (60); }
+            else { undone[c->itemID.toString()] = f; startTimer (60); }
+        }
+    }
+
+    /** A mark of what the notes ask for: of those that are edited, where they are and how. */
+    static juce::String markOfNotes (const juce::File& from, const juce::ValueTree& list)
+    {
+        juce::MemoryOutputStream s;
+        s << from.getFullPathName() << "|" << juce::String (from.getSize()) << "|" << notes::detectorVersion;
+        // (all of them: where a moved note stops is its neighbour's doing)
+        for (auto& n : notes::notesIn (list))
+            for (double v : { n.start, n.end, n.centre, (double) n.firstFrame, (double) n.lastFrame, n.pitchOffset, n.driftAmount, n.modulationAmount, n.formantShift, n.gainDb, n.newStart, n.newEnd }) s.writeInt64 (std::llround (v * 1.0e7));
+        return juce::SHA256 (s.getData(), s.getDataSize()).toHexString().substring (0, 16);
+    }
+
+    /** What the clip asks for, made of its recording: the regions first, then the notes. */
+    Keeper::Job Keeper::jobFor (te::AudioClipBase& c, const juce::File& original)
+    {
+        Job j;
+        j.clip = c.itemID; j.original = original;
+        const auto called = original.getFileNameWithoutExtension().substring (0, 60) + " ";
+        if (const auto list = listOf (c); list.isValid())
+        {
+            j.window = juce::jlimit (0, 2, (int) list.getProperty (windowProp, 1));
+            for (auto& r : regions (c)) if (r.on) j.list.push_back (r);
+        }
+        j.to = j.list.empty() ? original : folderFor (edit).getChildFile (called + markOf (original, j.list, j.window) + ".wav");
+        if (const auto list = notes::listOf (c); list.isValid() && notes::anyEdited (notes::notesIn (list)))
+        {
+            j.notes = list.createCopy();
+            j.sung = folderFor (edit).getChildFile (called + "notes " + markOfNotes (j.to, list) + ".wav");
+        }
+        return j;
     }
 
     /** Everything this job makes is there already. */
-    bool Keeper::isThere (const Job& j) { return j.to.existsAsFile() && (j.warp.identity || j.warp.dest.existsAsFile()); }
+    bool Keeper::isThere (const Job& j) { return j.last().existsAsFile() && (j.warp.identity || j.warp.dest.existsAsFile()); }
 
     /** What the clip asks for now: its regions, and its warp. */
     juce::String Keeper::markOfNow (te::AudioClipBase& c, const juce::File& original)
     {
         std::vector<Region> now;
         for (auto& r : regions (c)) if (r.on) now.push_back (r);
-        return markOf (original, now, juce::jlimit (0, 2, (int) listOf (c).getProperty (windowProp, 1))) + (isWarped (c) ? tempo::textOf (tempo::markers (c)) : juce::String());
+        const auto sung = notes::listOf (c);
+        return markOf (original, now, juce::jlimit (0, 2, (int) listOf (c).getProperty (windowProp, 1))) + (sung.isValid() && notes::anyEdited (notes::notesIn (sung)) ? markOfNotes (original, sung) : juce::String())
+             + (isWarped (c) ? tempo::textOf (tempo::markers (c)) : juce::String());
     }
 
     void Keeper::want (te::AudioClipBase& c, Job j)
     {
         waiting.erase (std::remove_if (waiting.begin(), waiting.end(), [&] (auto& w) { return w.clip == j.clip; }), waiting.end());
-        if (isWarped (c)) j.warp = tempo::planWarp (c, {}, j.to);
+        if (isWarped (c)) j.warp = tempo::planWarp (c, {}, j.last());
+        if (working && making == c.itemID) over = true;             // (what is being made for it now was asked for before)
         if (isThere (j)) play (c, j); else waiting.push_back (std::move (j));
     }
 
@@ -147,25 +186,16 @@ namespace tonkori::spectral
     {
         stopTimer();
         for (auto& [id, original] : std::exchange (undone, {}))
-            if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (edit, te::EditItemID::fromString (id))); c != nullptr && ! listOf (*c).isValid())
-            {
-                Job j;
-                j.clip = c->itemID; j.original = j.to = original;
-                want (*c, std::move (j));
-            }
+            if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (edit, te::EditItemID::fromString (id))); c != nullptr && ! listOf (*c).isValid() && ! notes::listOf (*c).isValid())
+                want (*c, jobFor (*c, original));
         for (auto& id : std::exchange (changed, {}))
         {
             auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (edit, te::EditItemID::fromString (id)));
             if (c == nullptr) continue;
-            const auto list = listOf (*c);
-            if (! list.isValid()) continue;
-            // (given another file since, by a process say: the list is part of the past, and says nothing about that file)
-            const auto original = originalOf (*c), made = te::SourceFileReference::findFileFromString (edit, list[offsetProp].toString()), playing = beforeWarp (*c);
-            if (playing != original && playing != made) continue;
-            Job j;
-            j.clip = c->itemID; j.original = original; j.window = juce::jlimit (0, 2, (int) list.getProperty (windowProp, 1));
-            for (auto& r : regions (*c)) if (r.on) j.list.push_back (r);
-            j.to = j.list.empty() ? original : folderFor (edit).getChildFile (original.getFileNameWithoutExtension().substring (0, 60) + " " + markOf (original, j.list, j.window) + ".wav");
+            if (! listOf (*c).isValid() && ! notes::listOf (*c).isValid()) continue;
+            // (given another file since, by a process say: the lists are part of the past, and say nothing about that file)
+            if (! isCurrent (*c)) continue;
+            auto j = jobFor (*c, originalOf (*c));
             want (*c, std::move (j));
         }
         next();
@@ -175,35 +205,51 @@ namespace tonkori::spectral
     {
         if (working || waiting.empty()) return;
         if (worker.joinable()) worker.join();
-        working = true; done = 0.0;
+        working = true; done = 0.0; over = false;
         auto job = std::make_shared<Job> (std::move (waiting.front()));
         waiting.pop_front();
+        making = job->clip;
         auto& fm = edit.engine.getAudioFileFormatManager().readFormatManager;
         std::weak_ptr<bool> here (alive);
         // (compared with what the clip asks for when it is made: by then it may be something else)
         juce::String asked;
         if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (edit, job->clip))) asked = markOfNow (*c, job->original);
-        worker = std::thread ([this, here, job, asked, &fm]
+        auto before = sungBefore[job->clip.toString()];
+        auto made = std::make_shared<notes::MadeFile>();
+        worker = std::thread ([this, here, job, asked, before, made, &fm]
         {
-            const bool warps = ! job->warp.identity, first = ! job->to.existsAsFile();
+            // up to three steps: the regions, the notes, the warp
+            const bool step[] = { ! job->to.existsAsFile(), job->notes.isValid() && ! job->sung.existsAsFile(), ! job->warp.identity };
+            const int steps = juce::jmax (1, (int) step[0] + (int) step[1] + (int) step[2]);
+            int past = 0;
+            const auto go = [this, steps, &past] (double p) { done = (past + p) / steps; return ! stop.load() && ! over.load(); };
             juce::String wrong;
-            if (first) wrong = render (job->original, job->list, job->window, job->to, fm, [this, warps] (double p) { done = warps ? 0.5 * p : p; return ! stop.load(); });
-            if (wrong.isEmpty() && warps)
+            if (step[0]) { wrong = render (job->original, job->list, job->window, job->to, fm, go); ++past; }
+            if (wrong.isEmpty() && step[1])
             {
-                const auto r = tempo::renderWarpFile (job->warp, fm, [this, first] (double p) { done = first ? 0.5 + 0.5 * p : p; return ! stop.load(); });
-                if (! r) wrong = r.cancelled || stop.load() ? juce::String ("cancelled") : r.why.isNotEmpty() ? r.why : juce::String ("The warp could not be made again");
+                if (const auto what = found->find (job->to, [&go] { return go (0.0); }))
+                    wrong = notes::makeFile (job->to, what->all.analysis, notes::notesIn (job->notes), before.get(), job->sung, fm, go, *made);
+                else wrong = stop.load() || over.load() ? juce::String ("cancelled") : job->to.getFileName() + " could not be read.";
+                ++past;
             }
-            juce::MessageManager::callAsync ([this, here, job, asked, wrong]
+            if (wrong.isEmpty() && step[2])
+            {
+                const auto r = tempo::renderWarpFile (job->warp, fm, go);
+                if (! r) wrong = r.cancelled || stop.load() || over.load() ? juce::String ("cancelled") : r.why.isNotEmpty() ? r.why : juce::String ("The warp could not be made again");
+            }
+            juce::MessageManager::callAsync ([this, here, job, asked, wrong, made]
             {
                 if (const auto a = here.lock(); a == nullptr || ! *a) return;
                 working = false;
+                if (made->file.existsAsFile() && wrong.isEmpty()) { sungBefore[job->clip.toString()] = made; sungFiles.push_back (made->file); }
                 if (wrong.isNotEmpty() && wrong != "cancelled" && onTrouble) onTrouble (wrong);
                 // (only if it is still what the clip asks for: a newer one is waiting otherwise)
                 if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (edit, job->clip)); c != nullptr && wrong.isEmpty())
                 {
                     if (markOfNow (*c, job->original) == asked) play (*c, *job);
-                    else if (listOf (*c).isValid()) { changed.insert (c->itemID.toString()); startTimer (60); }        // warped in the meantime
+                    else if (listOf (*c).isValid() || notes::listOf (*c).isValid()) { changed.insert (c->itemID.toString()); startTimer (60); }        // warped in the meantime
                 }
+                tidy();
                 next();
             });
         });
@@ -212,14 +258,42 @@ namespace tonkori::spectral
     void Keeper::play (te::AudioClipBase& c, const Job& j)
     {
         const auto pathOf = [this] (const juce::File& f) { return te::SourceFileReference::findPathFromFile (edit, f, true); };
-        const auto f = j.warp.identity ? j.to : j.warp.dest;
+        const auto f = j.warp.identity ? j.last() : j.warp.dest;
         // (not a step of Undo: it follows the list, which is)
         root.removeListener (this);
         if (auto list = listOf (c); list.isValid()) list.setProperty (offsetProp, pathOf (j.to), nullptr);
-        if (! j.warp.identity) c.state.setProperty (tempo::warpSourceProp, j.to.getFullPathName(), nullptr);
+        if (auto list = notes::listOf (c); list.isValid()) list.setProperty (offsetProp, pathOf (j.last()), nullptr);
+        if (! j.warp.identity) c.state.setProperty (tempo::warpSourceProp, j.last().getFullPathName(), nullptr);
         if (c.getOriginalFile() != f) c.state.setProperty (te::IDs::source, pathOf (f), nullptr);
         root.addListener (this);
         if (onChanged) onChanged (c);
+    }
+
+    /** Every edit of a note leaves a file behind. On a disk that shares what files have in common they take next to nothing; on another
+        each is as large as the recording. So the last three are kept, more while they are under 2 GB together, and any that a clip plays:
+        an older state that is gone back to is made again. */
+    void Keeper::tidy()
+    {
+        juce::int64 sum = 0;
+        int kept = 0;
+        std::set<juce::String> inUse;
+        for (auto* t : te::getAudioTracks (edit))
+        {
+            const auto uses = [&] (te::Clip* c)
+            {
+                if (auto* a = dynamic_cast<te::AudioClipBase*> (c)) { inUse.insert (a->getOriginalFile().getFullPathName()); inUse.insert (beforeWarp (*a).getFullPathName()); }
+            };
+            for (auto* c : t->getClips()) uses (c);
+            for (auto* s : t->getClipSlotList().getClipSlots()) uses (s->getClip());
+        }
+        for (int i = (int) sungFiles.size(); --i >= 0;)
+        {
+            const auto f = sungFiles[(size_t) i];
+            sum += f.getSize();
+            if (++kept <= 3 || sum < (juce::int64) 2 << 30 || inUse.count (f.getFullPathName()) > 0) continue;
+            f.deleteFile();
+            sungFiles.erase (sungFiles.begin() + i);
+        }
     }
 
     bool Keeper::finish (int timeoutMs)

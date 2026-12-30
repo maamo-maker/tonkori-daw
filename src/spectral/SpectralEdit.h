@@ -20,8 +20,11 @@
 
 namespace te = tracktion;
 
+namespace tonkori::notes { struct MadeFile; class Finder; }
+
 namespace tonkori::spectral
 {
+    inline const juce::Identifier notesType ("TKNOTES");             // the clip's notes (notes/NoteModel.h): the other list its file is made from
     inline const juce::Identifier treeType ("TKSPECTRAL"), regionType ("REGION"), originalProp ("original"), offsetProp ("made"), gainProp ("gain"), healProp ("heal"), onProp ("on"),
                                   boxProp ("box"), strokeProp ("stroke"), widthProp ("width"), octavesProp ("octaves"), harmonicsProp ("harmonics"), featherProp ("feather"), softProp ("soft"),
                                   windowProp ("window");
@@ -179,29 +182,39 @@ namespace tonkori::spectral
         }
     };
 
-    /** The recording the list belongs to: the file the clip played before the first region. */
+    /** The recording the lists belong to, regions and notes: the file the clip played before the first of either. */
     inline juce::File originalOf (te::AudioClipBase& c)
     {
-        if (const auto list = listOf (c); list.isValid() && list[originalProp].toString().isNotEmpty()) return te::SourceFileReference::findFileFromString (c.edit, list[originalProp].toString());
+        for (auto& type : { treeType, notesType })
+            if (const auto list = c.state.getChildWithName (type); list.isValid() && list[originalProp].toString().isNotEmpty()) return te::SourceFileReference::findFileFromString (c.edit, list[originalProp].toString());
         return beforeWarp (c);
     }
 
-    /** The clip's list, made if it has none. A clip that was given another file since (processed, say) begins a new one: what was
-        done before is part of that file now. */
-    inline juce::ValueTree makeList (te::AudioClipBase& c, juce::UndoManager* um)
+    /** Whether the clip still plays what its lists say: it was not given another file since (by a process, say). */
+    inline bool isCurrent (te::AudioClipBase& c)
     {
-        auto list = listOf (c);
         const auto playing = beforeWarp (c);
-        if (list.isValid() && playing != originalOf (c) && playing.getFullPathName() != te::SourceFileReference::findFileFromString (c.edit, list[offsetProp].toString()).getFullPathName())
-        { c.state.removeChild (list, um); list = {}; }
+        if (playing == originalOf (c)) return true;
+        for (auto& type : { treeType, notesType })
+            if (const auto list = c.state.getChildWithName (type); list.isValid() && playing.getFullPathName() == te::SourceFileReference::findFileFromString (c.edit, list[offsetProp].toString()).getFullPathName()) return true;
+        return false;
+    }
+
+    /** One of the clip's lists, made if it has none. A clip that was given another file since begins anew: what was done before is part of
+        that file now. */
+    inline juce::ValueTree makeListOf (te::AudioClipBase& c, const juce::Identifier& type, juce::UndoManager* um)
+    {
+        if (! isCurrent (c)) for (auto& t : { treeType, notesType }) if (auto old = c.state.getChildWithName (t); old.isValid()) c.state.removeChild (old, um);
+        auto list = c.state.getChildWithName (type);
         if (! list.isValid())
         {
-            list = juce::ValueTree (treeType);
-            list.setProperty (originalProp, te::SourceFileReference::findPathFromFile (c.edit, playing, true), nullptr);
+            list = juce::ValueTree (type);
+            list.setProperty (originalProp, te::SourceFileReference::findPathFromFile (c.edit, originalOf (c), true), nullptr);
             c.state.appendChild (list, um);
         }
         return list;
     }
+    inline juce::ValueTree makeList (te::AudioClipBase& c, juce::UndoManager* um) { return makeListOf (c, treeType, um); }
 
     inline juce::ValueTree add (te::AudioClipBase& c, const Region& r, juce::UndoManager* um)
     {
@@ -385,6 +398,9 @@ namespace tonkori::spectral
         bool isWorking() const { return working || ! waiting.empty() || isTimerRunning(); }
         double progress() const { return done.load(); }
 
+        /** What is in the session's recordings: their notes (for the dock, and for this). */
+        notes::Finder& finder() { return *found; }
+
         std::function<void (te::Clip&)> onChanged;                   // the clip plays another file now
         std::function<void (const juce::String&)> onTrouble;
 
@@ -395,15 +411,22 @@ namespace tonkori::spectral
             juce::File original, to;                                 // `to`: the recording with its regions; the recording itself when there are none
             std::vector<Region> list;
             int window = 1;
+            juce::ValueTree notes;                                   // its notes, when any of them is edited: a copy of its own
+            juce::File sung;                                         // and then the file with those
+            juce::File last() const { return notes.isValid() ? sung : to; }
             tempo::WarpPlan warp;                                    // and then its warp, when it has one
         };
         te::Edit& edit;
         juce::ValueTree root;
         std::set<juce::String> changed;                              // the clips whose list changed
-        std::map<juce::String, juce::File> undone;                   // the clips whose list went: what each played before it
+        std::map<juce::String, juce::File> undone;                   // the clips whose lists went: what each played before them
+        std::map<juce::String, std::shared_ptr<notes::MadeFile>> sungBefore;   // each clip's file with its notes as it was made last, to make the next one from
+        std::vector<juce::File> sungFiles;                           // all that were made here, the oldest first
         std::deque<Job> waiting;
         std::thread worker;
-        std::atomic<bool> stop { false };
+        std::atomic<bool> stop { false }, over { false };            // over: what is being made is not asked for any more
+        te::EditItemID making;
+        std::unique_ptr<notes::Finder> found;
         std::atomic<double> done { 0.0 };
         bool working = false;
         std::shared_ptr<bool> alive = std::make_shared<bool> (true);
@@ -412,12 +435,16 @@ namespace tonkori::spectral
         void timerCallback() override;
         void next();
         void want (te::AudioClipBase&, Job);
+        Job jobFor (te::AudioClipBase&, const juce::File& original);
+        void tidy();
         static bool isThere (const Job&);
         static juce::String markOfNow (te::AudioClipBase&, const juce::File& original);
         void play (te::AudioClipBase&, const Job&);
         void valueTreePropertyChanged (juce::ValueTree& t, const juce::Identifier&) override   { note (t); }
-        void valueTreeChildAdded (juce::ValueTree& p, juce::ValueTree& c) override             { note (c.hasType (treeType) || c.hasType (regionType) ? p : c); }
-        void valueTreeChildRemoved (juce::ValueTree& p, juce::ValueTree& c, int) override      { if (c.hasType (treeType) || c.hasType (regionType)) note (p, c); }
+        static bool isList (const juce::ValueTree& t)                                          { return t.hasType (treeType) || t.hasType (notesType); }
+        static bool isPart (const juce::ValueTree& t)                                          { return isList (t) || isList (t.getParent()); }
+        void valueTreeChildAdded (juce::ValueTree& p, juce::ValueTree& c) override             { note (isPart (c) ? p : c); }
+        void valueTreeChildRemoved (juce::ValueTree& p, juce::ValueTree& c, int) override      { if (isList (c) || isList (p)) note (p, c); }
         void note (juce::ValueTree parent, juce::ValueTree removed);
     };
 }

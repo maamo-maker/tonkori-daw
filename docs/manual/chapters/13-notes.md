@@ -2,9 +2,31 @@
 
 Audio can be opened into what it is made of: the notes of a line, the voices of a chord, the instruments of a mix, the words of a sentence. The original always stays the source of truth, and what you have not edited plays bit for bit.
 
-## Tonkori Notes
+## Notes under the arrangement
 
-Tonkori Notes is the app's own pitch and timing editor. Right-click an audio clip and choose **Edit with ARA > Tonkori Notes**. Every note becomes a blob on a piano roll, with its pitch curve drawn through it.
+Select an audio clip and press [[Opt Cmd E]], or choose {{Clip > Notes...}}. The notes of the recording open under the arrangement, where the MIDI editor opens for a MIDI clip. Select another clip and its notes are shown. The same key closes them.
+
+Each note is as high as it is loud, and the line in it is its pitch as it will sound. The notes lie under the bars they are sung in while **Follow** is lit. The wheel moves the picture, [[Cmd]] with it zooms.
+
+| Tool | What dragging a note does |
+|---|---|
+| Pitch & Time | Up or down changes its pitch, by the scale. Sideways moves it, by the grid. An edge makes it longer or shorter. [[Cmd]] frees it from scale and grid |
+| Drift | Up keeps its slow drift, down takes it out |
+| Vibrato | Up deepens its vibrato, down takes it out |
+| Formant | The colour of the voice, at the same pitch |
+| Level | How loud it is |
+
+- Double-click a note to split it there. [[M]] merges it with the next.
+- The arrows move the chosen notes by a step of the scale, with Shift by an octave, with [[Cmd]] by a cent.
+- **Correct Pitch** pulls the chosen notes to the key and scale, or all of them when none is chosen. The key begins as the one the take is in. A note that is right already is left as it was recorded.
+- **Quantise** puts their starts on the grid.
+- [[Delete]] puts the chosen notes back as they were recorded. A right-click has the rest.
+
+Every edit is a step of the session's own Undo, is saved with the session, and goes with the clip when you copy it, warp it or reverse it. The recording is never changed. What you have not edited plays bit for bit. An export waits until every edit is in.
+
+## Tonkori Notes, the plug-in
+
+Tonkori Notes is the app's own pitch and timing editor. It shows the voices of a chord and of a mix too, and works in other hosts. Right-click an audio clip and choose **Edit with ARA > Tonkori Notes**. Every note becomes a blob on a piano roll, with its pitch curve drawn through it.
 
 It follows one voice or one line from the lowest A of a piano to its top C, at any sample rate. A note starts on its attack. It is named by the pitch it holds, not by the scoop into it. An "s", a breath and a click are not notes. What it finds is kept on the Mac, so a recording opens at once the next time, in any session.
 
