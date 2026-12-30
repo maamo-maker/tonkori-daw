@@ -361,14 +361,8 @@ namespace tonkori::stems
                     };
                     auto trouble = std::make_shared<std::atomic<bool>> (false);
                     auto mono = stem.mono (trouble);
-                    juce::int64 reached = 0;
-                    const auto source = notes::MonoSource { mono.length, [&] (juce::int64 at, int m, float* to) { mono.read (at, m, to); reached = juce::jmax (reached, at + m); } };
-                    const auto keepGoing = [&]
-                    {
-                        const double p = (j + juce::jlimit (0.0, 1.0, (double) reached / (double) n)) / S;
-                        return step (1.0 - midiShare + midiShare * p, "Converting " + out.names[j] + " to MIDI");
-                    };
-                    if (! keepGoing() || ! a2m::convert (midiKindFor (out.names[j]), source, rate, out.midi[(size_t) j], keepGoing)) return cancel();
+                    const auto going = [&] (double p) { return step (1.0 - midiShare + midiShare * (j + juce::jlimit (0.0, 1.0, p)) / S, "Converting " + out.names[j] + " to MIDI"); };
+                    if (! going (0.0) || ! a2m::convert (midiKindFor (out.names[j]), mono, rate, out.midi[(size_t) j], going)) return cancel();
                     if (*trouble) return fail ("The finished " + out.names[j] + " stem could not be read back");
                 }
             return step (1.0, "Done") ? out : cancel();

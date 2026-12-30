@@ -7,8 +7,7 @@
 /*  Tonkori Notes, polyphonic: the notes of a chord, a piano part or a whole mix, each one editable inside the
     sound it sits in (the idea RipX and Melodyne DNA made known; this engine is Tonkori's own).
 
-    Finding the notes: the harmony detector (iterative harmonic-sum estimation with spectral subtraction, after
-    Klapuri; midi/AudioToMidi.h) gives each note's start, end and pitch. Then, in a finer spectrum (4096-point
+    Finding the notes: the note finder of Convert to MIDI (midi/AudioToMidi.h) gives each note's start, end and pitch. Then, in a finer spectrum (4096-point
     Hann, hop 512), each note's fundamental is followed frame by frame (within half a semitone, so vibrato and
     slides are kept) and the level of each of its first 24 harmonics measured (parabolic peak interpolation).
 
@@ -164,12 +163,12 @@ namespace tonkori::notes::poly
 
     //==============================================================================
     /** Finds the notes in mono audio and measures each one's fundamental and harmonics per frame. False if stopped. */
-    inline bool analyse (const MonoSource& x, double fs, Analysis& a, const KeepGoing& keepGoing = {}, int maxVoices = 6)
+    inline bool analyse (const MonoSource& x, double fs, Analysis& a, const KeepGoing& keepGoing = {}, int maxVoices = 0)
     {
         a = {};
         a.fs = fs;
         std::vector<a2m::Event> events;
-        if (! a2m::harmony (x, fs, events, keepGoing, maxVoices)) return false;
+        if (! a2m::harmony (x, fs, events, keepGoing ? a2m::Going ([&] (double) { return keepGoing(); }) : a2m::Going(), maxVoices)) return false;
         a.frames = numFrames (x.length);
         const double binHz = fs / fftSize;
 
@@ -263,7 +262,7 @@ namespace tonkori::notes::poly
         return true;
     }
 
-    inline Analysis analyse (const float* x, juce::int64 n, double fs, int maxVoices = 6)
+    inline Analysis analyse (const float* x, juce::int64 n, double fs, int maxVoices = 0)
     {
         Analysis a;
         analyse (MonoSource::of (x, n), fs, a, {}, maxVoices);

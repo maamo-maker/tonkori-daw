@@ -180,7 +180,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Capture MIDI (what was played, recording or not; the tempo found from the playing) | LV | ✓ (build 49, tested) |
 | Komplete Kontrol S88 MK3 host protocol: transport, banks, knobs, screens | LV, LG, CB | ✓ (build 49; protocol tested, to try on the keyboard) |
 | A `.mid` file dropped on a track lands where it was dropped | all | ✓ (build 49, tested) |
-| Convert audio to MIDI, onto a new track underneath | LV | ✓ (build 49, tested) |
+| Convert audio to MIDI, onto a new track underneath: a line (alone, or the lead of a band), chords, a twelve-piece kit | LV | ✓ (build 49; heard by networks of its own since Build 82, tested) |
 | MPE: per-note pitch bend, pressure and slide passed to plug-ins, recorded into the notes and played back; MIDI files in and out; kept through editing; drawn on the notes | LV, LG, CB | ✓ (build 52, tested; no per-note expression lanes yet) |
 | MIDI learn and controller mapping: CC, 14-bit CC, NRPN, pitch bend, notes; pick-up, relative encoders, ranges | all | ✓ (build 52, tested) |
 | MusicXML import and export (.musicxml, .mxl): parts, voices, ties, tuplets, percussion, repeats played out | LG, CB | ✓ (build 52: read back note for note; schema-valid) |

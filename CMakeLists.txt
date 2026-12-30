@@ -207,6 +207,19 @@ juce_add_binary_data(TonkoriLlmFiles NAMESPACE TonkoriLlmData HEADER_NAME Tonkor
             tests/llm-exam/world.json tests/llm-exam/software.json tests/llm-exam/desk.json tests/llm-exam/ear.json)
 set_target_properties(TonkoriLlmFiles PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# Convert to MIDI's two networks (src/midi/nets; how they were trained: tools/midi-training) on Eigen, with their weights.
+# A library of its own, so that it is built optimised even in debug builds, and once for the app, the tests and Tonkori Notes.
+juce_add_binary_data(TonkoriMidiNets NAMESPACE TonkoriMidiNets HEADER_NAME TonkoriMidiNets.h
+    SOURCES resources/midi-nets/notes.tkn resources/midi-nets/drums.tkn)
+set_target_properties(TonkoriMidiNets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+add_library(tonkori_midinets STATIC src/midi/nets/Nets.cpp)
+target_include_directories(tonkori_midinets PRIVATE src)
+target_include_directories(tonkori_midinets SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/libs/eigen)
+set_target_properties(tonkori_midinets PROPERTIES CXX_STANDARD 20 POSITION_INDEPENDENT_CODE ON)
+target_compile_options(tonkori_midinets PRIVATE -O3)
+target_compile_definitions(tonkori_midinets PRIVATE TONKORI_MIDI_NETS_INSIDE=1 EIGEN_DONT_PARALLELIZE)
+target_link_libraries(tonkori_midinets PRIVATE TonkoriMidiNets)
+
 # Stem separation: demucs.cpp (MIT) on Eigen (MPL-2.0), pinned in deps.lock. Built optimised even in
 # debug builds (the network is unusably slow otherwise). On the Mac, Eigen's matrix products go to
 # Accelerate's BLAS (the M1's matrix units); threads come from Tonkori's own chunking, not OpenMP.
@@ -314,6 +327,7 @@ function(tonkori_configure target)
         ${CMAKE_CURRENT_SOURCE_DIR}/libs/codec-deps/lib/libopus.a
         tonkori_libaaf
         tonkori_demucs
+        tonkori_midinets
         tonkori_mysofa
         TonkoriHrtf
         TonkoriPresets
@@ -476,6 +490,7 @@ target_compile_definitions(TonkoriNotes PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(TonkoriNotes PRIVATE
     tonkori_demucs
+    tonkori_midinets
     juce::juce_audio_utils juce::juce_dsp juce::juce_gui_extra
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
