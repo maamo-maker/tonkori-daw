@@ -10,7 +10,7 @@
     a kind) in bands that follow the ear, and handed over in windows that overlap, several at once on as many cores. What
     is kept of a frame is the network's answers, a byte each: a two-hour film takes under 130 MB.
 
-    The bands must be what the training made (tools/midi-training/pfeat.py and dfeat.py): self-test group 248 holds the
+    The bands must be what the training made (tools/midi-training/pfeat.py and dfeat.py): self-test group 270 holds the
     two to each other. */
 
 namespace tonkori::a2m

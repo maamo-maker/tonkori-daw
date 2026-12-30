@@ -1717,9 +1717,9 @@ int main (int argc, char* argv[])
             if (only.contains ("241")) stemsLongGroup();             // (the full run does it near the start: see there)
             if (only.contains ("242")) stretchLongGroup();
             if (only.contains ("243")) wholeFilesGroup();
-            if (all || only.contains ("248"))
+            if (all || only.contains ("270"))
             {
-                std::cout << "[248] Convert to MIDI hears chords, a whole kit and a lead: on recordings of instruments it never learnt from" << std::endl;
+                std::cout << "[270] Convert to MIDI hears chords, a whole kit and a lead: on recordings of instruments it never learnt from" << std::endl;
                 mididetectors::tests();
             }
             if (all || only.contains ("239"))

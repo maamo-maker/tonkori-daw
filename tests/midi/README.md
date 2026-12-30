@@ -1,4 +1,4 @@
-# Recordings for self-test group 248 (Convert to MIDI)
+# Recordings for self-test group 270 (Convert to MIDI)
 
 Made for this test, from music written for it. Each `.txt` holds the notes played: start, end (seconds) and key.
 

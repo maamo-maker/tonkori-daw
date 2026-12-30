@@ -1,4 +1,4 @@
-// Self-test group 248: Convert to MIDI hears chords, a kit and a lead (30 Dec 2026: "The convert to harmony rarely produces
+// Self-test group 270: Convert to MIDI hears chords, a kit and a lead (30 Dec 2026: "The convert to harmony rarely produces
 // anything noteworthy"). Before, Harmony wrote nothing for a string section, Drums knew three sounds and took a third of its
 // kicks from other things, and Melody found the lead of a band by chance.
 //
