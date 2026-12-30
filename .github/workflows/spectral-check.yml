@@ -146,7 +146,7 @@ jobs:
           export TONKORI_LLM_MODEL="$HOME/tonkori-llm/Qwen3.5-0.8B-Q4_K_M.gguf" TONKORI_REQUIRE_LLM=1
           T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
           # drop the engine's device chatter, never a test's own line (those start with spaces or "[")
-          TONKORI_ONLY=207,249,250,252 "$T" 2>&1 | grep -vE "^(MIDI|Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up)" | tee selftest.txt
+          TONKORI_ONLY=207,249,250,254 "$T" 2>&1 | grep -vE "^(MIDI|Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up)" | tee selftest.txt
           echo "== failed checks:"; grep -E "^  FAIL" selftest.txt || echo "(none)"
           grep -q "ALL PASS" selftest.txt
 
