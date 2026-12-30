@@ -1,12 +1,11 @@
 #include "Fx64.h"
-#include "FxPanels.h"
 #include "FxProcessors.h"
-#include "DynCore.h"
 #include "SquillaDsp.h"
+#include "SquillaPanel.h"
 
 /*  Squilla (a Tonkori original): a mantis shrimp's strike. The DSP is SquillaDsp.h; this is the processor: its
-    controls, the tempo for what is set in note values, and a panel of sections (the drawn animal, each part a meter,
-    is the fourth stage). Stage 1 of four: the strike, sound only. */
+    controls, and the tempo for what is set in note values. Its window is the animal itself, in three dimensions
+    (SquillaPanel.h). */
 
 namespace tonkori::fx
 {
@@ -33,7 +32,7 @@ namespace tonkori::fx
             {
                 Info i { "fx.squilla", "Squilla", "Dynamics", "Tonkori original",
                          "A mantis shrimp's strike: the blow, the bubble's second blow, and a low voice" };
-                i.width = 900; i.height = 424;
+                i.width = squilla3d::Panel::width; i.height = squilla3d::Panel::height;
                 return i;
             }
 
@@ -64,7 +63,6 @@ namespace tonkori::fx
                 numCh = juce::jmin (chans, maxChannels);
                 widen.prepare (numCh, 1, maxBlock);
                 engine.prepare (r, numCh);
-                history.prepare (r);
                 resetState();
             }
             void resetState() override { engine.reset(); }
@@ -101,36 +99,19 @@ namespace tonkori::fx
                 const int n = io.getNumSamples(), chans = juce::jmin (numCh, io.getNumChannels());
                 if (n <= 0 || chans <= 0) return;
                 engine.set (controls (tempoOf (*this)));
-                double inPk = 0.0, outPk = 0.0, least = 1.0;
-                for (int c = 0; c < chans; ++c) inPk = juce::jmax (inPk, io.getMagnitude (c, 0, n));
-                engine.process (io.getArrayOfWritePointers(), chans, n, [this, &least] (double blow, double gain)
-                {
-                    history.add ((float) blow);
-                    least = juce::jmin (least, gain);
-                });
-                for (int c = 0; c < chans; ++c) outPk = juce::jmax (outPk, io.getMagnitude (c, 0, n));
-                meters.publish ((float) dsp::gainToDb (inPk), (float) dsp::gainToDb (outPk), (float) dsp::gainToDb (least), 0.0f, 0.0f);
-                hitsSeen.store (engine.hitCount(), std::memory_order_relaxed);
-                springSeen.store ((float) engine.spring(), std::memory_order_relaxed);
+                double least = 1.0;
+                engine.process (io.getArrayOfWritePointers(), chans, n, [&least] (double, double gain) { least = juce::jmin (least, gain); });
+                // for the window: the hits, the spring, the low voice, and the most the ceiling took since it last looked
+                live.hits.store (engine.hitCount(), std::memory_order_relaxed);
+                live.energy.store ((float) engine.lastEnergy(), std::memory_order_relaxed);
+                live.spring.store ((float) engine.spring(), std::memory_order_relaxed);
+                live.voice.store ((float) engine.lowVoice(), std::memory_order_relaxed);
+                if (const auto taken = (float) dsp::gainToDb (least); taken < live.takenDb.load (std::memory_order_relaxed)) live.takenDb.store (taken, std::memory_order_relaxed);
             }
 
-            std::unique_ptr<juce::Component> createPanel() override
-            {
-                auto panel = std::make_unique<SectionPanel> (*this, std::vector<SectionPanel::Spec> {
-                    { "Saddle and dactyl", { { "strike", "Strike" }, { "load", "Load" }, { "mode", "Mode" } } },
-                    { "Cavitation", { { "blowAt", "Second blow" }, { "blowMs", "After" }, { "bubble", "Bubble" }, { "depth", "Depth" } } },
-                    { "Rumble", { { "rumble", "Rumble" }, { "rumbleHz", "Pitch" }, { "rumbleKey", "Key" }, { "group", "Group" } } },
-                    { "Fluoresce", { { "fluoresce", "Amount" } } },
-                    { "Helicoid", { { "layers", "Layers" }, { "turn", "Turn" } } },
-                    { "Telson", { { "ceiling", "Ceiling" } } } }, std::vector<int> { 2, 4 }, &meters);
-                panel->setDisplay (std::make_unique<GainTrace> (history, (float) sq::maxBoostDb, "STRIKE"), SectionPanel::Display::top, 110);
-                return panel;
-            }
+            std::unique_ptr<juce::Component> createPanel() override { return std::make_unique<squilla3d::Panel> (*this, live); }
 
-            GainHistory history;
-            DynMeters meters;
-            std::atomic<int> hitsSeen { 0 };
-            std::atomic<float> springSeen { 1.0f };
+            squilla3d::Live live;
 
         private:
             sq::Engine engine;
@@ -139,5 +120,5 @@ namespace tonkori::fx
 
     std::unique_ptr<Processor> makeSquilla() { return std::make_unique<Squilla>(); }
     Info squillaInfo() { return Squilla::info(); }
-    int squillaHitsForTest (Processor& p) { auto* s = dynamic_cast<Squilla*> (&p); return s != nullptr ? s->hitsSeen.load() : -1; }
+    int squillaHitsForTest (Processor& p) { auto* s = dynamic_cast<Squilla*> (&p); return s != nullptr ? s->live.hits.load() : -1; }
 }

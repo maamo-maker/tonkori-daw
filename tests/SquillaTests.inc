@@ -637,3 +637,5 @@ namespace squillatest
         }
     }
 }
+
+#include "SquillaWindowTests.inc"

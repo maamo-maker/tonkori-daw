@@ -261,7 +261,7 @@ mix | Mix | Below 100% the untouched sound comes back in
 
 <div data-fx="fx.squilla"></div>
 
-A mantis shrimp's strike, as sound. The animal loads a spring in its arm, lets it go at once, and hits twice: first with its club, then, half a millisecond later, with the collapse of the bubble the club leaves behind. Squilla does the same to each hit in the music. This is its first stage: the sound. The eye that chooses which sounds to strike, the picture side and the drawn panel follow.
+A mantis shrimp's strike, as sound. The animal loads a spring in its arm, lets it go at once, and hits twice: first with its club, then, half a millisecond later, with the collapse of the bubble the club leaves behind. Squilla does the same to each hit in the music. The eye that chooses which sounds to strike, and the picture side for video tracks, follow in later builds.
 
 **How it works.** The sound is delayed by 3 ms, so a hit is found before it arrives. Seven parts follow, named for the animal's own.
 
@@ -274,6 +274,34 @@ A mantis shrimp's strike, as sound. The animal loads a spring in its arm, lets i
 - **Telson**, the tail plate. A true-peak ceiling: nothing leaves above it, between the samples either.
 
 With Strike at 0, Fluoresce at 0, no layers and nothing over the ceiling, what leaves is exactly what came in.
+
+### The animal is the window
+
+The window is a peacock mantis shrimp in three dimensions, modelled from its published descriptions. Each group of controls has a line to the part of the body it belongs to. You can also take hold of the body itself.
+
+| Take hold of | and drag up or down for |
+|---|---|
+| The club | Strike |
+| The saddle, on the arm above it | Load |
+| The orange antennal scales | Fluoresce |
+| The carapace, the spotted shield | Rumble |
+| The abdomen | Helicoid layers |
+| The tail | Ceiling |
+| The bubble, in front of the club | Bubble size |
+
+Hold [[Cmd]] while you drag for fine steps. Double-click a part to put its control back. Drag the water to turn the animal, and double-click the water to turn it back.
+
+It also shows what the sound is doing:
+
+- **The saddle glows** and the arm draws tight as the spring fills.
+- **Each hit throws the club**, as far as the spring was full. The bubble swells, falls in and sends out a ring.
+- **The carapace glows** with the low voice.
+- **One band of the abdomen lights** for each layer.
+- **The tail lights** while the ceiling takes peaks down, with the amount beside it in dB.
+- **Depth darkens the water**, and the reds go first, as they do in the sea.
+- **Spearer changes the arm**: the club becomes a long barbed blade, and the bubble goes.
+
+The eyes move apart from each other, as a mantis shrimp's do. They watch the pointer.
 
 ### Controls
 

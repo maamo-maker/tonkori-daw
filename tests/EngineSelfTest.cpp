@@ -1426,8 +1426,9 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("254"))
             {
-                std::cout << "[254] Squilla, a mantis shrimp's strike: the spring, the blow, the bubble's second blow, the low voice, the layers and the true-peak ceiling" << std::endl;
+                std::cout << "[254] Squilla, a mantis shrimp's strike: the spring, the blow, the bubble's second blow, the low voice, the layers and the true-peak ceiling; its window, the animal in three dimensions" << std::endl;
                 squillatest::tests();
+                squillawindowtest::tests();
             }
             if (all || only.contains ("200"))
             {

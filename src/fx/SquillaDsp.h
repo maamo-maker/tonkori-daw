@@ -174,6 +174,9 @@ namespace tonkori::fx::squilla
         double blowDb() const noexcept          { return boost; }
         double ceilingGainDb() const noexcept   { return dsp::gainToDb (env); }
         int hitCount() const noexcept           { return hits; }
+        /** What the spring held at the last hit (0 to 1), and how loud the low voice is now (0 to 1). */
+        double lastEnergy() const noexcept      { return energy; }
+        double lowVoice() const noexcept        { return rumbleEnv; }
 
         /** In place. perFrame (blow dB, ceiling's gain dB) is called once a frame. */
         template <typename PerFrame>

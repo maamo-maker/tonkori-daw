@@ -1,5 +1,5 @@
-// Included inside the screenshots robot's window shots (src/testing/Robot.inc), after Lapidary's. Squilla, stage 1:
-// its window on the last track, in Ink and Paper, set as its preset Threat Display (every part on), while the song plays.
+// Included inside the screenshots robot's window shots (src/testing/Robot.inc), after Lapidary's. Squilla's window, the
+// animal in three dimensions, on the last track, in Ink and Paper, set as its preset Threat Display (every part on).
         for (auto* scheme : { "Ink", "Paper" })
         {
             const juce::String tag = juce::String (scheme).toLowerCase();
@@ -48,5 +48,5 @@
                    }
                    spacePlugin = nullptr;
                    return fault;
-               }, 1500);
+               }, 3500);          // the animal is drawn on a thread of its own: a second or so the first time
         }
