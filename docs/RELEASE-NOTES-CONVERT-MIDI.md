@@ -39,6 +39,7 @@ It listens with two small networks made for Tonkori, 0.8 MB inside the app. Noth
 
 | Item | What was wrong | Tested by |
 | --- | --- | --- |
+| Fast drum rolls | A stroke could end just after the next one on the same drum began, and in MIDI that cuts the next one short. Each key is now let go before it is struck again, in Harmony and Melody too | 270 |
 | Progress while converting | It went by how much had been read, so it could stand at the end while the work went on. It now goes by the work | 270 |
 
 ## How it was measured
