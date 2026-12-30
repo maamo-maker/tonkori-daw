@@ -692,7 +692,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "TransportRulesTests.inc"       // where Play and Record start, Loop, Punch and count-in (group 228)
 #include "EditorSpeedTests.inc"          // the MIDI editor answers at once: a press, a drag, the picture kept right (group 229)
 #include "MidiFunctionsTests.inc"         // the MIDI editor's functions, driven by the mouse and the keys (group 230)
-#include "MidiGridTests.inc"              // its grid, Quantise and Humanise, the notes' right-click menu, and what an audit found (group 248)
+#include "MidiGridTests.inc"              // its grid, Quantise and Humanise, the notes' right-click menu, and what an audit found (group 252)
 #include "SessionNotesTests.inc"          // the session's own notes: typed, set, kept in its file (group 231)
 #include "ButtonRowTests.inc"             // a row of buttons that rebuilds its panel; drawing with the disk asleep (group 232)
 #include "SpectralEditTests.inc"          // spectral editing (group 235)
@@ -1488,9 +1488,9 @@ int main (int argc, char* argv[])
                 std::cout << "[230] The MIDI editor's functions, one by one: the cursor, selecting, Draw, moving, splitting, the view" << std::endl;
                 midifunctionstest::tests (engine, dir);
             }
-            if (all || only.contains ("248"))
+            if (all || only.contains ("252"))
             {
-                std::cout << "[248] The MIDI editor: the grid's values, Quantise to a value, Humanise, the right-click menu, and the faults an audit found" << std::endl;
+                std::cout << "[252] The MIDI editor: the grid's values, Quantise to a value, Humanise, the right-click menu, and the faults an audit found" << std::endl;
                 midigridtest::tests (engine, dir);
             }
             if (all || only.contains ("231"))

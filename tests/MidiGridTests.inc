@@ -1,4 +1,4 @@
-// Included by EngineSelfTest.cpp, after MidiFunctionsTests.inc (whose bench it drives). Group 248: the MIDI editor's
+// Included by EngineSelfTest.cpp, after MidiFunctionsTests.inc (whose bench it drives). Group 252: the MIDI editor's
 // grid, Quantise and Humanise, and the menu of a right-click on the notes.
 //
 // The owner, 30 Dec 2026: "Audit and fix whatever bugs or faults in the midi editor. Have a quantize and grid choices

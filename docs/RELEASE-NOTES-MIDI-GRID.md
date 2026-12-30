@@ -2,7 +2,7 @@
 
 The owner, 30 Dec 2026: audit the MIDI editor and fix its faults; quantise and grid choices (1/4, 1/8, 1/16, 1/32, 1/64 and so on) as in the editor he works in every day; Quantise and Humanise on the right-click as well. Later that day: make sure the pencil, the Draw function, is present in the editor's interface.
 
-Every line under Fixed has a check that failed on the editor as it was, and every line under Built a check driven as a hand drives it: a right-click, an item chosen, a button, a key (self-test group 248, 108 checks; the MIDI robot does five of them in the app).
+Every line under Fixed has a check that failed on the editor as it was, and every line under Built a check driven as a hand drives it: a right-click, an item chosen, a button, a key (self-test group 252, 108 checks; the MIDI robot does five of them in the app).
 
 ## Fixed
 
@@ -64,11 +64,11 @@ Every line under Fixed has a check that failed on the editor as it was, and ever
 
 ## How it was tested
 
-- Group 248, new: 108 checks. The faults first, each met as the audit met it (57 checks), then what was asked for (51).
+- Group 252, new: 108 checks. The faults first, each met as the audit met it (57 checks), then what was asked for (51).
 - The faults' checks were run on the editor as it was before the change. Of the first 47, 37 failed; the 10 that passed check what already held (a wide editor's toolbar, the numbers of the grid's first thirteen values). The 48th, a clip changed after its editor had closed, ended that run with a segmentation fault. Of the nine for the clip that leaves the session, eight failed before its fix; the ninth holds what must not change (a clip moved to another track stays open).
 - Groups 229 and 230 (the editor's speed and its picture, its functions), 8 and 43 (the tools, and 1,500 random edits with Undo and Redo): pass as before, on the Linux box. The five groups together: 422 checks, none failing.
 - The editor driven at random on the Linux box, 6,000 steps a run: presses, drags, keys, right-clicks with an item chosen, views, sizes, Undo and Redo in the middle of a drag, a second clip opened. It found four of the faults above: the notes before the first beat, the score's letters, the clip no longer heard, and the clip that left the session. That last one showed in one run in several (a deleted note still among the selected ones); it was traced by its history, met again by a check, and fixed. On the editor as it is now: 16 runs over 12 seeds, no fault.
-- Under the address sanitizer on the Linux box: group 248, group 230 and five such random runs. No report.
+- Under the address sanitizer on the Linux box: group 252, group 230 and five such random runs. No report.
 - The MIDI robot, in the app: a right-click on a note and Quantise to > 1/8; Grid > 1/4 and Triplet grid with the toolbar's box read; Humanise by > Light and Edit > Undo; the Draw button and Pencil in the right-click; the open clip deleted (the editor closes) and brought back. Its steps were written without a Mac to run them on: the Mac run of this change is their first.
 
 ## Where it is
