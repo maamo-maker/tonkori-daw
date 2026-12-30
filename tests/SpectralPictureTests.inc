@@ -54,6 +54,20 @@ namespace spectralpicturetest
         }
         check (blank.isEmpty(), "Spectral Editor: a picture of the sound for every kind of clip (" + juce::String (said.size()) + " of " + juce::String ((int) kinds.size()) + ")" + (blank.isEmpty() ? juce::String() : ": EMPTY for " + blank.joinIntoString ("; ")));
 
+        // ===== the picture is opaque, and of the kind that is the same on every machine. A Mac gives 32 bits where 24 are asked for
+        // (juce_CoreGraphicsContext_mac.mm, NativeImageType::create): 24-bit pixels written into that left every one of them see-through,
+        // and the window empty, on a Mac and nowhere else (30 Dec: "yes an empty window appears")
+        {
+            tonkori::ui::SpectralPicture::Ask ask; ask.file = plain; ask.t0 = 1.0; ask.t1 = 3.0; ask.w = 90; ask.h = 60; ask.window = 1; ask.floor = juce::Colour (0xffe8e4dc); ask.mid = juce::Colour (0xff808080); ask.top = juce::Colour (0xff101010);
+            juce::AudioFormatManager fm; fm.registerBasicFormats(); tonkori::ui::SpectralPicture::Came came {};
+            const auto image = tonkori::ui::SpectralPicture::make (ask, fm, nullptr, came); int clear = 0, dark = 0;
+            for (int y = 0; y < image.getHeight(); ++y) for (int x = 0; x < image.getWidth(); ++x) { const auto c = image.getPixelAt (x, y); clear += c.getAlpha() != 255; dark += c.getBrightness() < 0.75f; }
+            // drawn over black it is what it is over white: nothing shows through
+            double apart = 0.0; juce::Image over[2]; for (int k = 0; k < 2; ++k) { over[k] = juce::Image (juce::Image::ARGB, 90, 60, true); juce::Graphics g (over[k]); g.fillAll (k == 0 ? juce::Colours::black : juce::Colours::white); g.drawImageAt (image, 0, 0); }
+            for (int y = 0; y < 60; ++y) for (int x = 0; x < 90; ++x) apart = std::max (apart, (double) std::abs (over[0].getPixelAt (x, y).getBrightness() - over[1].getPixelAt (x, y).getBrightness()));
+            check (image.getFormat() == juce::Image::ARGB && clear == 0 && dark > 2700 && apart < 0.01, "Spectral Editor: the picture is opaque and of the kind a Mac gives (" + juce::String (image.getFormat() == juce::Image::ARGB ? "32 bits" : "24 bits asked for, which a Mac does not give") + ", " + juce::String (clear) + " of its pixels see-through, " + juce::String (dark) + " of 5400 with sound in them)");
+        }
+
         // ===== no picture: the window says why, and looks again for a file that comes back
         {
             auto edit = engine64test::newSession (engine, dir, "spectral-words", 1); auto* t = te::getAudioTracks (*edit)[0]; te::AudioClipBase::Ptr clip;

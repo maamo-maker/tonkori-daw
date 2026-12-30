@@ -6,6 +6,7 @@ The owner, 30 December: "spectral editor doesn t show anything when I open it in
 
 | Item | What it was | Self-test |
 |---|---|---|
+| **On a Mac the window was empty** | A picture of 24-bit pixels was asked for. A Mac gives 32 bits all the same, and the 24-bit pixels written into it left every one of them see-through. On Linux the picture showed, so nothing here noticed; and the Mac's own tests used the window's tools and never looked at its canvas. 32 bits are asked for and written now | 246 |
 | Right-clicking another clip closed the window | With the editor already open, choosing **Spectral Editor...** on a second clip closed it. From a clip's right-click it now always opens, on the clip that was clicked | the File menu's robot |
 | An empty picture for a file of many channels | Only the first two channels were drawn. A field recorder's file, a film's stem or a microphone array with nothing on its first two came out blank. Every channel counts now | 246 |
 | An empty picture that stayed empty | A file that was away, or could not be read at that moment, was never looked at again, and nothing was said. It is looked for again every second | 246 |
