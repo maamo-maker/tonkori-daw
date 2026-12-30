@@ -37,6 +37,8 @@ It comes after #118 (the editor's audit, Quantise and the pencil) and contains i
 
 - Group 253, new: 19 checks on the editor's pictures, in the schemes Ink (night) and Paper (day), the floor's rows in all eight schemes. On the editor as it was, 11 of the first 17 failed; the 6 that passed hold what must not change (a note's name reads, nothing stays lit when the pointer leaves, the speed). The two for the notes that sound were written with it.
 - Groups 229 (the editor's speed, and its picture kept piece by piece against one drawn afresh), 230, 8, 43 and 252: pass as before on the Linux box. The six groups together: 441 checks, none failing.
+- The editor driven at random on the Linux box (presses, drags, moves of the pointer, keys, menus, views, sizes, Undo and Redo), 6 runs of 6,000 steps: no fault.
+- Under the address sanitizer on the Linux box: groups 253, 252 and 229, and two such random runs. No report. (Group 229's time limits do not hold there: the sanitizer makes everything some ten times slower.)
 - Before and after pictures of the editor, drawn with the app's own look and faces, went to the owner with this change.
 
 ## Where it is
