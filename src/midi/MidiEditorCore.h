@@ -168,6 +168,11 @@ namespace tonkori::midiedit
         enum class Held { none, start, end, loop };
         Held picked = Held::none;                        // the clip's edge, or its loop, picked in the ruler: the arrows move it
         int hoverGroup = 0;                             // the probability group of the note under the mouse
+        int pointerPitch = -1;                          // the row under the pointer in the notes: it is lit, and its key (-1: none)
+        std::function<void (int was, int now)> pointerRowChanged;      // the keys': they draw the two keys again
+        static constexpr double noBeat = -1.0e9;
+        double soundingBeat = noBeat;                   // while it plays: the clip's beat under the playhead; the notes it is in give light
+        bool sounds (te::MidiNote& n) const { return soundingBeat > noBeat * 0.5 && ! n.isMute() && mt::start (&n) <= soundingBeat && soundingBeat < mt::start (&n) + mt::length (&n); }
         int lane2 = -2;             // the second lane, when it is shown: chance to begin with
         int lane = -1;              // -1 velocity, -2 chance, -3 release velocity, else MidiControllerEvent type (CC number or special)
         double lastLength = 0.25;   // length of the last note drawn or resized
@@ -1000,6 +1005,41 @@ namespace tonkori::midiedit
         the notes stand on it as small plates; what plays (the playhead) gives light. */
     namespace look
     {
+        /** The rows the notes lie on. A white key's row is the floor; a black key's row is a lane sunk a little into it,
+            darker by the same step for the eye in every scheme (a contrast of 1.16). (A scheme's two floor tones are 2 to
+            4 % apart. On the dark schemes the rows could not be told apart, and a pitch was read off the keys alone.) */
+        struct FloorRows { juce::Colour white, black; };
+        inline FloorRows floorRows()
+        {
+            static juce::uint32 madeFor = 0;
+            static bool madeLight = false;
+            static FloorRows rows;
+            if (madeFor != colours::lane.getARGB() || madeLight != colours::lightTheme || rows.white.isTransparent())
+            {
+                madeFor = colours::lane.getARGB(); madeLight = colours::lightTheme;
+                constexpr double step = 1.16;
+                // on a dark scheme the floor comes a little off black first, so that there is room under it
+                rows.white = colours::lightTheme ? colours::lane : colours::lane.interpolatedWith (colours::text, 0.04f);
+                while (! colours::lightTheme && contrastRatio (rows.white, juce::Colours::black) < step + 0.02 && rows.white.getPerceivedBrightness() < 0.3f)
+                    rows.white = rows.white.interpolatedWith (colours::text, 0.02f);
+                float lo = 0.0f, hi = 1.0f;                         // how far towards black the lane is
+                for (int i = 0; i < 16; ++i)
+                {
+                    const float mid = (lo + hi) * 0.5f;
+                    if (contrastRatio (rows.white, rows.white.interpolatedWith (juce::Colours::black, mid)) < step) lo = mid; else hi = mid;
+                }
+                rows.black = rows.white.interpolatedWith (juce::Colours::black, hi);
+            }
+            return rows;
+        }
+        inline juce::Colour floorRow (bool blackKey) { const auto r = floorRows(); return blackKey ? r.black : r.white; }
+        /** What is on gives light: the row under the pointer, across the floor. One tone for a white key's row and a black
+            key's, lighter than either (a black key's row lit to a white one's tone would say nothing). */
+        inline juce::Colour pointerRow()
+        {
+            const auto floor = floorRows().white;
+            return colours::lightTheme ? floor.interpolatedWith (juce::Colours::white, 0.62f) : floor.interpolatedWith (colours::text, 0.10f);
+        }
         inline juce::Colour ivory()       { return colours::lightTheme ? juce::Colour (0xfffbf9f3) : juce::Colour (0xffdcd5c5); }
         inline juce::Colour ebony()       { return juce::Colour (0xff1c1b19); }
         inline juce::Colour keyInk()      { return juce::Colour (0xff2b2925); }
@@ -1018,8 +1058,17 @@ namespace tonkori::midiedit
             g.drawDashedLine ({ x, 0.0f, x, height }, dashes, 2, 1.0f);
         }
         /** A note (or a drum hit) standing on the floor: lit along its top, its shadow under it; the selection is its lit edge. */
-        inline void note (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, bool selected, float radius = 2.0f)
+        inline void note (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, bool selected, float radius = 2.0f, bool sounding = false)
         {
+            // what sounds gives light: the note under the playhead is a lamp of its own colour
+            // (on a light floor a lamp is deeper and brighter in its colour, not paler; on a dark one it is lighter. Its
+            // light around it is its own colour: the selection's is the ink's, a hard edge)
+            if (sounding)
+            {
+                const auto lamp = colours::lightTheme ? c.withMultipliedSaturation (1.2f).withMultipliedBrightness (1.3f) : c.interpolatedWith (juce::Colours::white, 0.28f);
+                if (relief::on()) relief::glow (g, r, radius, colours::lightTheme ? c : lamp, 3.0f);
+                c = lamp;
+            }
             if (! relief::on())
             {
                 g.setColour (c); g.fillRoundedRectangle (r, radius);
@@ -1027,10 +1076,14 @@ namespace tonkori::midiedit
                 g.drawRoundedRectangle (r, radius, selected ? 1.4f : 1.0f);
                 return;
             }
-            // flat, as a small plate is: no gloss, only its lit top edge and the shadow it leaves
+            // a small plate with a body: no gloss; its face turns a little from the light towards its foot, as the app's
+            // buttons do, its top edge is lit, and it leaves a shadow on the floor. (It was one flat tone: a label on the
+            // floor, not a thing standing on it.)
             if (selected) relief::glow (g, r, radius, colours::text, 1.5f);
-            relief::contactShadow (g, r, radius, 1.2f);
-            g.setColour (c);
+            relief::contactShadow (g, r, radius, r.getHeight() >= 11.0f ? 2.0f : 1.2f);
+            const float turn = relief::amount();
+            g.setGradientFill (juce::ColourGradient (c.interpolatedWith (juce::Colours::white, 0.11f * turn), 0.0f, r.getY(),
+                                                     c.interpolatedWith (juce::Colours::black, 0.15f * turn), 0.0f, r.getBottom(), false));
             g.fillRoundedRectangle (r, radius);
             const float inset = juce::jmax (1.0f, radius * 0.7f);
             g.setColour (juce::Colours::white.withAlpha ((c.getPerceivedBrightness() > 0.5f ? 0.35f : 0.22f) * relief::amount()));
@@ -1064,11 +1117,12 @@ namespace tonkori::midiedit
                 pixels = std::make_unique<juce::Image::BitmapData> (layer, juce::Image::BitmapData::readWrite);
             }
 
-            enum class Kind { plate, plateSelected, cap, dot, outline };
+            enum class Kind { plate, plateSelected, cap, dot, outline, plateSounding, plateSelectedSounding };
 
-            void add (juce::Rectangle<float> r, juce::Colour c, bool selected)
+            void add (juce::Rectangle<float> r, juce::Colour c, bool selected, bool sounding = false)
             {
-                lay (r, c, selected ? Kind::plateSelected : Kind::plate, [&] (juce::Graphics& g, juce::Rectangle<float> at) { note (g, at, c, selected, radius); });
+                lay (r, c, sounding ? (selected ? Kind::plateSelectedSounding : Kind::plateSounding) : selected ? Kind::plateSelected : Kind::plate,
+                     [&] (juce::Graphics& g, juce::Rectangle<float> at) { note (g, at, c, selected, radius, sounding); });
             }
             /** A note that is not played: its outline. */
             void outline (juce::Rectangle<float> r, juce::Colour c, float thickness)
@@ -1701,6 +1755,14 @@ namespace tonkori::midiedit
             if (wasMoving || keys.moving()) repaint();
         }
 
+        /** The row under the pointer has changed: the key it left and the key it is on are drawn again. */
+        void pointerRowChanged (int was, int now)
+        {
+            for (int p : { was, now })
+                if (const int i = p >= 0 ? s.rowIndexOf (p) : -1; i >= 0)
+                    repaint (0, (int) std::floor ((float) (i - s.topIndex()) * s.rowH) - 2, getWidth(), (int) std::ceil (s.rowH) + 4);
+        }
+
         void refresh()    { s.rows(); if (differs (shownRows, s.rowsVersion)) repaint(); }
         void refreshAll() { s.rows(); shownRows = s.rowsVersion; repaint(); }
 
@@ -1760,6 +1822,13 @@ namespace tonkori::midiedit
                 if (s.scale.type != 0 && s.inScale (p))
                     relief::lamp (g, juce::Rectangle<float> (3.0f, juce::jmin (5.0f, rh - 3.0f)).withCentre ({ W - 4.0f, y + rh * 0.5f }), colours::accent, true);
             }
+            // the white keys have a front: by the rows they turn down, away from the light (they were one flat sheet up
+            // to the joint)
+            {
+                const float front = juce::jmin (5.0f, W * 0.09f);
+                g.setGradientFill (juce::ColourGradient (relief::shade (0.0f), W - front, 0.0f, relief::shade (colours::lightTheme ? 1.5f : 0.62f), W, 0.0f, false));
+                g.fillRect (W - front, 0.0f, front, H);
+            }
             if (! s.fold)
                 for (int i = first; i < (int) rows.size(); ++i)
                 {
@@ -1768,6 +1837,7 @@ namespace tonkori::midiedit
                     if (! isBlack (rows[(size_t) i])) continue;
                     relief::raised (g, { 0.0f, y + 0.5f, blackW, rh - 1.0f }, 1.5f, look::ebony(), 0.8f);   // the black keys stand on the white
                 }
+            paintPointerKey (g, rows, first, W, H, rh, blackW);
             paintPressedKeys (g, rows, first, W, H, rh, blackW);
             g.setColour (relief::shade (0.95f));
             g.fillRect (W, 0.0f, 1.0f, H);                                          // the joint where the keys meet the rows
@@ -1799,6 +1869,11 @@ namespace tonkori::midiedit
                     g.setFont (font (juce::jmin (11.0f, s.rowH - 1.0f)));
                     g.drawText (s.nameOf (p), juce::Rectangle<float> (2, y, (float) getWidth() - 8, s.rowH), juce::Justification::centredRight);
                 }
+            }
+            if (const int i = s.pointerPitch >= 0 ? s.rowIndexOf (s.pointerPitch) : -1; i >= first && i < (int) rows.size())
+            {
+                g.setColour (colours::accent.withAlpha (0.22f));
+                g.fillRect (0.0f, (float) (i - first) * s.rowH, (float) getWidth() - 1.0f, s.rowH);
             }
             paintPressedKeys (g, rows, first, (float) getWidth() - 1.0f, (float) getHeight(), s.rowH, std::round (((float) getWidth() - 1.0f) * 0.60f));
         }
@@ -1947,6 +2022,26 @@ namespace tonkori::midiedit
             }
         }
 
+        /** The key of the row under the pointer: the row's light comes onto it, and it says its name. (Nothing showed which
+            pitch the pointer, or the pencil, was on: the eye went to the keys and counted from a C.) */
+        void paintPointerKey (juce::Graphics& g, const std::vector<int>& rows, int first, float W, float H, float rh, float blackW)
+        {
+            const int i = s.pointerPitch >= 0 ? s.rowIndexOf (s.pointerPitch) : -1;
+            if (i < first || i >= (int) rows.size()) return;
+            const float y = (float) (i - first) * rh;
+            if (y > H) return;
+            const int p = rows[(size_t) i];
+            const bool black = isBlack (p) && ! s.fold;
+            const auto key = black ? juce::Rectangle<float> (0.0f, y + 0.5f, blackW, rh - 1.0f) : juce::Rectangle<float> (0.0f, y, W, rh);
+            // light on ebony; on ivory, which is as light as light gets, the ink's faint tone
+            g.setColour (black || (s.fold && isBlack (p)) ? look::ivory().withAlpha (0.24f) : colours::lightTheme ? look::keyInk().withAlpha (0.10f) : juce::Colours::white.withAlpha (0.42f));
+            g.fillRoundedRectangle (key.reduced (0.0f, black ? 1.0f : 0.0f), black ? 1.5f : 0.0f);
+            if (rh < 9.0f) return;
+            g.setColour (isBlack (p) ? look::ivory() : look::keyInk());
+            g.setFont (font (juce::jmin (11.0f, rh - 1.0f), true));
+            g.drawText (s.nameOf (p), juce::Rectangle<float> (2.0f, y, (black ? blackW : W) - (black ? 5.0f : 10.0f), rh), juce::Justification::centredRight);
+        }
+
         void paintPressedKeys (juce::Graphics& g, const std::vector<int>& rows, int first, float W, float H, float rh, float blackW)
         {
             if (! keys.anyDown() && ! keys.moving()) return;
@@ -2028,10 +2123,12 @@ namespace tonkori::midiedit
                 if (y > near.getBottom()) break;
                 const int p = rows[(size_t) i], k = p % 12;
                 const bool black = k == 1 || k == 3 || k == 6 || k == 8 || k == 10;
-                juce::Colour c = black ? colours::bg : colours::lane;
+                juce::Colour c = look::floorRow (black);
                 if (s.highlightScale && s.scale.type != 0 && s.inScale (p)) c = c.interpolatedWith (colours::accent, 0.07f);
                 g.setColour (c);
                 g.fillRect (0.0f, y, (float) getWidth(), s.rowH);
+                if (p == s.pointerPitch) { g.setColour (look::pointerRow()); g.fillRect (0.0f, y, (float) getWidth(), s.rowH); }
+                else if (black && relief::on() && s.rowH >= 10.0f && ! s.fold) { g.setColour (relief::shade (0.28f)); g.fillRect (0.0f, y, (float) getWidth(), 1.0f); }     // (sunk: shaded under its upper edge)
                 g.setColour (k == 0 ? colours::lineStrong : colours::line.withAlpha (0.5f));
                 g.drawHorizontalLine ((int) (y + s.rowH), 0.0f, (float) getWidth());
             }
@@ -2152,7 +2249,7 @@ namespace tonkori::midiedit
                 const bool selected = s.isSelected (n);
                 const auto c = noteFill (*n, base, selected);
                 if (n->isMute()) { plates.outline (r.reduced (1.0f, 1.5f), (selected ? colours::text : colours::textFaint).withAlpha (0.9f), selected ? 1.4f : 1.0f); continue; }    // deactivated (0): not played
-                plates.add (r.reduced (0.5f, 1.0f), c, selected);
+                plates.add (r.reduced (0.5f, 1.0f), c, selected, s.sounds (*n));
                 layChance (*n, r, c);
                 plates.bar (velocityBar (*n, r), shade);
                 if (n == s.hovered || (s.hoverGroup > 0 && notevar::groupOf (*n) == s.hoverGroup)) plates.outline (r.reduced (0.5f, 1.0f), n == s.hovered ? colours::text : colours::warn, 1.4f);
@@ -2237,8 +2334,38 @@ namespace tonkori::midiedit
         }
 
         //==============================================================================
+        /** While it plays: the clip's beat under the playhead (EditorState::noBeat when nothing sounds). The notes it is in
+            are drawn lit, and drawn again as it enters or leaves them. (They are in the order of their starts.) */
+        void soundingAt (double beat)
+        {
+            if (beat == s.soundingBeat) return;
+            const double was = std::exchange (s.soundingBeat, beat), last = juce::jmax (was, beat);
+            if (! isVisible()) return;
+            auto in = [] (te::MidiNote* n, double b) { return b > EditorState::noBeat * 0.5 && mt::start (n) <= b && b < mt::start (n) + mt::length (n); };
+            for (auto* n : s.seq().getNotes())
+            {
+                if (mt::start (n) > last) break;
+                if (in (n, was) != in (n, beat)) repaint (noteRect (n).expanded (4.0f).getSmallestIntegerContainer());
+            }
+        }
+
+        /** The row under the pointer is lit across the floor, and its key says its name (the keys draw that). */
+        void pointerAt (const juce::MouseEvent* e)
+        {
+            const int p = e != nullptr && e->position.y >= 0.0f && e->position.y < (float) getHeight() ? pitchAt (e->position.y) : -1;
+            if (p == s.pointerPitch) return;
+            for (int was : { s.pointerPitch, p })
+                if (const int i = was >= 0 ? rowIndexOf (was) : -1; i >= 0)
+                    repaint (0, (int) std::floor ((float) (i - topIndex()) * s.rowH) - 1, getWidth(), (int) std::ceil (s.rowH) + 2);
+            const int was = std::exchange (s.pointerPitch, p);
+            if (s.pointerRowChanged) s.pointerRowChanged (was, p);
+        }
+        void mouseEnter (const juce::MouseEvent& e) override { pointerAt (&e); }
+        void mouseExit (const juce::MouseEvent&) override    { pointerAt (nullptr); }
+
         void mouseMove (const juce::MouseEvent& e) override
         {
+            pointerAt (&e);
             auto* n = noteAt (e.position);
             if (s.focus && ! s.others.empty()) if (auto* o = n == nullptr ? otherClipAt (e.position) : nullptr; o != s.hoverClip) { s.hoverClip = o; repaint(); }
             if (const int g = n != nullptr ? notevar::groupOf (*n) : 0; g != s.hoverGroup) { s.hoverGroup = g; repaint(); }      // the whole group is lit
@@ -2389,7 +2516,7 @@ namespace tonkori::midiedit
             return true;
         }
 
-        void mouseDrag (const juce::MouseEvent& e) override { dragTo (e); showNow(); }
+        void mouseDrag (const juce::MouseEvent& e) override { pointerAt (&e); dragTo (e); showNow(); }
 
         void dragTo (const juce::MouseEvent& e)
         {

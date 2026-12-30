@@ -47,6 +47,7 @@ namespace tonkori::midiedit
                 addAndMakeVisible (b);
             }
             toolButtons[0]->setToggleState (true, juce::dontSendNotification);
+            state.pointerRowChanged = [this] (int was, int now) { keys.pointerRowChanged (was, now); };     // the row under the pointer: its key is lit
 
             // 1 bar to 1/64 in the places they always had; then the triplets, the dotted values and the longer ones
             for (int i = 0; i <= 6; ++i) gridBox.addItem (mt::grids()[(size_t) i].name, i + 1);
@@ -1315,6 +1316,13 @@ namespace tonkori::midiedit
             }
             state.drawnPlayhead = playing ? playGlide.at (now) : -1.0;
             const double ph = state.playheadEditBeat();
+            // the notes the playhead is in give light (in a clip that repeats, those of its first time round, where it is shown)
+            {
+                double sounding = EditorState::noBeat;
+                if (playing && state.clip != nullptr && state.clipBeats().contains (state.edit.tempoSequence.toBeats (te::TimePosition::fromSeconds (state.drawnPlayhead)).inBeats()))
+                    sounding = state.contentBeatOf (ph);
+                grid.soundingAt (sounding);
+            }
             if (playing)
             {
                 // follow the playhead when it leaves the view: an eased page turn

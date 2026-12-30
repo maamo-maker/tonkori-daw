@@ -693,6 +693,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "EditorSpeedTests.inc"          // the MIDI editor answers at once: a press, a drag, the picture kept right (group 229)
 #include "MidiFunctionsTests.inc"         // the MIDI editor's functions, driven by the mouse and the keys (group 230)
 #include "MidiGridTests.inc"              // its grid, Quantise and Humanise, the notes' right-click menu, and what an audit found (group 252)
+#include "MidiLookTests.inc"              // its look, measured in its own pictures: the floor, the row's light, a note's body, the keys (group 253)
 #include "SessionNotesTests.inc"          // the session's own notes: typed, set, kept in its file (group 231)
 #include "ButtonRowTests.inc"             // a row of buttons that rebuilds its panel; drawing with the disk asleep (group 232)
 #include "SpectralEditTests.inc"          // spectral editing (group 235)
@@ -1492,6 +1493,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[252] The MIDI editor: the grid's values, Quantise to a value, Humanise, the right-click menu, and the faults an audit found" << std::endl;
                 midigridtest::tests (engine, dir);
+            }
+            if (all || only.contains ("253"))
+            {
+                std::cout << "[253] The MIDI editor's look: the floor tells its rows apart, the row under the pointer is lit, a note has a body, the keys a front" << std::endl;
+                midilooktest::tests (engine, dir);
             }
             if (all || only.contains ("231"))
             {

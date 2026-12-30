@@ -28,6 +28,8 @@ Tools: Select, Draw, Erase and Split. They are on the bar at any width. **Draw i
 
 [[B]] is Draw and [[E]] is Split; press for the tool and again to go back, or hold the key and the tool lasts as long as you hold it.
 
+The rows of the black keys are a shade darker than the rows of the white keys, in every colour scheme. The row under the pointer is lit across the editor, and its key is lit and says its name. While the session plays, each note lights as the playhead reaches it.
+
 | To | Do this |
 |---|---|
 | Draw a note | Double-click, or Cmd-click |
