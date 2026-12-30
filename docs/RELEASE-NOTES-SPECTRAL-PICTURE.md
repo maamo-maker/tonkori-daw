@@ -24,6 +24,7 @@ In the plug-ins' windows, found by a painter that watches every word (group 250)
 | Parametric, Graphic and Precision EQ, Channel Strip, Bus Strip | 20k was cut at the edge and lay on the lowest number of the scale; curves were drawn over the numbers; in the light schemes a band's name and its number were too pale. The decibels stand on the left now, on small plates | 250 |
 | Level Meter, Phase Scope, Surround Meter, Loudness Check | The number at the top of the scale was cut in half; the correlation's number was lost in its own bar | 250 |
 | Imager, Exciter, Multiband Dynamics | The numbers and names could not be read on the bars | 250 |
+| Dynamics, Channel Strip | The curve began on top of its own scale's first figure, −72 | 250 |
 | Redither | Both ends of the frequency scale were cut | 250 |
 | Lapidary, Modulometer | A mark stood on the 0 of the polar scale; the needle's pivot on LEFT and RIGHT | 250 |
 | Cantoria, Drumlin, under the lid | The list of their parts ran out of the page, and over Cantoria's knobs. Two columns now | 250 |
@@ -38,7 +39,7 @@ In the plug-ins' windows, found by a painter that watches every word (group 250)
 | Every plug-in's window, on every machine | What this machine's own painter draws is what a plain painter in memory makes of it, patch by patch: 74 pages (13 of them under a lid), in Paper and in Ink. This is the difference that emptied the Spectral Editor on a Mac | 250 |
 | Every plug-in's window, by its words | No word cut, covered, crossed or too faint (7,300 of them); no control covered; no knob under 28 points; every control sets something (1,675) | 250 |
 | Every plug-in's Bypass | The sound passes to the bit, at the same delay; instruments fall silent; note tools let the keys by; switched while it plays, no click | 251 |
-| Every control changes something | 1,067 controls, each tried where it has something to do: over 1,000 are heard or played, the others seen in the window. 43 more are set aside by name, each with its reason, in the test | 251 |
+| Every control changes something | 1,066 controls, each tried where it has something to do: over 1,000 are heard or played, the others seen in the window. 44 more are set aside by name, each with its reason, in the test | 251 |
 | A guard before every push | 24-bit pixels written by hand are refused (`scripts/check-mac-traps.sh`) | |
 | The manual | The Spectral Editor's two pictures were empty; they and 49 pictures of plug-ins are taken again | 208 |
 
