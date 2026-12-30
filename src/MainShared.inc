@@ -47,6 +47,8 @@ void MainComponent::showSharedProject()
             return (file != juce::File() ? file.getParentDirectory() : juce::File::getSpecialLocation (juce::File::tempDirectory)).getChildFile ("Shared Stems");
         };
         h.cacheFolder = [this] { return props().getFile().getParentDirectory().getChildFile ("Shared Projects"); };
+        h.playhead = [this] { return edit == nullptr ? 0.0 : (edit->getTransport().isPlaying() ? edit->getTransport().getPosition() : insertMarker()).inSeconds(); };
+        h.goTo = [this] (double s) { locateLive (te::TimePosition::fromSeconds (s)); if (arrange) arrange->showTime (insertMarker()); };
         h.openPage = [this] (const juce::String& a) { juce::String no; if (! tonkori::net::browse (a, no) && no.isNotEmpty()) statusBar.flashMessage (no); };
         sharedProjectWindow = std::make_unique<ToolWindow> ("Shared Project", new tonkori::ui::SharedProjectPanel (h), true, commandManager.getKeyMappings());
     }

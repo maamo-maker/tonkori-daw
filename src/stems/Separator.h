@@ -85,6 +85,7 @@ namespace tonkori::stems
         std::function<bool (int stem, const float* left, const float* right, int n)> write;
         juce::File work;                                // a folder for the working file (44.1 kHz stereo)
         int threads = 0;                                // 0 = all cores, at most 8
+        int cutFor = 0;                                 // the chunks as so many threads would have them, however many run (0: as `threads` has them)
         std::function<bool (double)> progress;          // 0...1; false cancels
         ModelMaker model;
         std::function<bool()> room;                     // asked before a chunk is begun beside others: false holds it back. Any thread; may outlive the job

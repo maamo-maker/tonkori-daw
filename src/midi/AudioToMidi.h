@@ -142,15 +142,18 @@ namespace tonkori::a2m
 
     //==============================================================================
     /** Several voices: iterative harmonic-sum pitch estimation with spectral subtraction per frame
-        (after Klapuri), then note tracking, with note starts snapped to detected onsets. */
-    inline bool harmony (const tn::MonoSource& x, double fs, std::vector<Event>& out, const tn::KeepGoing& keepGoing = {}, int maxVoices = 6)
+        (after Klapuri), then note tracking, with note starts snapped to detected onsets. Looks for notes from `from` to `to`:
+        a bass guitar's open E to the piano's highest C, unless told otherwise (it was C2 to C7: a bass's lowest octave was missing). */
+    inline bool harmony (const tn::MonoSource& x, double fs, std::vector<Event>& out, const tn::KeepGoing& keepGoing = {}, int maxVoices = 6, int from = 28, int to = 108)
     {
         out.clear();
-        const int order = fs > 60000 ? 15 : 14;                 // ~340 ms: semitones resolved down to C2
+        int order = 14;                                         // ~340 ms, at any rate: semitones resolved down to C2
+        for (int s = tn::spread (fs); s > 1; s /= 2) ++order;
         const int hop = (1 << order) / 16;
         const Spectra s (x.length, fs, order, hop);
-        constexpr int lowP = 36, highP = 96, numP = highP - lowP + 1, harmonics = 10;
-        std::vector<std::array<float, numP>> act ((size_t) s.numFrames), raw ((size_t) s.numFrames);
+        constexpr int most = 81, harmonics = 10;                // notes looked for at the most
+        const int lowP = juce::jlimit (0, 127, from), highP = juce::jlimit (lowP, juce::jmin (127, lowP + most - 1), to), numP = highP - lowP + 1;
+        std::vector<std::array<float, most>> act ((size_t) s.numFrames), raw ((size_t) s.numFrames);
         std::vector<float> y ((size_t) s.bins);
         float globalMax = 0;
 
@@ -231,6 +234,32 @@ namespace tonkori::a2m
             return c > 0 ? (float) (sum / c) : 0.0f;
         };
 
+        // whether a pitch got louder at `at`: its first harmonics over 60 ms before it and after it
+        std::vector<float> around;
+        auto struck = [&] (int pitch, double at)
+        {
+            const int n = (int) (0.06 * fs), gap = (int) (0.01 * fs);
+            around.resize ((size_t) n);
+            double level[2] {};
+            for (int side = 0; side < 2; ++side)
+            {
+                x.read ((juce::int64) (at * fs) + (side == 0 ? -gap - n : gap), n, around.data());
+                for (int h = 1; h <= 4; ++h)
+                {
+                    const double w = juce::MathConstants<double>::twoPi * h * tn::midiToHz (pitch) / fs;
+                    if (w > 3.0) break;
+                    double re = 0, im = 0;
+                    for (int i = 0; i < n; ++i)
+                    {
+                        const double g = (0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * (i + 0.5) / n)) * around[(size_t) i];
+                        re += g * std::cos (w * i); im += g * std::sin (w * i);
+                    }
+                    level[side] += re * re + im * im;
+                }
+            }
+            return level[1] > 1.5 * level[0];                            // (1.8 dB)
+        };
+
         const int segs = (int) ons.size() - 1;
         for (int p = 0; p < numP; ++p)
         {
@@ -253,6 +282,9 @@ namespace tonkori::a2m
                     const float early = meanAct (p, a + half * 0.9, juce::jmax (a + half * 0.9 + 0.02, e1), nullptr, nullptr, true);
                     const float late = meanAct (p, juce::jmin (a - half * 0.9 - 0.02, l0), a - half * 0.9, nullptr, nullptr, true);
                     fresh = early > 1.25f * late;
+                    // the long window looks past a stretch that is shorter than it, to before the note began: a short one says whether
+                    // this pitch was struck again (the beats of a bass's lowest notes were taken for attacks, each for a new note)
+                    if (fresh && a - ons[(size_t) si - 1] < half * 0.9 + 0.12) fresh = struck (lowP + p, a);
                 }
                 if (open && (! on || fresh))
                 {

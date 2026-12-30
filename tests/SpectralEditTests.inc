@@ -166,8 +166,75 @@ namespace spectraltest
             sp::add (*bc, up, &back->getUndoManager());
             k2.finish (20000);
             check (sp::regions (*bc).size() == 1 && sp::originalOf (*bc) == processed && bc->getOriginalFile() != processed && bc->getOriginalFile() != second, "After a process the next region is made on the processed sound, and nothing is lost of it");
-            bc->state.setProperty ("tkWarpMarkers", "0.5,0.6", nullptr);
-            check (sp::whyNot (*bc).contains ("warped"), "A warped clip says that its warp comes after its spectrum");
+        }
+
+        // a warped clip: the regions lie in the recording, and the warp is made again from what they leave
+        {
+            namespace tp = tonkori::tempo;
+            auto edit = aaftest::freshEdit (engine, d.getChildFile ("warped.tracktionedit"));
+            edit->ensureNumberOfAudioTracks (1);
+            auto& um = edit->getUndoManager();
+            const auto folder = d.getChildFile ("Warped Audio");
+            // half a second in, starting at 10 s in the song
+            auto c = te::getAudioTracks (*edit)[0]->insertWaveClip ("take", file, { { te::TimePosition::fromSeconds (10.0), te::TimePosition::fromSeconds (15.0) }, te::TimeDuration::fromSeconds (0.5) }, false);
+            tp::setMarkers (*c, { { 0.5, 0.5 }, { 3.0, 3.5 }, { 5.5, 5.5 } }, &um);
+            const bool warped = tp::applyWarp (*c, folder);
+            const auto plainWarp = c->getOriginalFile();
+            const sp::TimeMap m (*c);
+            double back = 0;
+            for (double x = 0.6; x < 5.4; x += 0.1) back = juce::jmax (back, std::abs (m.toRecording (m.toSession (x)) - x));
+            check (warped && plainWarp != file && sp::whyNot (*c).isEmpty() && std::abs (m.toSession (1.0) - 10.6) < 1e-9 && std::abs (m.toSession (2.0) - 11.8) < 1e-9 && back < 1e-9,
+                   "A warped clip: each moment of the recording is found where it plays, and the other way round (1 s plays at " + juce::String (m.toSession (1.0), 3) + ")");
+            sp::Keeper keeper (*edit);
+            um.beginNewTransaction ("Spectral edit");
+            sp::add (*c, box, &um);                                  // 1 to 2 s of the recording: 1.1 to 2.3 s of the warped file
+            const bool made = keeper.finish (60000);
+            const auto edited = sp::beforeWarp (*c), played = c->getOriginalFile();
+            const auto was = readAll (plainWarp), now = readAll (played), rec = readAll (edited);
+            const double in = level (now, 1000, 1.3, 2.1) - level (was, 1000, 1.3, 2.1), out = level (now, 1000, 2.6, 3.4) - level (was, 1000, 2.6, 3.4), beside = level (now, 4000, 1.3, 2.1) - level (was, 4000, 1.3, 2.1);
+            const double inRecording = level (rec, 1000, 1.15, 1.85) - level (before, 1000, 1.15, 1.85);
+            check (made && edited != file && played != plainWarp && played != edited && in < -36.0 && std::abs (out) < 1.0 && std::abs (beside) < 1.5 && std::abs (inRecording + 40.0) < 1.0 && now.getNumSamples() == was.getNumSamples(),
+                   "Its spectrum is edited before the warp, and it plays the warp of that: 1 kHz " + juce::String (in, 1) + " dB where the region plays, " + juce::String (out, 2) + " dB after it, 4 kHz " + juce::String (beside, 2) + " dB");
+            um.undo(); keeper.finish (60000);
+            const bool undone = c->getOriginalFile() == plainWarp && sp::beforeWarp (*c) == file && ! sp::listOf (*c).isValid();
+            um.redo(); keeper.finish (60000);
+            check (undone && c->getOriginalFile() == played && sp::beforeWarp (*c) == edited, "Undo plays the warp of the recording again, and Redo that of the edited one");
+            // warped another way: the region goes with it; and with no warp it is still there
+            um.beginNewTransaction ("Warp");
+            tp::setMarkers (*c, { { 0.5, 0.5 }, { 3.0, 2.6 }, { 5.5, 5.5 } }, &um);
+            const bool other = tp::applyWarp (*c, folder);
+            const auto w2 = readAll (c->getOriginalFile());
+            const double in2 = level (w2, 1000, 1.05, 1.6), after2 = level (w2, 1000, 2.0, 2.5);
+            um.beginNewTransaction ("Clear Warp");
+            tp::clearWarp (*c);
+            const bool cleared = c->getOriginalFile() == edited && sp::regions (*c).size() == 1;
+            check (other && in2 < after2 - 36.0 && cleared, "Warped another way the region goes with it (" + juce::String (in2 - after2, 1) + " dB), and with its warp cleared it is still there");
+            // every region off, warped: the warp of the recording
+            um.undo();
+            um.beginNewTransaction ("Off");
+            for (auto x : sp::listOf (*c)) x.setProperty (sp::onProp, false, &um);
+            keeper.finish (60000);
+            check (sp::beforeWarp (*c) == file && std::abs (level (readAll (c->getOriginalFile()), 1000, 1.05, 1.6) - after2) < 1.0, "Every region switched off, it is the warp of the recording");
+        }
+
+        // a reversed clip
+        {
+            auto edit = aaftest::freshEdit (engine, d.getChildFile ("reversed.tracktionedit"));
+            edit->ensureNumberOfAudioTracks (1);
+            auto& um = edit->getUndoManager();
+            auto c = te::getAudioTracks (*edit)[0]->insertWaveClip ("take", file, { { te::TimePosition(), te::TimePosition::fromSeconds (6.0) }, {} }, false);
+            c->setIsReversed (true);
+            const sp::TimeMap m (*c);
+            sp::Keeper keeper (*edit);
+            um.beginNewTransaction ("Spectral edit");
+            sp::add (*c, box, &um);
+            const bool made = keeper.finish (20000);
+            for (int i = 0; i < 200 && ! c->getPlaybackFile().getFile().existsAsFile(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+            const auto heard = renderEdit (engine, *edit, d.getChildFile ("reversed out.wav"), rate, 6.0);
+            const double in = heard.getNumSamples() > 0 ? level (heard, 1000, 4.15, 4.85) : 0.0, out = heard.getNumSamples() > 0 ? level (heard, 1000, 1.15, 1.85) : 0.0;
+            check (made && c->getIsReversed() && std::abs (m.toSession (1.0) - 5.0) < 1e-6 && std::abs (m.toRecording (5.0) - 1.0) < 1e-6 && in < out - 38.0 && sp::regions (*c).size() == 1,
+                   "A reversed clip: a region at 1 to 2 s of the recording is heard at 4 to 5 s, where it plays (" + juce::String (in - out, 1) + " dB)");
         }
 
         // the cost: ten minutes of stereo with one region a second long

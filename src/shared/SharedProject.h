@@ -7,9 +7,13 @@
 //
 //   In the repository:
 //     tonkori/project.json                    the project's name, and which version of each part is in use (written by its owner)
-//     tonkori/people/<account>/<id>.json      one for each delivery, written only by the person who made it, so two people never
-//                                             write the same file and nothing is ever merged
+//     tonkori/people/<account>/<id>.json      one for each delivery, and one for each thing said about a stem, written only by the
+//                                             person who made it, so two people never write the same file and nothing is merged
 //     a release for each delivery             its audio, as FLAC (up to 2 GiB a file; the history of the repository stays small)
+//
+//   What people say to each other is about a version of a part, and at a place in the song if they like: a note, a request (open
+//   until somebody says it is done), an approval (which its author can take back). Nothing said is changed or taken away; what
+//   follows from all of it is worked out by each reader.
 //
 //   Who made a stem is what the delivery says, checked against the account that committed it: a delivery in somebody else's name
 //   is shown as such.
@@ -17,6 +21,7 @@
 //   Everything goes through the app's one gate to the network (net/Gate.h), so Unplugged closes it. Nothing is sent but by Deliver.
 
 #include <JuceHeader.h>
+#include <optional>
 
 namespace tonkori::shared
 {
@@ -42,11 +47,28 @@ namespace tonkori::shared
         bool verified() const               { return committedBy.isNotEmpty() && committedBy.equalsIgnoreCase (by); }
     };
 
+    /** Something said about a stem. */
+    struct Word
+    {
+        enum class Kind { note, request, done, approval, withdrawn };
+        Kind kind = Kind::note;
+        juce::String id;                    // the name of its file
+        juce::String stem;                  // the version it is about
+        juce::String answers;               // the request that is done
+        juce::String by, byName, text;
+        juce::Time at;
+        double seconds = -1.0;              // where in the song; below 0: nowhere in particular
+        juce::String committedBy;
+
+        bool verified() const               { return committedBy.isNotEmpty() && committedBy.equalsIgnoreCase (by); }
+    };
+
     struct Project
     {
         juce::String name, owner;
         std::map<juce::String, juce::String> chosen;          // part -> the id in use
         std::vector<Stem> stems;                              // oldest first
+        std::vector<Word> words;                              // oldest first
 
         std::vector<juce::String> parts() const;              // in the order they first came
         std::vector<const Stem*> versions (const juce::String& part) const;
@@ -57,6 +79,18 @@ namespace tonkori::shared
         int versionOf (const Stem&) const;
         /** Two or more newest versions that follow the same one: the owner has to choose. */
         bool undecided (const juce::String& part) const;
+
+        /** The notes and requests about a version, oldest first. */
+        std::vector<const Word*> said (const juce::String& stemId) const;
+        const Word* findWord (const juce::String& id) const;
+        /** Who said a request is done; nullptr while it is open. */
+        const Word* doneBy (const Word& request) const;
+        /** The requests nobody has done yet, about any version of a part. */
+        std::vector<const Word*> openRequests (const juce::String& part) const;
+        /** The names of those who approve this version: each person's last word on it, and never its maker's own. Only what GitHub
+            says came from them counts. */
+        juce::StringArray approvedBy (const juce::String& stemId) const;
+        bool approves (const juce::String& account, const juce::String& stemId) const;
     };
 
     /** A stem to deliver. */
@@ -96,6 +130,8 @@ namespace tonkori::shared
         juce::String fetch (const Stem&, const juce::File& to, const Step&);
         /** The version in use, from now on, for everyone (its owner's to say). */
         juce::String choose (const juce::String& part, const juce::String& id);
+        /** Says something about a stem, to everyone in the project. */
+        juce::String say (Word);
 
         juce::String repository() const     { return repo; }
 
@@ -117,6 +153,8 @@ namespace tonkori::shared
     /** The stems of a delivery's file; nothing when it is not one. What it holds came from somebody else: it is checked, and
         nothing in it is used as a path or an address. */
     std::vector<Stem> fromJson (const juce::var&);
+    juce::var toJson (const Word&);
+    std::optional<Word> wordFromJson (const juce::var&);
 
     /** A tempo map in twelve letters: two sessions with the same one have the same tempos and metres. */
     juce::String tempoMark (tracktion::Edit&);
