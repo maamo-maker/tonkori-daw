@@ -43,6 +43,8 @@ The other tools do one thing each:
 - [[Cmd E]] splits at the cursor, [[M]] joins, [[0]] mutes. [[Delete]] puts notes back as they were recorded, and takes copies away.
 - A right-click has the rest: notes made free of the next one they touch, loud and quiet ones brought nearer, one kind of edit undone at a time, and **It Was Sung**, for a note that was heard an octave off or is not one.
 
+**Stretcher** and **Voice**, at the right of the bar, choose what moves the notes of this clip to another pitch. The stretcher is the library that moved them before. **Voice** is Tonkori's own engine, 64-bit throughout, for one voice or one instrument at a time. It moves the harmonics of the voice and leaves its breath and its consonants where they are. Where it hears more than one voice, the stretcher does the work. Switch between them while you listen: it is one step of Undo.
+
 The Inspector shows the figures of the chosen notes. Type a pitch as a name, a name and cents (A3 +12) or a number.
 
 Every edit is a step of the session's own Undo, is saved with the session, and goes with the clip when you copy it, warp it or reverse it. The recording is never changed. What you have not edited plays bit for bit. An export waits until every edit is in.

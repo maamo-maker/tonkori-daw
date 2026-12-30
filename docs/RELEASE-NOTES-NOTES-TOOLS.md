@@ -29,7 +29,7 @@
 - The other pitches the detector weighed, shown to choose from.
 - Notes pasted into another recording.
 - Figures dragged in the Inspector.
-- Tonkori's own way of moving a note, in 64 bits: next.
+- Tonkori's own way of moving a note, in 64 bits: `RELEASE-NOTES-NOTES-VOICE.md`.
 
 ## Licences
 
