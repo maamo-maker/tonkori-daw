@@ -1,0 +1,54 @@
+diff --git a/modules/tracktion_engine/playback/devices/tracktion_MidiInputDevice.cpp b/modules/tracktion_engine/playback/devices/tracktion_MidiInputDevice.cpp
+index c6ae644..f12e0bc 100644
+--- a/modules/tracktion_engine/playback/devices/tracktion_MidiInputDevice.cpp
++++ b/modules/tracktion_engine/playback/devices/tracktion_MidiInputDevice.cpp
+@@ -717,6 +717,11 @@ Clip* MidiInputDevice::addMidiAsTransaction (Edit& ed, EditItemID targetID,
+     const auto automationType = recordToNoteAutomation ? MidiList::NoteAutomationType::expression
+                                                        : MidiList::NoteAutomationType::none;
+ 
++    // Tonkori (patch 0047): the clip that waits for them in the slot, if the app has one, takes the notes
++    if (clipSlot)
++        if (auto placed = ed.engine.getEngineBehaviour().placeSlotRecording (*clipSlot, ms, position))
++            return placed;
++
+     if (track)
+         if ((merge == MergeMode::optional && mergeRecordings) || merge == MergeMode::always)
+             needToAddClip = ! track->mergeInMidiSequence (ms, position.getStart(), nullptr, automationType);
+diff --git a/modules/tracktion_engine/playback/devices/tracktion_WaveInputDevice.cpp b/modules/tracktion_engine/playback/devices/tracktion_WaveInputDevice.cpp
+index 1fbcb79..717c746 100644
+--- a/modules/tracktion_engine/playback/devices/tracktion_WaveInputDevice.cpp
++++ b/modules/tracktion_engine/playback/devices/tracktion_WaveInputDevice.cpp
+@@ -1013,7 +1013,14 @@ public:
+         bool replaceOldClips = getWaveInput().mergeMode == 1;
+         const auto loopRange = edit.getTransport().getLoopRange();
+ 
+-        if (replaceOldClips && isPunching)
++        // Tonkori (patch 0047): the clip that waits for it in the slot, if the app has one, takes the recording
++        if (auto slot = dynamic_cast<ClipSlot*> (&destClipOwner))
++            newClip = engine.getEngineBehaviour().placeSlotRecording (*slot, recordedFile.getFile(), { rc.punchTimes.getStart(), endPos });
++
++        if (newClip != nullptr)
++        {
++        }
++        else if (replaceOldClips && isPunching)
+         {
+             if (projectItem != nullptr)
+                 newClip = insertWaveClip (destClipOwner, getNameForNewClip (destClipOwner), projectItem->getProjectItemRef(),
+diff --git a/modules/tracktion_engine/utilities/tracktion_EngineBehaviour.h b/modules/tracktion_engine/utilities/tracktion_EngineBehaviour.h
+index 8c740c0..47b7393 100644
+--- a/modules/tracktion_engine/utilities/tracktion_EngineBehaviour.h
++++ b/modules/tracktion_engine/utilities/tracktion_EngineBehaviour.h
+@@ -134,6 +134,13 @@ public:
+     /// opening an input device later if you allow the user to do that)
+     virtual bool shouldOpenAudioInputByDefault()                                    { return true; }
+ 
++    /** Tonkori (patch 0047): a recording made into a slot of the clip launcher is finished, and is about to become a clip there.
++        An app that already has a clip in the slot, playing the beginning of it, gives that clip the whole recording and
++        returns it. With nullptr the engine makes a clip of its own. `position` starts where the sound does, on the inputs'
++        time; the notes' times are seconds from there. */
++    virtual Clip* placeSlotRecording (ClipSlot&, const juce::File&, TimeRange /*position*/)                         { return {}; }
++    virtual Clip* placeSlotRecording (ClipSlot&, const juce::MidiMessageSequence&, TimeRange /*position*/)          { return {}; }
++
+     /** Tonkori (patch 0021): a clip read at its own rate (ratio 1) is copied rather than interpolated; the samples are the
+         same. The self-test turns this off to compare with the interpolator. */
+     virtual bool copyClipsReadAtUnity()                                             { return true; }

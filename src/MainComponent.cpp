@@ -866,6 +866,8 @@ MainComponent::~MainComponent()
     assistantWindow = nullptr;              // its tools reach into the session
     closeLlm();                             // and Tonkori LLM's helper with it
     saveWatch = nullptr;                    // it listens to the session too
+    padLauncher = nullptr;                  // its lights go out; it plays the session's slots
+    slotRecorder = nullptr;                 // it listens to the session's transport
     sameClips = nullptr;                    // and so do the clips in two places
     busNames = nullptr;
     spectralWindow = nullptr; spectralKeeper = nullptr;
@@ -1010,6 +1012,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     if (sync) sync->setEdit (nullptr);
     midiControlSessionClosing();
     if (surfaceManager != nullptr) surfaceManager->setEdit (nullptr);
+    slotRecorder = nullptr;
     sameClips = nullptr;
     busNames = nullptr;
     spectralWindow = nullptr; spectralKeeper = nullptr;
@@ -1178,6 +1181,9 @@ void MainComponent::loadEdit (const juce::File& requested)
     midiControlSessionOpened();
     if (surfaceManager != nullptr) surfaceManager->setEdit (edit.get());
     sameClips = std::make_unique<tonkori::same::Mirror> (*edit);
+    slotRecorder = std::make_unique<tonkori::launcher::SlotRecorder> (*edit);
+    slotRecorder->onProblem = [this] (const juce::String& s) { statusBar.flashMessage (s); };
+    makePadLauncher();
     busNames = std::make_unique<tonkori::routing::BusNames> (*edit);
     spectralSessionOpened();
     statusBar.setEdit (edit.get());
