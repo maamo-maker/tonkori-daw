@@ -113,6 +113,10 @@ namespace tonkori::fx
     double voleryWidestForTest (Processor&);
     int voleryTonesForTest (Processor&);      // the tones in the first sounding flock
     std::unique_ptr<Processor> makeEphemeris();      Info ephemerisInfo();
+    std::unique_ptr<Processor> makeNomos();          Info nomosInfo();
+    std::unique_ptr<Processor> makeYenisei();        Info yeniseiInfo();
+    std::unique_ptr<Processor> makeYeniseiMouth();   Info yeniseiMouthInfo();
+    std::pair<double, int> yeniseiSings (Processor&);     // the drone now, and the harmonic that sings
 
     /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
     std::function<void()>& spaceCaptureHook();

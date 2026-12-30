@@ -713,6 +713,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "CantoriaTests.inc"              // Cantoria: six singers share out the chord (group 162)
 #include "VoleryTests.inc"                // Volery: a flock of small tones (group 163)
 #include "EphemerisTests.inc"             // Ephemeris: planets, the note tool (group 164)
+#include "NomosTests.inc"                 // Nomos: a wave read as a melody, spoken in a musician's language (group 244)
+#include "YeniseiTests.inc"               // Yenisei: the throat singer, and the same mouth for any sound (group 245)
 #include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
 #include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
@@ -1653,6 +1655,16 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[164] Ephemeris: every note within a sample of its crossing, Kepler's quarter-turns, the serial, Hold, the presets, in the engine before Quintile" << std::endl;
                 ephemeristest::tests (engine, dir);
+            }
+            if (all || only.contains ("244"))
+            {
+                std::cout << "[244] Nomos: a wave's shape played as a melody on its samples, four sequencers, MIDI in, memory keys and padlocks; the tongues told apart, each composer's method kept; in the engine" << std::endl;
+                nomostest::tests (engine, dir);
+            }
+            if (all || only.contains ("245"))
+            {
+                std::cout << "[245] Yenisei: one overtone clear of the rest, chosen by hand, by the keys or by a wave; the five styles; the same mouth for any sound; sung by Nomos in the engine" << std::endl;
+                yeniseitest::tests (engine, dir);
             }
             if (all || only.contains ("166"))
             {

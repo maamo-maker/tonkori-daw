@@ -1,0 +1,185 @@
+{
+  "plugin": "inst.yenisei",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Whistle over the River",
+      "category": "Starting Points",
+      "description": "Hold one low key: a clear whistle sings over it, picked out by a wave.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "sygyt",
+        "start"
+      ],
+      "values": {
+        "style": 1,
+        "song": 0,
+        "wave": 116,
+        "cycle": 7,
+        "step": 5
+      }
+    },
+    {
+      "name": "Sung from the Keys",
+      "category": "Starting Points",
+      "description": "The lowest key is the drone; a key above it asks for an overtone.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "keys",
+        "start"
+      ],
+      "values": {
+        "style": 1,
+        "song": 1,
+        "glide": 90
+      }
+    },
+    {
+      "name": "Soft Khoomei",
+      "category": "Vocals",
+      "description": "Drone and song evenly matched, slow to move.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "khoomei",
+        "soft"
+      ],
+      "values": {
+        "style": 0,
+        "song": 0,
+        "wave": 84,
+        "cycle": 9,
+        "step": 2,
+        "glide": 180,
+        "breath": 25
+      }
+    },
+    {
+      "name": "An Octave Under",
+      "category": "Vocals",
+      "description": "Kargyraa: the false folds beat once for two. Hold a low C.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "kargyraa",
+        "deep"
+      ],
+      "values": {
+        "style": 2,
+        "song": 0,
+        "wave": 99,
+        "cycle": 7,
+        "step": 5,
+        "drone": 36
+      }
+    },
+    {
+      "name": "Water over Stones",
+      "category": "Vocals",
+      "description": "Borbangnadyr: the song never quite settles on its overtone.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "borbangnadyr",
+        "trill"
+      ],
+      "values": {
+        "style": 3,
+        "song": 0,
+        "wave": 85,
+        "cycle": 7,
+        "step": 2
+      }
+    },
+    {
+      "name": "Stirrups",
+      "category": "Vocals",
+      "description": "Ezengileer: a trot in time with the session. Try 110 BPM.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "ezengileer",
+        "rhythm"
+      ],
+      "values": {
+        "style": 4,
+        "song": 0,
+        "wave": 96,
+        "cycle": 5,
+        "step": 5
+      }
+    },
+    {
+      "name": "Three on the Steppe",
+      "category": "Vocals",
+      "description": "Three singers a little apart, wide, long in the breath.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "choir",
+        "wide"
+      ],
+      "values": {
+        "style": 0,
+        "song": 0,
+        "wave": 119,
+        "cycle": 9,
+        "step": 2,
+        "singers": 3,
+        "attack": 400,
+        "release": 1200,
+        "breath": 20
+      }
+    },
+    {
+      "name": "Flute of the Throat",
+      "category": "Creative",
+      "description": "All song, hardly any drone, every harmonic from 8 to 16.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "flute",
+        "sharp"
+      ],
+      "values": {
+        "style": 1,
+        "song": 1,
+        "ladder": 4,
+        "focus": 85,
+        "balance": 70,
+        "glide": 40,
+        "breath": 30
+      }
+    },
+    {
+      "name": "Harmonic Arpeggio",
+      "category": "Creative",
+      "description": "Sixteenths up and down the harmonic series.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "arpeggio",
+        "synth"
+      ],
+      "values": {
+        "style": 1,
+        "song": 0,
+        "wave": 102,
+        "cycle": 3,
+        "step": 11,
+        "ladder": 3,
+        "glide": 8,
+        "attack": 5
+      }
+    },
+    {
+      "name": "Turn It by Hand",
+      "category": "Creative",
+      "description": "Automate Overtone: whole numbers are in tune, between them is the slide.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "hand",
+        "automation"
+      ],
+      "values": {
+        "style": 1,
+        "song": 2,
+        "overtone": 9,
+        "glide": 120
+      }
+    }
+  ]
+}

@@ -1,0 +1,640 @@
+{
+  "plugin": "note.nomos",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Wave and Answer",
+      "category": "Starting Points",
+      "description": "The wave asks for a phrase, a saxophone's language answers. Turn Speak up for more of it.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "call and response"
+      ],
+      "values": {}
+    },
+    {
+      "name": "The Wave Alone",
+      "category": "Starting Points",
+      "description": "No tongue: the shape is the tune. Turn Frame, then draw in the Gate.",
+      "basis": "A wave read as a melody by a playhead in time; Tonkori's original set",
+      "tags": [
+        "start",
+        "sequencer"
+      ],
+      "values": {
+        "speak": 0,
+        "wave": 10,
+        "cycle": 3,
+        "gate": 44397,
+        "tie": 128,
+        "scale": 2
+      }
+    },
+    {
+      "name": "Sheets of Sixteenths",
+      "category": "Starting Points",
+      "description": "Speak at 100: runs, thirds and fourths in D Dorian. Slow the session down and it doubles up.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "sax",
+        "modal",
+        "dense"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 22,
+        "scale": 2,
+        "root": 2,
+        "low": 46,
+        "high": 82,
+        "wave": 102,
+        "cycle": 7,
+        "follow": 40
+      }
+    },
+    {
+      "name": "Few Notes, Long Silences",
+      "category": "Starting Points",
+      "description": "A trumpet's economy: half steps, one colour, space. Breath at 130.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "trumpet",
+        "space"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 12,
+        "breath": 130,
+        "scale": 2,
+        "root": 5,
+        "low": 53,
+        "high": 77,
+        "wave": 119,
+        "cycle": 7
+      }
+    },
+    {
+      "name": "Hold a Chord",
+      "category": "Starting Points",
+      "description": "MIDI in on Quantizer: hold a chord and only its notes are played. Let go for silence.",
+      "basis": "A wave read as a melody by a playhead in time; Tonkori's original set",
+      "tags": [
+        "chords",
+        "keys"
+      ],
+      "values": {
+        "speak": 0,
+        "input": 4,
+        "wave": 104,
+        "cycle": 3,
+        "gate": 65535,
+        "low": 48,
+        "high": 84
+      }
+    },
+    {
+      "name": "Free of the Key",
+      "category": "Creative",
+      "description": "Folk-plain cells, each phrase free to start in a key of its own. Outside is how free.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "free",
+        "alto"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 24,
+        "scale": 1,
+        "root": 5,
+        "outside": 60,
+        "low": 56,
+        "high": 84,
+        "wave": 100,
+        "cycle": 5
+      }
+    },
+    {
+      "name": "Dawn Raga",
+      "category": "Creative",
+      "description": "Bends, a raga and its own way up and down. Put a plucked string after it; Bend is at 100.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "raga",
+        "bends",
+        "sitar"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 60,
+        "root": 2,
+        "bend": 100,
+        "low": 50,
+        "high": 80,
+        "wave": 96,
+        "cycle": 9,
+        "form": 3,
+        "again": 0
+      }
+    },
+    {
+      "name": "Raga over a Drone",
+      "category": "Creative",
+      "description": "The same language in one register over a held tonic. No bends, so the drone can stay.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "raga",
+        "drone"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 61,
+        "root": 0,
+        "bend": 0,
+        "low": 48,
+        "high": 74,
+        "wave": 98,
+        "cycle": 9,
+        "form": 3
+      }
+    },
+    {
+      "name": "Long Legato Eighths",
+      "category": "Guitars",
+      "description": "A guitarist's line: chromatic notes tucked in, few leaps, phrases of twelve beats.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "guitar",
+        "legato"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 31,
+        "scale": 4,
+        "root": 2,
+        "low": 50,
+        "high": 84,
+        "wave": 87,
+        "cycle": 7
+      }
+    },
+    {
+      "name": "Two Hands Thinking",
+      "category": "Keys & Synths",
+      "description": "One line that is two: groups of five and seven across the bar, a low voice every third note.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "piano",
+        "odd groups"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 54,
+        "scale": 6,
+        "root": 9,
+        "low": 41,
+        "high": 84,
+        "wave": 113,
+        "cycle": 7
+      }
+    },
+    {
+      "name": "Rootless Light",
+      "category": "Keys & Synths",
+      "description": "Lines that start after the beat, with chords under the long notes.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "piano",
+        "chords"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 46,
+        "scale": 1,
+        "root": 3,
+        "low": 48,
+        "high": 84,
+        "wave": 84,
+        "cycle": 7
+      }
+    },
+    {
+      "name": "Hammered Pentatonics",
+      "category": "Keys & Synths",
+      "description": "Fours over an open fifth, a half step out and home again.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "piano",
+        "modal",
+        "dense"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 47,
+        "scale": 2,
+        "root": 2,
+        "low": 41,
+        "high": 89,
+        "wave": 85,
+        "cycle": 5
+      }
+    },
+    {
+      "name": "Two Players, One Pattern",
+      "category": "Creative",
+      "description": "One slips ahead by a sixteenth every four times round. Leave it for five minutes.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "phase",
+        "minimal"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 79,
+        "scale": 2,
+        "root": 4,
+        "low": 60,
+        "high": 79,
+        "again": 4,
+        "wave": 76,
+        "cycle": 2,
+        "follow": 60
+      }
+    },
+    {
+      "name": "Growing by One",
+      "category": "Creative",
+      "description": "A figure of three notes becomes eight and shrinks again, each length twice.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "additive",
+        "minimal"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 80,
+        "scale": 6,
+        "root": 9,
+        "low": 57,
+        "high": 77,
+        "again": 4,
+        "wave": 96,
+        "cycle": 1,
+        "follow": 60
+      }
+    },
+    {
+      "name": "Bells and a Scale",
+      "category": "Creative",
+      "description": "A voice that walks and a voice that only knows three notes. Slow the session to 60.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "bells",
+        "still"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 84,
+        "scale": 6,
+        "root": 9,
+        "low": 57,
+        "high": 76,
+        "wave": 99,
+        "cycle": 7
+      }
+    },
+    {
+      "name": "Twelve Notes in Turn",
+      "category": "Creative",
+      "description": "A new row for every Take, forwards, upside down, backwards, and both.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "twelve tones",
+        "row"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 74,
+        "root": 0,
+        "low": 46,
+        "high": 84,
+        "wave": 84,
+        "cycle": 7
+      }
+    },
+    {
+      "name": "Row with a Waltz In It",
+      "category": "Creative",
+      "description": "Twelve tones built of triads: it nearly remembers a tune.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "twelve tones",
+        "row",
+        "tender"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 75,
+        "root": 7,
+        "low": 50,
+        "high": 84,
+        "wave": 96,
+        "cycle": 5
+      }
+    },
+    {
+      "name": "Atoms and Silence",
+      "category": "Creative",
+      "description": "Three-note atoms across five octaves. Try it on a glockenspiel.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "twelve tones",
+        "points"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 76,
+        "root": 0,
+        "low": 36,
+        "high": 96,
+        "wave": 95,
+        "cycle": 7
+      }
+    },
+    {
+      "name": "Four Speeds, One Cloud",
+      "category": "Creative",
+      "description": "Four voices of one line, each at its own pace, a half step apart. Strings, long attack.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "cloud",
+        "texture"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 94,
+        "low": 58,
+        "high": 70,
+        "vel": 55,
+        "wave": 92,
+        "cycle": 9,
+        "form": 3
+      }
+    },
+    {
+      "name": "Five Against Four",
+      "category": "Creative",
+      "description": "A canon whose second voice starts late and arrives with the first.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "canon",
+        "player piano"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 95,
+        "scale": 5,
+        "root": 7,
+        "low": 48,
+        "high": 84,
+        "wave": 102,
+        "cycle": 7,
+        "form": 2
+      }
+    },
+    {
+      "name": "Interlocking Hands",
+      "category": "Creative",
+      "description": "Two halves of one melody at sixteenths. Bells or metal, tempo 130 and up.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "gamelan",
+        "bells"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 71,
+        "root": 1,
+        "low": 61,
+        "high": 80,
+        "again": 2,
+        "wave": 77,
+        "cycle": 3,
+        "follow": 60
+      }
+    },
+    {
+      "name": "One Line That Is Two",
+      "category": "Creative",
+      "description": "Roots that fall by fifths, a bass and a tune taking turns. For a cello or a harpsichord.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "counterpoint",
+        "baroque"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 85,
+        "root": 2,
+        "low": 43,
+        "high": 74,
+        "wave": 103,
+        "cycle": 5
+      }
+    },
+    {
+      "name": "Chords as Weather",
+      "category": "Creative",
+      "description": "Chords that move with the tune in whole tones and pentatonics.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "planing",
+        "impressionist"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 87,
+        "root": 1,
+        "low": 55,
+        "high": 88,
+        "wave": 116,
+        "cycle": 7
+      }
+    },
+    {
+      "name": "Coins Decide",
+      "category": "Creative",
+      "description": "Silence, and now and then a sound. Two sounds in a bar is a lot.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "chance",
+        "silence"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 97,
+        "low": 30,
+        "high": 98,
+        "wave": 91,
+        "cycle": 9,
+        "form": 3
+      }
+    },
+    {
+      "name": "Overtone Song",
+      "category": "Creative",
+      "description": "A melody of overtones over one note: made for Yenisei after it, or any clear tone.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "overtones",
+        "drone"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 73,
+        "root": 0,
+        "low": 60,
+        "high": 84,
+        "wave": 116,
+        "cycle": 7,
+        "form": 3
+      }
+    },
+    {
+      "name": "Saxophone Meets the Row",
+      "category": "Creative",
+      "description": "Half a saxophone's language, half a serialist's, and the row's order over both.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "blend",
+        "twelve tones"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 22,
+        "tongueB": 76,
+        "blend": 45,
+        "process": 2,
+        "low": 44,
+        "high": 86,
+        "wave": 88,
+        "cycle": 7
+      }
+    },
+    {
+      "name": "Desert and Delta",
+      "category": "Guitars",
+      "description": "A desert guitar's circling cell mixed with a trumpet's blues.",
+      "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
+      "tags": [
+        "blend",
+        "blues",
+        "guitar"
+      ],
+      "values": {
+        "speak": 100,
+        "tongue": 67,
+        "tongueB": 12,
+        "blend": 40,
+        "scale": 18,
+        "root": 9,
+        "low": 45,
+        "high": 72,
+        "wave": 89,
+        "cycle": 5
+      }
+    },
+    {
+      "name": "Acid Tides",
+      "category": "Bass",
+      "description": "The wave alone, tied steps for slides: put a mono synth with legato after it.",
+      "basis": "A wave read as a melody by a playhead in time; Tonkori's original set",
+      "tags": [
+        "bass",
+        "slides",
+        "sequencer"
+      ],
+      "values": {
+        "speak": 0,
+        "wave": 114,
+        "cycle": 3,
+        "gate": 56157,
+        "tie": 16964,
+        "scale": 3,
+        "root": 9,
+        "low": 33,
+        "high": 57,
+        "len": 60,
+        "f1": 0,
+        "f2": 20,
+        "f3": 0,
+        "f4": 45,
+        "f5": 0,
+        "f6": 10,
+        "f7": 60,
+        "f8": 30,
+        "frameSteps": 8,
+        "frameRate": 2,
+        "modTo": 0,
+        "m1": 100,
+        "m2": 60,
+        "m3": 85,
+        "m4": 60,
+        "m5": 100,
+        "m6": 60,
+        "m7": 75,
+        "m8": 60,
+        "m9": 100,
+        "m10": 90,
+        "m11": 60,
+        "m12": 80,
+        "m13": 100,
+        "m14": 60,
+        "m15": 85,
+        "m16": 70
+      }
+    },
+    {
+      "name": "Four Clocks Drifting",
+      "category": "Keys & Synths",
+      "description": "Gate of 7, ties of 5, frames of 3, odds of 11: it does not repeat for a long while.",
+      "basis": "A wave read as a melody by a playhead in time; Tonkori's original set",
+      "tags": [
+        "polymeter",
+        "sequencer",
+        "generative"
+      ],
+      "values": {
+        "speak": 0,
+        "wave": 20,
+        "cycle": 4,
+        "gate": 93,
+        "gateSteps": 7,
+        "tie": 4,
+        "tieSteps": 5,
+        "frameSteps": 3,
+        "frameRate": 4,
+        "f1": 0,
+        "f2": 40,
+        "f3": 70,
+        "modSteps": 11,
+        "modTo": 1,
+        "m1": 100,
+        "m2": 100,
+        "m3": 60,
+        "m4": 100,
+        "m5": 80,
+        "m6": 100,
+        "m7": 40,
+        "m8": 100,
+        "m9": 100,
+        "m10": 70,
+        "m11": 100,
+        "scale": 17,
+        "root": 5,
+        "low": 53,
+        "high": 89
+      }
+    }
+  ]
+}
