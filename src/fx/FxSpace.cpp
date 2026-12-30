@@ -776,7 +776,7 @@ namespace tonkori::fx
                 Info i { "fx.halo", "Parhelion", "Creative & Multi-FX", "Tonkori original",
                          "Sympathetic strings: tuned strings ring with whatever passes through, in your key or in the pitches the music is using" };
                 i.formerly = { "Halo" };
-                i.width = 860; i.height = 520;
+                i.width = 860; i.height = 590;
                 return i;
             }
 
@@ -1276,7 +1276,7 @@ namespace tonkori::fx
             void resized() override
             {
                 auto r = getLocalBounds().reduced (10);
-                view = r.removeFromTop (juce::jmax (140, r.getHeight() - 290));
+                view = r.removeFromTop (juce::jmax (140, r.getHeight() - 360));          // (the sections as tall as a knob needs)
                 r.removeFromTop (4);
                 auto row = r.removeFromTop (22);
                 const int w = row.getWidth() / 12;

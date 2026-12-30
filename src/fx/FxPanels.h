@@ -273,10 +273,9 @@ namespace tonkori::fx::ui
                 else { const float y = cell.getY() + cell.getHeight() * (1.0f - t), mid = cell.getCentreY(); bar = cell.withY (juce::jmin (y, mid)).withHeight (std::abs (y - mid)); }
                 g.setColour ((style == Style::fromTop ? col::record : col::accent).withAlpha (0.55f));
                 g.fillRect (bar);
-                g.setColour (col::textFaint);
-                g.drawText (names[b], cell.withHeight (11.0f).translated (0.0f, cell.getHeight() - 12.0f), juce::Justification::centred);
-                g.setColour (col::textDim);
-                g.drawText (tonkori::numbers::fixed (shown[(size_t) b], std::abs (hi - lo) > 50.0f ? 0 : 1) + unit, cell.withHeight (11.0f).translated (0.0f, 2.0f), juce::Justification::centred);
+                const auto ground = col::bg.darker (0.18f);
+                plated (g, names[b], cell.withHeight (11.0f).translated (0.0f, cell.getHeight() - 12.0f), juce::Justification::centred, col::textFaint, ground);
+                plated (g, tonkori::numbers::fixed (shown[(size_t) b], std::abs (hi - lo) > 50.0f ? 0 : 1) + unit, cell.withHeight (11.0f).translated (0.0f, 2.0f), juce::Justification::centred, col::text, ground);
             }
             for (int i = 1; i < 4; ++i) { g.setColour (col::line); g.fillRect (edges[i] - 0.5f, plot.getY(), 1.0f, plot.getHeight()); }
             if (style == Style::centred) { g.setColour (col::line.withAlpha (0.6f)); g.fillRect (plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f); }

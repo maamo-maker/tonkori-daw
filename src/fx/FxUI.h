@@ -230,6 +230,16 @@ namespace tonkori::fx::ui
     };
 
     /** A titled panel; children are laid out by the owner. */
+    /** A word where a curve, a bar or a line may pass behind it: on a plate of the ground's own colour, in an ink that reads on it. */
+    inline void plated (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area, juce::Justification where, juce::Colour ink, juce::Colour ground)
+    {
+        const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text), h = juce::jmin (area.getHeight(), g.getCurrentFont().getHeight() * 1.02f);
+        g.setColour (ground.withAlpha (0.86f));
+        g.fillRoundedRectangle (where.appliedToRectangle (juce::Rectangle<float> (w, h), area).expanded (2.5f, 0.0f), 2.0f);
+        g.setColour (col::inkOn (ink, ground, 4.5f));
+        g.drawText (text, area, where, false);
+    }
+
     class Section : public juce::Component
     {
     public:
@@ -244,7 +254,7 @@ namespace tonkori::fx::ui
             g.drawRoundedRectangle (r, 6.0f, 1.0f);
             if (title.isNotEmpty())
             {
-                g.setColour (tint.isTransparent() ? col::textDim : tint);
+                g.setColour (tint.isTransparent() ? col::textDim : col::inkOn (tint, col::panel, 4.5f));     // (a band's own colour, dark enough to read on paper)
                 g.setFont (font (11.0f, true));
                 g.drawText (title.toUpperCase(), getLocalBounds().reduced (10, 4).removeFromTop (14), juce::Justification::centredLeft);
             }
@@ -437,6 +447,8 @@ namespace tonkori::fx::ui
             {
                 for (auto* c : { (juce::Component*) &inOn, (juce::Component*) &outOn, (juce::Component*) &inKnob, (juce::Component*) &outKnob })
                     addAndMakeVisible (c);
+                // an instrument has no sound coming in: a gain on it did nothing (30 Dec, group 248)
+                if (! hasInput()) { inOn.setVisible (false); inKnob.setVisible (false); }
                 inOn.setTooltip ("Input gain on / off");
                 outOn.setTooltip ("Output gain on / off");
             }
@@ -559,8 +571,11 @@ namespace tonkori::fx::ui
                 const int gw = W >= 800 ? 170 : 140;
                 layoutAt (outKnob, r2.removeFromRight (gw)); r2.removeFromRight (4);
                 layoutAt (outOn, r2.removeFromRight (42).reduced (0, 2)); r2.removeFromRight (14);
+                if (hasInput())
+                {
                 layoutAt (inKnob, r2.removeFromRight (gw)); r2.removeFromRight (4);
                 layoutAt (inOn, r2.removeFromRight (42).reduced (0, 2)); r2.removeFromRight (10);
+                }
             }
             if (slotsBelow) { layoutSlots (r2.removeFromRight (slotsWide)); r2.removeFromRight (10); }
             if (channelsBelow) { layoutAt (channels, r2.removeFromRight (72)); r2.removeFromRight (10); }
@@ -571,6 +586,7 @@ namespace tonkori::fx::ui
 
     private:
         Processor& proc;
+        bool hasInput() const { return proc.info.kind != Info::Kind::instrument; }
         juce::Label title, subtitle;
         juce::Rectangle<float> emblemBox;
         Toggle bypass, inOn, outOn;

@@ -309,8 +309,8 @@ namespace tonkori::fx
                         layoutSection (sweep, r.removeFromLeft (260), g2); r.removeFromLeft (8);
                         ltcS.setBounds (r);
                         auto c = ltcS.contentInParent();
-                        tc.setBounds (c.removeFromRight (200));
-                        g3[0]->setBounds (c.removeFromLeft (170).withSizeKeepingCentre (170, 24));
+                        tc.setBounds (c.removeFromRight (juce::jmin (200, c.getWidth() - 420)));     // (what the three controls leave)
+                        g3[0]->setBounds (c.removeFromLeft (150).withSizeKeepingCentre (150, 24));
                         c.removeFromLeft (10);
                         g3[1]->setBounds (c.removeFromLeft (90).withSizeKeepingCentre (80, juce::jmin (84, c.getHeight())));
                         c.removeFromLeft (10);
