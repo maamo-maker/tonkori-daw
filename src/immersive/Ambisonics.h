@@ -296,7 +296,8 @@ namespace tonkori::immersive::ambi
     inline void fumaToAmbix (juce::AudioBuffer<float>& b)
     {
         const int ch = b.getNumChannels();
-        juce::AudioBuffer<float> copy (b);
+        juce::AudioBuffer<float> copy;
+        copy.makeCopyOf (b);                                // (a copy of a buffer that borrows its audio would borrow it too)
         for (int k = 0; k < ch; ++k)
         {
             int n, m;
@@ -311,7 +312,8 @@ namespace tonkori::immersive::ambi
     inline void ambixToFuma (juce::AudioBuffer<float>& b)
     {
         const int ch = b.getNumChannels();
-        juce::AudioBuffer<float> copy (b);
+        juce::AudioBuffer<float> copy;
+        copy.makeCopyOf (b);                                // (a copy of a buffer that borrows its audio would borrow it too)
         for (int k = 0; k < ch; ++k)
         {
             int n, m;

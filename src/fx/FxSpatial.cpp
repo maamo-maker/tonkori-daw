@@ -328,17 +328,23 @@ namespace tonkori::fx
             void startLearn() { learnPos = 0; learnReady = false; learning = true; }
 
             /** GCC-PHAT delay (samples, positive = main lags the spot) between the spot and one main channel. */
-            static double measureLag (const float* spot, const float* main, int n, double rate, double maxSeconds, double& confidence)
+            static double measureLag (const float* spot, const float* main, int n, double rate, double maxSeconds, double& confidence, SpotWork* reuse = nullptr)
             {
                 int order = 1;
                 while ((1 << order) < 2 * n) ++order;
                 const int N = 1 << order;
-                juce::dsp::FFT fft (order);
-                std::vector<float> A ((size_t) N * 2, 0.0f), B ((size_t) N * 2, 0.0f);
+                SpotWork own;
+                auto& work = reuse != nullptr ? *reuse : own;
+                if (work.fft == nullptr || work.fft->getSize() != N) work.fft = std::make_unique<juce::dsp::FFT> (order);
+                auto& fft = *work.fft;
+                auto &A = work.a, &B = work.b;
+                A.assign ((size_t) N * 2, 0.0f);
+                B.assign ((size_t) N * 2, 0.0f);
                 for (int i = 0; i < n; ++i) { A[(size_t) i * 2] = spot[i]; B[(size_t) i * 2] = main[i]; }
                 auto* ca = reinterpret_cast<juce::dsp::Complex<float>*> (A.data());
                 auto* cb = reinterpret_cast<juce::dsp::Complex<float>*> (B.data());
-                std::vector<juce::dsp::Complex<float>> fa ((size_t) N), fb ((size_t) N), r ((size_t) N), out ((size_t) N);
+                auto &fa = work.fa, &fb = work.fb, &r = work.r, &out = work.out;
+                for (auto* v : { &fa, &fb, &r, &out }) v->resize ((size_t) N);
                 fft.perform (ca, fa.data(), false);
                 fft.perform (cb, fb.data(), false);
                 for (int k = 0; k < N; ++k)
@@ -638,12 +644,14 @@ namespace tonkori::fx
     }
 
     SpotPlacement computeSpotPosition (const float* spot, const float* mainL, const float* mainR, int n, double rate,
-                                       double spacing, double heightDiff, double tempC)
+                                       double spacing, double heightDiff, double tempC, SpotWork* work)
     {
         SpotPlacement r;
         double cl = 0, cr = 0;
-        const double lagL = SpotAligner::measureLag (spot, mainL, n, rate, 0.2, cl);
-        const double lagR = SpotAligner::measureLag (spot, mainR, n, rate, 0.2, cr);
+        SpotWork own;                           // both capsules with the same memory
+        if (work == nullptr) work = &own;
+        const double lagL = SpotAligner::measureLag (spot, mainL, n, rate, 0.2, cl, work);
+        const double lagR = SpotAligner::measureLag (spot, mainR, n, rate, 0.2, cr, work);
         r.confidence = juce::jmin (cl, cr);
         if (r.confidence < 8.0 || lagL < 0 || lagR < 0)
         {

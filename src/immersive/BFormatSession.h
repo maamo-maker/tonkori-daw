@@ -18,54 +18,76 @@
 
 namespace tonkori::immersive::bformat
 {
-    enum class Format { ambiX, fuma };
-
     struct ImportResult
     {
         te::AudioTrack* track = nullptr;
         juce::String error;
     };
 
-    inline ImportResult importFile (te::Edit& e, const juce::File& src, te::TimePosition at, const juce::File& audioFolder, juce::UndoManager* um)
+    /** A B-format file copied beside the session as ambiX. */
+    struct Copied
+    {
+        juce::File file;
+        int channels = 0, order = 0;
+        double seconds = 0;
+        std::vector<int> components;
+        juce::String error;                 // "cancelled" when it was stopped
+    };
+
+    /** Any thread: the copy is made a stretch at a time, whatever the file's length. */
+    inline Copied copyIn (const juce::File& src, const juce::File& audioFolder, const std::function<bool (double)>& progress = {})
+    {
+        Copied c;
+        Reader in;
+        juce::String err;
+        if (! open (src, in, err)) { c.error = src.getFileName() + ": " + err; return c; }
+        if (! audioFolder.createDirectory()) { c.error = "Cannot make the folder " + audioFolder.getFullPathName(); return c; }
+        const auto dest = audioFolder.getNonexistentChildFile (src.getFileNameWithoutExtension() + " ambiX", ".wav", false);
+        c.error = writeAll (dest, in.audio, Format::ambiX, progress);
+        if (c.error.isNotEmpty()) { if (c.error != "cancelled") c.error = src.getFileName() + ": " + c.error; return c; }
+        c.file = dest;
+        c.channels = in.audio.channels; c.order = in.order; c.seconds = in.audio.seconds(); c.components = in.components;
+        return c;
+    }
+
+    /** Message thread: the copy on a new track, made an ambisonic bed. */
+    inline ImportResult place (te::Edit& e, const Copied& c, const juce::String& name, te::TimePosition at, juce::UndoManager* um)
     {
         ImportResult r;
-        File in;
-        juce::String err;
-        if (! read (src, in, err)) { r.error = src.getFileName() + ": " + err; return r; }
-        if (in.order < 1 || in.order > ambi::maxOrder) { r.error = src.getFileName() + ": order " + juce::String (in.order) + " (Tonkori plays orders 1 to 3)"; return r; }
-        if (! audioFolder.createDirectory()) { r.error = "Cannot make the folder " + audioFolder.getFullPathName(); return r; }
-        const auto dest = audioFolder.getNonexistentChildFile (src.getFileNameWithoutExtension() + " ambiX", ".wav", false);
-        if (! writeAmbiX (dest, in.audio, in.sampleRate, 32, err)) { r.error = err; return r; }
-
+        if (c.error.isNotEmpty()) { r.error = c.error; return r; }
         auto t = e.insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAllTracks (e).getLast()), nullptr);
-        if (t == nullptr) { dest.deleteFile(); r.error = "No track could be added."; return r; }
-        t->setName (src.getFileNameWithoutExtension());
-        const auto length = te::TimeDuration::fromSeconds ((double) in.audio.getNumSamples() / in.sampleRate);
-        t->insertWaveClip (src.getFileNameWithoutExtension(), dest, { { at, at + length }, {} }, false);
+        if (t == nullptr) { c.file.deleteFile(); r.error = "No track could be added."; return r; }
+        t->setName (name);
+        t->insertWaveClip (name, c.file, { { at, at + te::TimeDuration::fromSeconds (c.seconds) }, {} }, false);
         juce::String bedError;
-        auto* bed = engine::makeAmbisonicBed (e, *t, in.audio.getNumChannels(), um, bedError);
+        auto* bed = engine::makeAmbisonicBed (e, *t, c.channels, um, bedError);
         if (bed == nullptr) { r.error = bedError; return r; }
         // a mixed-order source: decoded for the components it holds (after Build 55, lane B)
-        if (in.components.size() != (size_t) ambi::channelsForOrder (in.order))
+        if (c.components.size() != (size_t) ambi::channelsForOrder (c.order))
         {
-            juce::StringArray c;
-            for (int a : in.components) c.add (juce::String (a));
-            bed->components.setValue (c.joinIntoString (","), um);
+            juce::StringArray held;
+            for (int a : c.components) held.add (juce::String (a));
+            bed->components.setValue (held.joinIntoString (","), um);
         }
         r.track = t.get();
         return r;
     }
 
-    /** Writes `acn` (ambiX of order 1 to 3) as `format`; the error, or empty. */
-    inline juce::String writeAs (const juce::File& dest, const juce::AudioBuffer<float>& acn, double rate, Format format)
+    inline ImportResult importFile (te::Edit& e, const juce::File& src, te::TimePosition at, const juce::File& audioFolder, juce::UndoManager* um)
     {
-        juce::String err;
-        const bool ok = format == Format::fuma ? writeFuMa (dest, acn, rate, err) : writeAmbiX (dest, acn, rate, 32, err);
-        return ok ? juce::String() : (err.isNotEmpty() ? err : juce::String ("writing " + dest.getFileName() + " failed"));
+        return place (e, copyIn (src, audioFolder), src.getFileNameWithoutExtension(), at, um);
+    }
+
+    /** How a long step is run: its title, the seconds of audio it goes through, and the work, whose callback takes 0..1 and
+        returns false to stop. Behind a progress window in the app (ui/ProgressJob.h); left out, it runs here. */
+    using Run = std::function<void (const juce::String& title, double seconds, const std::function<void (const std::function<bool (double)>&)>& work)>;
+    inline void go (const Run& run, const juce::String& title, double seconds, const std::function<void (const std::function<bool (double)>&)>& work)
+    {
+        if (run) run (title, seconds, work); else work ({});
     }
 
     /** An ambisonic bed track's own audio, from the session's start to its last clip's end, at its clips' rate. */
-    inline juce::String exportTrack (te::Edit& e, te::AudioTrack& t, const juce::File& dest, Format format)
+    inline juce::String exportTrack (te::Edit& e, te::AudioTrack& t, const juce::File& dest, Format format, const Run& run = {})
     {
         juce::ignoreUnused (e);
         auto* bed = engine::rendererOn<engine::AmbisonicBedPlugin> (t);
@@ -80,8 +102,10 @@ namespace tonkori::immersive::bformat
         if (end <= 0) return "\"" + t.getName() + "\" has no audio to export.";
         if (rate <= 0) rate = 48000.0;
         juce::StringArray remarks;
-        const auto audio = adm::trackAudio (t, bed->inputChannels(), rate, (juce::int64) std::llround (end * rate), remarks);
-        return writeAs (dest, audio, rate, format);
+        const auto audio = adm::trackPull (t, bed->inputChannels(), rate, (juce::int64) std::llround (end * rate), remarks);
+        juce::String error;
+        go (run, "Export B-format: writing " + dest.getFileName(), audio.seconds(), [&] (const std::function<bool (double)>& progress) { error = writeAll (dest, audio, format, progress); });
+        return error;
     }
 
     /** Each speaker's feed (LFE left out) as a plane wave from its direction: ambiX of `order`. */
@@ -107,7 +131,20 @@ namespace tonkori::immersive::bformat
         return out;
     }
 
-    inline juce::String exportScene (te::Edit& edit, const juce::File& dest, int order, Format format, te::TimeRange range, double rate)
+    /** The same of feeds of any length, a stretch at a time. */
+    inline AudioPull encoded (const Layout& l, const AudioPull& feeds, int order, juce::int64 frames, double rate)
+    {
+        return { ambi::channelsForOrder (order), frames, rate, [l, feeds, order] (juce::int64 start, int n, juce::AudioBuffer<float>& to)
+        {
+            juce::AudioBuffer<float> own (l.channels(), n);
+            if (! feeds.read (start, n, own)) return false;
+            const auto out = encodeSpeakers (l, own, order);
+            for (int c = 0; c < out.getNumChannels(); ++c) to.copyFrom (c, 0, out, c, 0, n);
+            return true;
+        } };
+    }
+
+    inline juce::String exportScene (te::Edit& edit, const juce::File& dest, int order, Format format, te::TimeRange range, double rate, const Run& run = {})
     {
         auto* bus = engine::speakerBus (edit);
         if (bus == nullptr) return "This session has no Tonkori Immersive speaker bus yet: select a track and choose Track > Tonkori Immersive > Make Object (or a Make Bed item) first.";
@@ -149,19 +186,21 @@ namespace tonkori::immersive::bformat
         for (auto& [plugin, on] : monitors) plugin->state.setProperty (te::IDs::enabled, on, nullptr);
         edit.restartPlayback();
 
-        juce::AudioBuffer<float> feeds;
+        juce::String error;
         {
-            std::unique_ptr<juce::AudioFormatReader> reader (rendered.existsAsFile() ? edit.engine.getAudioFileFormatManager().readFormatManager.createReaderFor (rendered) : nullptr);
+            std::shared_ptr<juce::AudioFormatReader> reader (rendered.existsAsFile() ? edit.engine.getAudioFileFormatManager().readFormatManager.createReaderFor (rendered) : nullptr);
             if (reader == nullptr || (int) reader->numChannels != dense.channels())
             {
                 temp.deleteFile();
                 return "The speaker bus did not render to 22.2" + (reader != nullptr ? " (" + juce::String ((int) reader->numChannels) + " channels came back)" : juce::String()) + ".";
             }
+            // the 24 feeds are read and encoded a stretch at a time
+            const auto feeds = AudioPull::of (reader);
             const auto frames = std::min<juce::int64> (reader->lengthInSamples, (juce::int64) std::llround (range.getLength().inSeconds() * rate));
-            feeds.setSize (dense.channels(), (int) frames);
-            reader->read (&feeds, 0, (int) frames, 0, true, true);
+            const auto acn = encoded (dense, feeds, order, frames, rate);
+            go (run, "Export B-format: writing " + dest.getFileName(), acn.seconds(), [&] (const std::function<bool (double)>& progress) { error = writeAll (dest, acn, format, progress); });
         }
         temp.deleteFile();
-        return writeAs (dest, encodeSpeakers (dense, feeds, order), rate, format);
+        return error;
     }
 }

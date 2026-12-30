@@ -15,6 +15,8 @@
 #include "NotesCore.h"
 #include "notes/Poly.h"
 #include "stems/Separator.h"
+#include "stems/StemFiles.h"
+#include "util/MemoryGuard.h"
 #include "ui/Logo.h"
 #include "util/NumberText.h"
 
@@ -32,14 +34,16 @@ namespace theme
 }
 
 //==============================================================================
-/** Analysis of one audio source: done once, on a background thread, when the host lets us read it. */
+/** Analysis of one audio source: done once, on a background thread, when the host lets us read it. What there is of audio (the
+    source, its stems) lies in working files, however long the clip is: only the notes are held in memory. */
 struct SourceAnalysis
 {
     std::atomic<bool> ready { false }, failed { false };
     std::atomic<float> progress { 0.0f };
     tn::Analysis analysis;
     std::vector<tn::Note> detected;
-    AudioBuffer<float> audio;        // the source, all channels
+    std::shared_ptr<tonkori::DiskAudio> audio;       // the source, all channels
+    String why;                                      // why there is none, when there should be
     double sampleRate = 48000;
 
     // polyphonic, on request: per layer (the stems when they were found, else the mix alone) its notes
@@ -47,7 +51,7 @@ struct SourceAnalysis
     std::atomic<float> polyProgress { 0.0f };
     std::vector<pl::Analysis> poly;
     StringArray layerNames;
-    std::vector<AudioBuffer<float>> layers;
+    std::vector<std::shared_ptr<tonkori::DiskAudio>> layers;
     bool withLayers = false;
 };
 
@@ -55,6 +59,13 @@ struct SourceAnalysis
 struct Worker : public ThreadPool
 {
     Worker() : ThreadPool (ThreadPoolOptions{}.withNumberOfThreads (2).withThreadName ("Tonkori Notes")) {}
+
+    /** For the job that asks: false once it is to stop (its clip closed, the plug-in going). */
+    static bool goingOn()
+    {
+        auto* job = ThreadPoolJob::getCurrentThreadPoolJob();
+        return job == nullptr || ! job->shouldExit();
+    }
 };
 
 class NotesModification;
@@ -89,24 +100,34 @@ public:
         notifyAnalysisProgressStarted();
         worker->addJob ([a, reader, self]
         {
-            const auto n = (int) reader->lengthInSamples;
+            const auto n = jmax ((int64) 0, (int64) reader->lengthInSamples);
             const int nch = jmax (1, (int) reader->numChannels);
             a->sampleRate = reader->sampleRate;
-            a->audio.setSize (nch, jmax (1, n));
-            a->audio.clear();
+            a->audio = tonkori::DiskAudio::create (nch, n, a->sampleRate, &a->why);
+            if (a->audio == nullptr) a->failed = true;
             const int chunk = 1 << 16;
-            for (int pos = 0; pos < n && ! a->failed; pos += chunk)
+            AudioBuffer<float> piece (nch, chunk);
+            for (int64 pos = 0; pos < n && ! a->failed; pos += chunk)
             {
-                if (! reader->read (&a->audio, pos, jmin (chunk, n - pos), pos, true, true)) a->failed = true;
-                a->progress = 0.3f * (float) pos / (float) jmax (1, n);
+                const int count = (int) jmin ((int64) chunk, n - pos);
+                if (! Worker::goingOn() || ! reader->read (&piece, 0, count, pos, true, true)) a->failed = true;
+                else if (! a->audio->write (pos, piece, 0, count)) { a->failed = true; a->why = "The Mac's own disk is full"; }
+                a->progress = 0.3f * (float) ((double) pos / (double) jmax ((int64) 1, n));
             }
             if (! a->failed)
             {
-                AudioBuffer<float> mono (1, jmax (1, n));
-                mono.clear();
-                for (int c = 0; c < nch; ++c) mono.addFrom (0, 0, a->audio, c, 0, n, 1.0f / (float) nch);
-                a->analysis = tn::trackPitch (mono.getReadPointer (0), n, a->sampleRate);
-                a->detected = tn::segment (a->analysis);
+                const tn::MonoSource mono { n, [source = a->audio, nch, all = AudioBuffer<float>(), one = AudioBuffer<float>()] (int64 start, int count, float* to) mutable
+                {
+                    all.setSize (nch, count, false, false, true);
+                    source->read (start, count, all);
+                    std::fill (to, to + count, 0.0f);
+                    float* p[] = { to };
+                    one.setDataToReferTo (p, 1, count);
+                    for (int c = 0; c < nch; ++c) one.addFrom (0, 0, all, c, 0, count, 1.0f / (float) nch);
+                } };
+                if (! tn::trackPitch (mono, a->sampleRate, a->analysis, Worker::goingOn)) a->failed = true;
+                else a->detected = tn::segment (a->analysis, Worker::goingOn);
+                if (! Worker::goingOn()) a->failed = true;
             }
             a->progress = 1.0f;
             a->ready = ! a->failed;
@@ -115,6 +136,7 @@ public:
     }
 
     std::function<void()> onAnalysed;   // set by the modifications' owner (document controller)
+    String problem;                     // why the source could not be analysed (the disk full), or empty; message thread
 
     /** The polyphonic analysis (after the first): every note of every voice, in layers when `withLayers` (the
         stems, when the stem models are on this Mac; else the mix is the one layer). */
@@ -130,34 +152,31 @@ public:
         worker->addJob ([a, withLayers, self]
         {
             namespace st = tonkori::stems;
-            std::vector<AudioBuffer<float>> layers;
+            // a source closed (or the plug-in unloaded) while this runs stops it at once: the pool's threads are ended after a
+            // short wait when it goes, and a thread ended by force ends the host
+            const auto stopped = [&] { a->polyRunning = false; };
+            std::vector<std::shared_ptr<tonkori::DiskAudio>> layers;
             StringArray names;
             if (withLayers && st::modelsPresent (st::Quality::fast))
             {
-                // a source closed (or the plug-in unloaded) while the stems run stops them at once: the pool's
-                // threads are ended after a short wait when it goes, and a thread ended by force ends the host
-                auto r = st::separate (a->audio, a->sampleRate, st::Quality::fast, st::modelFolder(), [a] (double p)
-                {
-                    a->polyProgress = (float) (0.8 * p);
-                    auto* job = ThreadPoolJob::getCurrentThreadPoolJob();
-                    return job == nullptr || ! job->shouldExit();
-                });
-                if (r.cancelled) { a->polyRunning = false; return; }
-                if (r.error.isEmpty()) { layers = std::move (r.audio); names = r.names; }
+                const auto r = separate (*a, layers);
+                if (r.cancelled) { stopped(); return; }
+                if (r.error.isEmpty()) names = st::stemNames (st::Quality::fast);
+                else layers.clear();
             }
             std::vector<pl::Analysis> poly;
             if (layers.empty())
             {
-                auto m = pl::monoOf (a->audio);
-                poly.push_back (pl::analyse (m.data(), (int64) m.size(), a->sampleRate));
+                poly.emplace_back();
+                if (! pl::analyse (pl::monoOf (a->audio), a->sampleRate, poly.back(), Worker::goingOn)) { stopped(); return; }
                 names = { "Mix" };
             }
             else
                 for (size_t l = 0; l < layers.size(); ++l)
                 {
                     a->polyProgress = 0.8f + 0.2f * (float) l / (float) layers.size();
-                    auto m = pl::monoOf (layers[l]);
-                    auto an = pl::analyse (m.data(), (int64) m.size(), a->sampleRate);
+                    pl::Analysis an;
+                    if (! pl::analyse (pl::monoOf (layers[l]), a->sampleRate, an, Worker::goingOn)) { stopped(); return; }
                     for (auto& n : an.notes) n.layer = (int) l;
                     poly.push_back (std::move (an));
                 }
@@ -173,6 +192,54 @@ public:
     }
 
 private:
+    /** The source's stems, each in a working file: as many chunks in the models at once as the Mac has room for beside the host
+        (it was as many as it has cores, up to eight: up to 18 GB). */
+    static tonkori::stems::StreamResult separate (SourceAnalysis& a, std::vector<std::shared_ptr<tonkori::DiskAudio>>& layers)
+    {
+        namespace st = tonkori::stems;
+        st::StreamResult failed;
+        const auto n = a.audio->getNumSamples();
+        const int stems = st::stemNames (st::Quality::fast).size();
+        for (int s = 0; s < stems; ++s)
+        {
+            layers.push_back (tonkori::DiskAudio::create (2, n, a.sampleRate, &failed.error));
+            if (layers.back() == nullptr) return failed;
+        }
+        const auto work = st::WorkFolder::make (File::getSpecialLocation (File::tempDirectory));
+        if (work == nullptr) { failed.error = "The working folder could not be made"; return failed; }
+        std::vector<int64> at ((size_t) stems, 0);
+        AudioBuffer<float> in;
+        st::StreamJob job;
+        job.length = n;
+        job.sampleRate = a.sampleRate;
+        job.work = work->get();
+        const auto all = tonkori::memory::total()(), held = (int64) tonkori::perf::memoryBytes();
+        const auto room = tonkori::memory::limitFor (all, held) - held - st::bytesPerModel - 1400LL * 1024 * 1024;
+        job.threads = (int) jlimit ((int64) 1, (int64) jlimit (1, 8, SystemStats::getNumPhysicalCpus()), room / st::bytesPerWorker);
+        auto* mine = ThreadPoolJob::getCurrentThreadPoolJob();
+        job.progress = [&a, mine] (double p) { a.polyProgress = (float) (0.8 * p); return mine == nullptr || ! mine->shouldExit(); };
+        job.read = [&] (int64 start, int count, float* l, float* r)
+        {
+            in.setSize (jmax (2, a.audio->getNumChannels()), count, false, false, true);
+            if (! a.audio->read (start, count, in)) return false;
+            const int right = jmin (1, a.audio->getNumChannels() - 1);
+            std::copy (in.getReadPointer (0), in.getReadPointer (0) + count, l);
+            std::copy (in.getReadPointer (right), in.getReadPointer (right) + count, r);
+            return true;
+        };
+        job.write = [&] (int stem, const float* l, const float* r, int count)
+        {
+            float* both[] = { const_cast<float*> (l), const_cast<float*> (r) };
+            const AudioBuffer<float> b (both, 2, count);
+            if (! layers[(size_t) stem]->write (at[(size_t) stem], b, 0, count)) return false;
+            at[(size_t) stem] += count;
+            return true;
+        };
+        auto r = st::separate (job, st::Quality::fast, st::modelFolder());
+        tonkori::memory::handBack();
+        return r;
+    }
+
     SharedResourcePointer<Worker> worker;
     std::shared_ptr<SourceAnalysis> analysis;
 
@@ -286,8 +353,9 @@ public:
     }
     std::function<void()> onChange;          // message thread: editor refresh
 
-    /** Rendered audio (null while nothing is edited); read by the audio thread. */
-    std::shared_ptr<const AudioBuffer<float>> getRendered() const
+    /** What the edits make of the source (null while nothing is edited); read by the audio thread. One that was replaced is let go
+        of on the message thread, when the audio thread is done with it. */
+    std::shared_ptr<const tn::EditedAudio> getRendered() const
     {
         const SpinLock::ScopedLockType sl (renderedLock);
         return rendered;
@@ -366,29 +434,39 @@ public:
             pn = poly;
             gains = layerGainDb;
         }
-        const int version = ++renderVersion;
+        const int version = ++*renderVersion;
         rendering = true;
         WeakReference<NotesModification> self (this);
-        worker->addJob ([a, n, polyNow, pn, gains, version, self]
+        worker->addJob ([a, n, polyNow, pn, gains, version, self, latest = renderVersion]
         {
-            std::shared_ptr<AudioBuffer<float>> out;
+            // a later edit makes this one's work needless: it stops, and the later one's is what is heard
+            const auto goingOn = [&] { return *latest == version && Worker::goingOn(); };
+            if (! goingOn()) return;
+            std::shared_ptr<const tn::EditedAudio> out;
+            String why;
             if (polyNow)
             {
-                if (a->polyReady) out = renderPoly (*a, pn, gains);
+                if (a->polyReady) out = renderPoly (*a, pn, gains, goingOn, why);
             }
             else
             {
                 bool anyEdit = false;
                 for (auto& x : n) anyEdit = anyEdit || x.edited();
-                if (anyEdit) out = std::make_shared<AudioBuffer<float>> (tn::render (a->audio, a->sampleRate, a->analysis, n));
+                if (anyEdit) out = tn::render (a->audio, a->analysis, n, goingOn, &why);
             }
-            MessageManager::callAsync ([self, out, version]
+            if (! goingOn()) return;
+            MessageManager::callAsync ([self, out, version, why]
             {
-                if (self == nullptr || version != self->renderVersion.load()) return;
+                if (self == nullptr || version != self->renderVersion->load()) return;
+                if (out != nullptr) self->prepareToPlay (*out);
+                self->problem = why;
+                auto old = out;
                 {
                     const SpinLock::ScopedLockType sl (self->renderedLock);
-                    self->rendered = out;
+                    std::swap (old, self->rendered);
                 }
+                self->replaced.push_back (std::move (old));
+                self->letGoOfReplaced();
                 self->rendering = false;
                 self->notifyHostSamplesChanged();
                 if (self->onChange) self->onChange();
@@ -396,9 +474,18 @@ public:
         });
     }
 
+    /** Why the edits are not heard (the disk full), or empty. Message thread. */
+    String problem;
+
+    /** Where the audio thread last played this (samples of the source): a new version of it is read in there first. */
+    std::atomic<int64> lastPlayed { 0 };
+    void prepareToPlay (const tn::EditedAudio& e) const { e.ready (lastPlayed.load()); }
+
     /** The polyphonic edits played: the source, plus what each edited layer's notes change (only where they
-        sound: elsewhere the source bit for bit), plus each layer's level change. Null when nothing is edited. */
-    static std::shared_ptr<AudioBuffer<float>> renderPoly (const SourceAnalysis& a, const std::vector<pl::PolyNote>& notes, const std::vector<float>& gains)
+        sound: elsewhere the source bit for bit), plus each layer's level change. Null when nothing is edited, when it was
+        stopped, or, with `why`, when the disk is full. */
+    static std::shared_ptr<const tn::EditedAudio> renderPoly (const SourceAnalysis& a, const std::vector<pl::PolyNote>& notes, const std::vector<float>& gains,
+                                                              const tn::KeepGoing& keepGoing, String& why)
     {
         const int layers = jmax (1, (int) a.poly.size());
         std::vector<bool> edited ((size_t) layers, false);
@@ -407,34 +494,67 @@ public:
         for (int l = 0; l < layers; ++l)
             any = any || edited[(size_t) l] || (l < (int) gains.size() && std::abs (gains[(size_t) l]) > 1.0e-4f);
         if (! any) return {};
-        auto out = std::make_shared<AudioBuffer<float>> (a.audio);
+        tn::Editing out (a.audio, &why);
+        if (! out.ok()) return {};
+        const auto full = [&] { why = "The Mac's own disk is full"; return std::shared_ptr<const tn::EditedAudio>(); };
+        const auto len = a.audio->getNumSamples();
+        const int chans = a.audio->getNumChannels(), piece = 32768;
+        const auto ownDisk = [] (const std::shared_ptr<tonkori::DiskAudio>& d) { return [d] (int64 start, int n, AudioBuffer<float>& to) { return d->read (start, n, to); }; };
         for (int l = 0; l < layers; ++l)
         {
             const float g = l < (int) gains.size() ? gains[(size_t) l] : 0.0f;
-            if (! edited[(size_t) l] && std::abs (g) <= 1.0e-4f) continue;
-            pl::Analysis an = a.poly[(size_t) l];
-            an.notes.clear();
+            const bool level = std::abs (g) > 1.0e-4f;
+            if (! edited[(size_t) l] && ! level) continue;
+            const float gg = g <= -99.0f ? 0.0f : Decibels::decibelsToGain (g);
+            pl::Analysis an;
+            an.fs = a.poly[(size_t) l].fs;
+            an.frames = a.poly[(size_t) l].frames;
             for (auto& x : notes) if (x.layer == l) an.notes.push_back (x);
             if (a.layers.empty())
             {
                 // the mix is the layer: the edits act on it directly
-                pl::render (*out, an);
-                if (std::abs (g) > 1.0e-4f) out->applyGain (g <= -99.0f ? 0.0f : Decibels::decibelsToGain (g));
+                if (! pl::render (an, chans, len, ownDisk (a.audio), [&] (int64 start, AudioBuffer<float>& b, int n) { return out.write (start, b, 0, n); }, keepGoing))
+                    return out.ok() ? std::shared_ptr<const tn::EditedAudio>() : full();
+                AudioBuffer<float> b (chans, piece);
+                for (int64 at = 0; level && at < len; at += piece)
+                {
+                    const int n = (int) jmin ((int64) piece, len - at);
+                    if (! keepGoing()) return {};
+                    if (! out.read (at, n, b)) return full();
+                    b.applyGain (0, n, gg);
+                    if (! out.write (at, b, 0, n)) return full();
+                }
                 continue;
             }
-            const auto& stem = a.layers[(size_t) l];
-            AudioBuffer<float> edit (stem);
-            pl::render (edit, an);
-            const float gg = g <= -99.0f ? 0.0f : Decibels::decibelsToGain (g);
-            for (int ch = 0; ch < out->getNumChannels(); ++ch)
-            {
-                const int sc = jmin (ch, stem.getNumChannels() - 1);
-                const int len = jmin (out->getNumSamples(), stem.getNumSamples());
-                out->addFrom (ch, 0, edit, sc, 0, len, gg);
-                out->addFrom (ch, 0, stem, sc, 0, len, -1.0f);
-            }
+            // the layer as edited takes the stem's place in the sound: over all of it when its level changed, else where its
+            // edited notes sound
+            const auto stem = a.layers[(size_t) l];
+            const int stemChans = stem->getNumChannels();
+            tn::Editing layer (stem, &why);
+            if (! layer.ok()) return {};
+            if (! pl::render (an, stemChans, stem->getNumSamples(), ownDisk (stem), [&] (int64 start, AudioBuffer<float>& b, int n) { return layer.write (start, b, 0, n); }, keepGoing))
+                return layer.ok() ? std::shared_ptr<const tn::EditedAudio>() : full();
+            const auto changed = layer.finish();
+            if (changed == nullptr) return full();
+            auto where = changed->where();
+            if (level) where = { { 0, jmin (len, stem->getNumSamples()) } };
+            AudioBuffer<float> b (chans, piece), was (stemChans, piece), is (stemChans, piece);
+            for (auto& r : where)
+                for (auto at = r.getStart(); at < jmin (len, r.getEnd()); at += piece)
+                {
+                    const int n = (int) jmin ((int64) piece, jmin (len, r.getEnd()) - at);
+                    if (! keepGoing()) return {};
+                    if (! out.read (at, n, b) || ! stem->read (at, n, was) || ! changed->read (at, n, is)) return full();
+                    for (int ch = 0; ch < chans; ++ch)
+                    {
+                        const int sc = jmin (ch, stemChans - 1);
+                        b.addFrom (ch, 0, is, sc, 0, n, gg);
+                        b.addFrom (ch, 0, was, sc, 0, n, -1.0f);
+                    }
+                    if (! out.write (at, b, 0, n)) return full();
+                }
         }
-        return out;
+        return out.finish();
     }
 
     // persistence
@@ -496,8 +616,14 @@ public:
 private:
     SharedResourcePointer<Worker> worker;
     mutable SpinLock renderedLock;
-    std::shared_ptr<const AudioBuffer<float>> rendered;
-    std::atomic<int> renderVersion { 0 };
+    std::shared_ptr<const tn::EditedAudio> rendered;
+    std::vector<std::shared_ptr<const tn::EditedAudio>> replaced;
+    std::shared_ptr<std::atomic<int>> renderVersion = std::make_shared<std::atomic<int>> (0);
+
+    void letGoOfReplaced()
+    {
+        replaced.erase (std::remove_if (replaced.begin(), replaced.end(), [] (auto& r) { return r == nullptr || r.use_count() == 1; }), replaced.end());
+    }
 
     void notifyHostNotesChanged()
     {
@@ -525,7 +651,14 @@ void NotesAudioSource::analysisFinished (std::shared_ptr<SourceAnalysis> a)
 {
     if (a != analysis) return;   // superseded
     notifyAnalysisProgressCompleted();
-    if (! a->ready) { analysis.reset(); return; }
+    if (! a->ready)
+    {
+        problem = a->why;
+        analysis.reset();
+        for (auto* m : getAudioModifications<NotesModification>()) if (m->onChange) m->onChange();
+        return;
+    }
+    problem.clear();
     notifyContentChanged (ARAContentUpdateScopes::notesAreAffected(), true);
     for (auto* m : getAudioModifications<NotesModification>()) m->sourceAnalysed();
 }
@@ -598,6 +731,7 @@ public:
         readers.clear();
         for (auto* region : getPlaybackRegions())
         {
+            if (const auto rendered = region->getAudioModification<NotesModification>()->getRendered()) rendered->ready (region->getStartInAudioModificationSamples());
             auto* source = region->getAudioModification()->getAudioSource();
             if (readers.count (source)) continue;
             Reader entry;
@@ -645,11 +779,10 @@ public:
                 for (int c = 0; c < numChannels; ++c)
                 {
                     const int sc = jmin (c, rendered->getNumChannels() - 1);
-                    const auto from = jlimit<int64> (0, rendered->getNumSamples(), startInSource);
-                    const auto to = jlimit<int64> (0, rendered->getNumSamples(), startInSource + len);
-                    if (to > from)
-                        buffer.addFrom (c, startInBuffer + (int) (from - startInSource), *rendered, sc, (int) from, (int) (to - from));
+                    rendered->add (buffer.getWritePointer (c, startInBuffer), sc, startInSource, len);
                 }
+                rendered->playing (startInSource);
+                mod->lastPlayed.store (startInSource, std::memory_order_relaxed);
                 continue;
             }
 
@@ -1025,6 +1158,18 @@ private:
 };
 
 //==============================================================================
+/** Over a view, when the edits it shows are not heard: why. */
+static void paintProblem (Graphics& g, Rectangle<int> area, const String& problem)
+{
+    if (problem.isEmpty()) return;
+    const auto strip = area.removeFromBottom (26);
+    g.setColour (theme::panel);
+    g.fillRect (strip);
+    g.setColour (theme::text);
+    g.setFont (theme::font (13.0f));
+    g.drawFittedText ("The edits are not heard yet. " + problem + ". Free some space, then change a note.", strip.reduced (10, 0), Justification::centredLeft, 1);
+}
+
 /** The note view: piano roll with the notes of one audio modification. */
 class NoteView final : public Component, private Timer
 {
@@ -1077,6 +1222,8 @@ public:
     void redo() { if (mod == nullptr || redoStack.empty()) return; undoStack.push_back (mod->getNotes()); mod->setNotes (redoStack.back()); redoStack.pop_back(); }
 
     //==============================================================================
+    void paintOverChildren (Graphics& g) override { if (mod != nullptr) paintProblem (g, getLocalBounds(), mod->problem); }
+
     void paint (Graphics& g) override
     {
         g.fillAll (theme::bg);
@@ -1094,8 +1241,10 @@ public:
         {
             g.setColour (theme::dim);
             g.setFont (theme::font (15.0f));
-            g.drawFittedText ("Analysing notes... " + String ((int) ((a ? a->progress.load() : 0.0f) * 100.0f)) + " %",
-                              getLocalBounds(), Justification::centred, 1);
+            const auto problem = a == nullptr ? mod->getSource()->problem : String();
+            g.drawFittedText (problem.isNotEmpty() ? "The notes were not looked for. " + problem + ". Free some space, then open the clip in Tonkori Notes again."
+                                                   : "Analysing notes... " + String ((int) ((a ? a->progress.load() : 0.0f) * 100.0f)) + " %",
+                              getLocalBounds().reduced (20), Justification::centred, problem.isNotEmpty() ? 3 : 1);
             return;
         }
 
@@ -1666,6 +1815,8 @@ public:
         updatePanel();
     }
 
+    void paintOverChildren (Graphics& g) override { if (mod != nullptr) paintProblem (g, getLocalBounds(), mod->problem); }
+
     void paint (Graphics& g) override
     {
         g.fillAll (theme::bg);
@@ -2060,7 +2211,7 @@ private:
         lowPitch = jmax (0, lo - 4);
         highPitch = jmin (127, jmax (hi + 6, lo + 24));
         viewStart = 0;
-        viewLength = jmax (1.0, a->audio.getNumSamples() / a->sampleRate);
+        viewLength = jmax (1.0, a->audio->seconds());
         fitted = true;
     }
 

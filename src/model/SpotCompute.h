@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "../fx/FxCore.h"
 #include "../fx/FxProcessors.h"
+#include "../util/AudioPull.h"
 
 namespace te = tracktion;
 
@@ -13,7 +14,12 @@ namespace te = tracktion;
     the main pair, the spot track and the main pair's track are rendered as recorded (no plug-ins, no fader) over the
     selection; the test signal's delay from the spot mic to each of the pair's capsules gives the spot's distance to
     each capsule, and from the two distances, the pair's spacing and the height difference, its position. Each result
-    is listed, to apply or not. */
+    is listed, to apply or not.
+
+    A selection of any length can be measured. Up to 5 s it is compared whole; in a longer one the test signal is looked for
+    first: the loudest moments of the spot mic are each compared with the main pair, 2.5 s around them, and the clearest match
+    counts. (The clap reaches the main pair within 0.2 s. A comparison takes memory by its length, and on a Mac Apple's
+    transform several times what is given to it.) (Before, the whole selection was held in memory and transformed at once: about 50 GB for two hours.) */
 
 namespace tonkori::spotcompute
 {
@@ -56,8 +62,8 @@ namespace tonkori::spotcompute
         return out;
     }
 
-    /** A track as recorded over the range: its clips only, no plug-ins and no fader. */
-    inline juce::AudioBuffer<float> recorded (te::Edit& e, te::AudioTrack& t, te::TimeRange range, const juce::File& scratch, double rate)
+    /** A track as recorded over the range: its clips only, no plug-ins and no fader. The file goes with the last that reads it. */
+    inline AudioPull recorded (te::Edit& e, te::AudioTrack& t, te::TimeRange range, const juce::File& scratch, double rate)
     {
         te::Renderer::Parameters p (e);
         p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { &t });
@@ -74,16 +80,68 @@ namespace tonkori::spotcompute
         p.checkNodesForAudio = false;
         scratch.deleteFile();
         auto f = te::Renderer::renderToFile ("Reading " + t.getName(), p);
-        juce::AudioBuffer<float> b;
-        std::unique_ptr<juce::AudioFormatReader> r (e.engine.getAudioFileFormatManager().readFormatManager.createReaderFor (f));
-        if (r != nullptr)
+        std::shared_ptr<juce::AudioFormatReader> r (e.engine.getAudioFileFormatManager().readFormatManager.createReaderFor (f));
+        if (r == nullptr || r->numChannels < 1) { f.deleteFile(); return {}; }
+        auto pull = AudioPull::of (r);
+        pull.read = [read = pull.read, gone = std::shared_ptr<void> (nullptr, [f] (void*) { f.deleteFile(); })] (juce::int64 start, int n, juce::AudioBuffer<float>& to) { return read (start, n, to); };
+        return pull;
+    }
+
+    inline constexpr double wholeSeconds = 5.0, aroundSeconds = 2.5;
+
+    /** Where in a long recording the test signal may be: its loudest moments, at least two seconds apart, loudest first. */
+    inline std::vector<juce::int64> loudest (const AudioPull& a, int count = 8)
+    {
+        const int hop = juce::jmax (1, (int) (a.rate * 0.01)), apart = 200;       // 10 ms steps
+        std::vector<float> peaks ((size_t) (a.length / hop + 1), 0.0f);
+        a.each ([&] (const juce::AudioBuffer<float>& b, juce::int64 at, int n)
         {
-            b.setSize ((int) r->numChannels, (int) r->lengthInSamples);
-            r->read (&b, 0, b.getNumSamples(), 0, true, true);
+            for (int c = 0; c < a.channels; ++c)
+                for (int i = 0; i < n; ++i) { auto& p = peaks[(size_t) ((at + i) / hop)]; p = juce::jmax (p, std::abs (b.getSample (c, i))); }
+            return true;
+        });
+        std::vector<juce::int64> out;
+        while ((int) out.size() < count)
+        {
+            const auto best = std::max_element (peaks.begin(), peaks.end());
+            if (*best <= 0.0f) break;
+            const auto k = (juce::int64) (best - peaks.begin());
+            out.push_back (k * hop);
+            for (auto j = juce::jmax ((juce::int64) 0, k - apart); j <= k + apart && j < (juce::int64) peaks.size(); ++j) peaks[(size_t) j] = 0.0f;
         }
-        r.reset();
-        f.deleteFile();
-        return b;
+        return out;
+    }
+
+    /** Measures one spot against the main pair, both as recorded over the selection. */
+    inline fx::SpotPlacement measure (const AudioPull& spot, const AudioPull& main, double spacing, double height, double temperature)
+    {
+        const auto n = std::min (main.length, spot.length);
+        fx::SpotPlacement best;
+        if (n < 1024 || main.channels < 1 || spot.channels < 1) { best.why = "nothing recorded in the time selection"; return best; }
+        fx::SpotWork work;                                      // the same memory for every stretch that is compared
+        juce::AudioBuffer<float> s, m, mono;
+        const auto over = [&] (juce::int64 from, int count)
+        {
+            s.setSize (spot.channels, count, false, false, true);
+            m.setSize (main.channels, count, false, false, true);
+            mono.setSize (1, count, false, false, true);
+            fx::SpotPlacement p;
+            if (! spot.read (from, count, s) || ! main.read (from, count, m)) { p.why = "what was recorded could not be read"; return p; }
+            mono.clear();
+            for (int c = 0; c < spot.channels; ++c) mono.addFrom (0, 0, s, c, 0, count, 1.0f / (float) spot.channels);
+            return fx::computeSpotPosition (mono.getReadPointer (0), m.getReadPointer (0), m.getReadPointer (std::min (1, main.channels - 1)), count, spot.rate, spacing, height, temperature, &work);
+        };
+        if ((double) n / spot.rate <= wholeSeconds) return over (0, (int) n);
+        const int around = (int) (aroundSeconds * spot.rate);
+        bool any = false;
+        for (const auto at : loudest (spot))
+        {
+            const auto p = over (juce::jlimit ((juce::int64) 0, n - around, at - around / 4), around);
+            if (! any || (p.ok && ! best.ok) || (p.ok == best.ok && p.confidence > best.confidence)) best = p;
+            any = true;
+        }
+        if (! any) best.why = "nothing recorded in the time selection";
+        return best;
     }
 
     /** Measures every spot over the range (the test signal's time selection). */
@@ -91,20 +149,13 @@ namespace tonkori::spotcompute
     {
         auto list = spots (e);
         scratchFolder.createDirectory();
-        std::map<te::AudioTrack*, juce::AudioBuffer<float>> mains;
+        std::map<te::AudioTrack*, AudioPull> mains;
         for (auto& s : list)
         {
             if (s.main == nullptr) { s.placement.why = "its key input is not set to the main pair's track"; continue; }
-            if (! mains.count (s.main)) mains[s.main] = recorded (e, *s.main, range, scratchFolder.getChildFile ("spot-main.wav"), rate);
-            const auto& m = mains[s.main];
+            if (! mains.count (s.main)) mains[s.main] = recorded (e, *s.main, range, scratchFolder.getChildFile ("spot-main-" + juce::String ((int) mains.size()) + ".wav"), rate);
             const auto spot = recorded (e, *s.track, range, scratchFolder.getChildFile ("spot-spot.wav"), rate);
-            const int n = std::min (m.getNumSamples(), spot.getNumSamples());
-            if (n < 1024 || m.getNumChannels() < 1 || spot.getNumChannels() < 1) { s.placement.why = "nothing recorded in the time selection"; continue; }
-            juce::AudioBuffer<float> mono (1, n);
-            mono.clear();
-            for (int c = 0; c < spot.getNumChannels(); ++c) mono.addFrom (0, 0, spot, c, 0, n, 1.0f / (float) spot.getNumChannels());
-            s.placement = fx::computeSpotPosition (mono.getReadPointer (0), m.getReadPointer (0), m.getReadPointer (std::min (1, m.getNumChannels() - 1)), n, rate,
-                                                   param (*s.proc, "spacing"), param (*s.proc, "z"), param (*s.proc, "temp"));
+            s.placement = measure (spot, mains[s.main], param (*s.proc, "spacing"), param (*s.proc, "z"), param (*s.proc, "temp"));
         }
         return list;
     }

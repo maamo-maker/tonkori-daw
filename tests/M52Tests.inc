@@ -623,7 +623,7 @@ namespace referencetest
         for (int i = 1; i < (int) (rate * 0.05); ++i) maxStep = std::max (maxStep, std::abs (out.getSample (0, i) - out.getSample (0, i - 1)));
         for (int i = 1; i < mix.getNumSamples(); ++i) ownStep = std::max (ownStep, std::abs (mix.getSample (0, i) - mix.getSample (0, i - 1)));
         const float g = juce::Decibels::decibelsToGain (player.gainDb.load());
-        for (int i = 1; i < track->audio.getNumSamples(); ++i) ownStep = std::max (ownStep, g * std::abs (track->audio.getSample (0, i) - track->audio.getSample (0, i - 1)));
+        for (int i = 1; i < (int) track->audio->getNumSamples(); ++i) ownStep = std::max (ownStep, g * std::abs (track->audio->sample (0, i) - track->audio->sample (0, i - 1)));
         juce::AudioBuffer<float> tail (2, (int) (rate * 5));
         for (int c = 0; c < 2; ++c) tail.copyFrom (c, 0, out, c, (int) rate, tail.getNumSamples());
         const double bLufs = tonkori::loudness::analyse (tail, rate).integrated;
@@ -636,7 +636,7 @@ namespace referencetest
         juce::AudioBuffer<float> io (2, 16);
         io.clear();
         player.process (io, 0, 2);
-        const float expect = track->audio.getSample (0, (int) (1.5 * rate)) * juce::Decibels::decibelsToGain (player.gainDb.load());
+        const float expect = track->audio->sample (0, (int) (1.5 * rate)) * juce::Decibels::decibelsToGain (player.gainDb.load());
         check (std::abs (io.getSample (0, 0) - expect) < 1e-6f, "Reference strip: when the session moves to 1.5 s, the reference plays from its 1.5 s");
         check (std::abs (rf::matchDb (-14.0, -23.0) - 9.0f) < 1e-6f && rf::matchDb (-60.0, -6.0) == -24.0f && rf::matchDb (-14.0, -std::numeric_limits<double>::infinity()) == 0.0f,
                "Reference strip: the match is the mix's loudness minus the reference's, within 24 dB, and nothing when either is silent");

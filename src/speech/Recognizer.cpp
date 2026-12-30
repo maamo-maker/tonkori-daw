@@ -291,8 +291,12 @@ void unloadModel()
     loaded.reset();
 }
 
-Result transcribe (const float* mono, juce::int64 numSamples, double sampleRate, const Model& model, const juce::File& folder,
-                   const Options& options, std::function<bool (double)> progress)
+namespace
+{
+/** `mono` is asked for the recording from its start on, up to 65536 samples at a time: only what Whisper hears (16 kHz, one channel)
+    is held. */
+Result transcribeFrom (const std::function<bool (juce::int64 start, int n, float* to)>& mono, juce::int64 numSamples, double sampleRate, const Model& model,
+                       const juce::File& folder, const Options& options, std::function<bool (double)> progress)
 {
     Result res;
     const auto t0 = juce::Time::getMillisecondCounterHiRes();
@@ -301,7 +305,13 @@ Result transcribe (const float* mono, juce::int64 numSamples, double sampleRate,
 
     // 16 kHz mono, as Whisper hears
     std::vector<float> pcm;
-    if (std::abs (sampleRate - 16000.0) < 0.5) pcm.assign (mono, mono + numSamples);
+    std::vector<float> piece (65536);
+    if (std::abs (sampleRate - 16000.0) < 0.5)
+    {
+        pcm.resize ((size_t) numSamples);
+        for (juce::int64 pos = 0; pos < numSamples; pos += 65536)
+            if (! mono (pos, (int) std::min<juce::int64> (65536, numSamples - pos), pcm.data() + pos)) { res.error = "The recording could not be read to its end."; return res; }
+    }
     else
     {
         tonkori::src::Resampler r;
@@ -310,8 +320,10 @@ Result transcribe (const float* mono, juce::int64 numSamples, double sampleRate,
         out[0].reserve ((size_t) r.outputLength (numSamples) + 16);
         for (juce::int64 pos = 0; pos < numSamples; pos += 65536)
         {
-            const float* p[1] = { mono + pos };
-            r.process (p, (int) std::min<juce::int64> (65536, numSamples - pos), out);
+            const int n = (int) std::min<juce::int64> (65536, numSamples - pos);
+            if (! mono (pos, n, piece.data())) { res.error = "The recording could not be read to its end."; return res; }
+            const float* p[1] = { piece.data() };
+            r.process (p, n, out);
             if (progress && ! progress (0.02 * (double) pos / (double) juce::jmax ((juce::int64) 1, numSamples))) { res.cancelled = true; return res; }
         }
         r.finish (out);
@@ -422,6 +434,15 @@ Result transcribe (const float* mono, juce::int64 numSamples, double sampleRate,
     return res;
 }
 
+}
+
+Result transcribe (const float* mono, juce::int64 numSamples, double sampleRate, const Model& model, const juce::File& folder,
+                   const Options& options, std::function<bool (double)> progress)
+{
+    return transcribeFrom ([mono] (juce::int64 start, int n, float* to) { std::copy (mono + start, mono + start + n, to); return true; },
+                           numSamples, sampleRate, model, folder, options, std::move (progress));
+}
+
 Result transcribeFile (const juce::File& audio, juce::AudioFormatManager& fm, const Model& model, const juce::File& folder,
                        const Options& options, std::function<bool (double)> progress)
 {
@@ -429,17 +450,16 @@ Result transcribeFile (const juce::File& audio, juce::AudioFormatManager& fm, co
     std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (audio));
     if (r == nullptr) { res.error = "Cannot read " + audio.getFileName(); return res; }
     if (r->lengthInSamples > (juce::int64) (r->sampleRate * 3600.0 * 4)) { res.error = audio.getFileName() + " is over four hours long: transcribe it in parts."; return res; }
-    std::vector<float> mono ((size_t) r->lengthInSamples, 0.0f);
     juce::AudioBuffer<float> buf ((int) r->numChannels, 65536);
-    for (juce::int64 pos = 0; pos < r->lengthInSamples; pos += 65536)
+    const auto mono = [&] (juce::int64 start, int n, float* to)
     {
-        const int n = (int) std::min<juce::int64> (65536, r->lengthInSamples - pos);
-        r->read (&buf, 0, n, pos, true, true);
+        if (! r->read (&buf, 0, n, start, true, true)) return false;
         const float g = 1.0f / (float) juce::jmax (1, (int) r->numChannels);
-        for (int c = 0; c < (int) r->numChannels; ++c)
-            juce::FloatVectorOperations::addWithMultiply (mono.data() + pos, buf.getReadPointer (c), g, n);
-    }
-    res = transcribe (mono.data(), (juce::int64) mono.size(), r->sampleRate, model, folder, options, std::move (progress));
+        std::fill (to, to + n, 0.0f);
+        for (int c = 0; c < (int) r->numChannels; ++c) juce::FloatVectorOperations::addWithMultiply (to, buf.getReadPointer (c), g, n);
+        return true;
+    };
+    res = transcribeFrom (mono, r->lengthInSamples, r->sampleRate, model, folder, options, std::move (progress));
     res.transcript.file = audio.getFullPathName();
     res.transcript.size = audio.getSize();
     res.transcript.modified = audio.getLastModificationTime().toMilliseconds();

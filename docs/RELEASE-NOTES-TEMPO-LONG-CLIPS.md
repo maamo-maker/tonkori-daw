@@ -31,7 +31,7 @@ Tempo and first beat, warped audio, and stretched or shifted audio in Good, Bett
 
 ## Deferred
 
-These still read a whole file into memory, and are for other pull requests: the reference track of the A/B strip, Tonkori Notes opening a clip, the MXF export's audio, spot loudness checks, and Ambisonics file import and conversion. Exports, imports and conversions behind a progress window are under the guard.
+Nothing: what still read a whole file into memory is in "What's new: every file, whatever its length".
 
 ## Licences
 

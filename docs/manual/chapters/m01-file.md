@@ -231,7 +231,7 @@ Reads an ADM Broadcast Wave file (`.wav` or `.bw64`) into [Tonkori Immersive](#i
 
 ### {{File > Import > Import B-format (ambiX or FuMa)...}}
 
-Reads an ambisonic recording of order 1 to 3, as ambiX (`.wav`) or FuMa (`.amb`), and makes it an ambisonic bed, decoded to the session's speaker layout.
+Reads an ambisonic recording of order 1 to 3, as ambiX (`.wav`) or FuMa (`.amb`), and makes it an ambisonic bed, decoded to the session's speaker layout. A recording of more than a minute and a half is read behind a progress window, with **Cancel**.
 
 ### {{File > Import > Import DDP Image...}}
 
@@ -435,7 +435,7 @@ Writes the immersive scene, beds and objects with their positions and movement, 
 | Order (the scene) | Third (16 channels), Second (9), First (4) | |
 | Format | ambiX (`.wav`: ACN, SN3D), FuMa (`.amb`) | |
 
-The scene is written over the time selection when there is one.
+The scene is written over the time selection when there is one. A long one is written behind a progress window. After a **Cancel**, nothing of the unfinished file stays.
 
 ### {{File > Export > Export Markers (CSV)...}}
 

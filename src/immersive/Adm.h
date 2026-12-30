@@ -691,32 +691,50 @@ namespace tonkori::immersive::adm
 
     //==============================================================================
     /** The document and its tracks' audio (one channel per track) as an ADM BW64 file. */
-    inline bool writeFile (const Document& d, const juce::AudioBuffer<float>& audio, int bits, const juce::File& f, Report& report)
+    inline bool writeFile (const Document& d, const AudioPull& audio, int bits, const juce::File& f, Report& report, const std::function<bool (double)>& progress = {})
     {
         report = {};
-        if (audio.getNumChannels() < d.numTracks()) { report.error = "the audio has fewer tracks than the ADM names"; return false; }
+        if (audio.channels < d.numTracks()) { report.error = "the audio has fewer tracks than the ADM names"; return false; }
         std::vector<bw64::ChnaEntry> chna;
         const auto axml = toAxml (d, chna);
         juce::String err;
-        if (! bw64::write (f, audio, d.sampleRate, bits, false, axml, chna, err)) { report.error = err; return false; }
+        if (! bw64::write (f, audio, d.sampleRate, bits, false, axml, chna, err, progress)) { report.error = err; return false; }
         report.beds = (int) d.beds.size();
         report.objects = (int) d.objects.size();
         for (auto& o : d.objects) report.blocks += (int) o.blocks.size();
-        report.tracks = audio.getNumChannels();
+        report.tracks = audio.channels;
         report.ok = true;
         return true;
     }
 
-    inline bool readFile (const juce::File& f, Document& d, juce::AudioBuffer<float>* audio, Report& report)
+    inline bool writeFile (const Document& d, const juce::AudioBuffer<float>& audio, int bits, const juce::File& f, Report& report)
+    {
+        return writeFile (d, AudioPull::of (audio, d.sampleRate), bits, f, report);
+    }
+
+    /** Reads the document, and opens its audio to be read a stretch at a time (when `audio` is given). */
+    inline bool openFile (const juce::File& f, Document& d, AudioPull* audio, Report& report)
     {
         report = {};
         bw64::Info info;
         juce::String err;
-        if (! bw64::read (f, info, audio, err)) { report.error = err; return false; }
+        if (! bw64::open (f, info, audio, err)) { report.error = err; return false; }
         if (! info.hasAxml) { report.error = "this WAV file has no ADM (no axml chunk)"; return false; }
         if (! info.hasChna) { report.error = "the file has ADM but no chna chunk, which BS.2088 requires"; return false; }
         if (! fromAxml (info.axml, info.chna, info.rate, d, report)) return false;
         if (d.numTracks() > info.channels) { report.error = "the ADM names track " + juce::String (d.numTracks()) + " of a " + juce::String (info.channels) + "-channel file"; return false; }
+        return true;
+    }
+
+    /** The same with the audio in memory. */
+    inline bool readFile (const juce::File& f, Document& d, juce::AudioBuffer<float>* audio, Report& report)
+    {
+        AudioPull pull;
+        if (! openFile (f, d, audio != nullptr ? &pull : nullptr, report)) return false;
+        if (audio == nullptr) return true;
+        if (pull.length > std::numeric_limits<int>::max()) { report.error = "the file is too long to read at once"; return false; }
+        audio->setSize (pull.channels, (int) pull.length);
+        if (! pull.read (0, (int) pull.length, *audio)) { report.error = "the audio is cut short"; return false; }
         return true;
     }
 }

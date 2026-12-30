@@ -861,6 +861,9 @@ private:
     std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
     std::unique_ptr<ToolWindow> immersiveWindow;               // Track > Tonkori Immersive > Tonkori Immersive Monitor (Build 53)
     bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;
+    // one reference is read at a time: a new one, another session or the app's end stops the one before
+    struct ReferenceLoad { std::atomic<int> turn { 0 }; };
+    struct ReferenceLoads { std::shared_ptr<ReferenceLoad> now = std::make_shared<ReferenceLoad>(); ~ReferenceLoads() { ++now->turn; } } referenceLoads;
     void showClipList();
     void replaceSelectedClips();
     std::unique_ptr<tonkori::links::Follower> linkFollower;     // mix and edit groups and VCAs, while a session is open
