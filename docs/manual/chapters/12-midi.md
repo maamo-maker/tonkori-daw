@@ -101,9 +101,9 @@ What you do to notes happens in every clip that has some selected: moving, trans
 | [[Page Up]] [[Page Down]] | An octave up, down. With Shift a row; with Cmd, across |
 | [[Cmd J]] | Join |
 | [[Opt Cmd J]] | Fit to the time selection |
-| [[Cmd 1]] [[Cmd 2]] [[Cmd 3]] | Finer grid, wider grid, triplets |
+| [[Cmd 1]] [[Cmd 2]] [[Cmd 3]] | Finer grid, wider grid, triplets and back |
 | [[Cmd 4]] and [[Cmd 5]] | Snap; a grid that follows the zoom |
-| [[Q]] or [[Cmd U]], and [[Shift Cmd U]] | Quantise, and its settings |
+| [[Q]] or [[Cmd U]], and [[Shift Cmd U]] | Quantise to the value chosen for it, and its settings |
 | [[L]] | Legato |
 | [[Cmd F]] | Find and select |
 | [[Cmd Return]] | Apply the open tool |
@@ -115,16 +115,20 @@ What you do to notes happens in every clip that has some selected: moving, trans
 | Notes | Shows and hides the panel at the left |
 | Piano Roll, Drums, Score | The three faces of the same clip |
 | Select, Draw, Erase, Split | The tools |
-| Grid | From 1 bar to 1/64, with triplets and dotted values, or **Free**. Drawing, moving, quantising and the drum steps use it |
+| Grid | From 8 bars to 1/64, with triplets and dotted values of 1/2 to 1/64; **Adaptive**, which follows the zoom; or **Free**. Drawing, moving and the drum steps use it. A bar is a bar in any metre |
 | Snap | Notes land on the grid. Hold [[Cmd]] while you drag to move freely |
+| Quantise, and the box beside it | The button quantises the selected notes, or all of them. The box says to what: **Grid**, the editor's own grid, or a value of its own from 1 bar to 1/64, with triplets and dotted values |
 | Key and scale | Shades the rows of the scale. Snap to Scale, the chords and the score's key signature use it |
 | K | Shows the scale's rows |
 | Fold | Only the pitches in use. In the drum grid it says **Used** |
 | Ghosts | The notes of the track's other clips, faintly |
 | MIDI Tools | The [menu of tools](#midi--midi-tools) |
-| The lane's menu | What the lane under the notes shows |
+| The lane's menu | What the lane under the notes shows. The lane's own name, at its left, opens the same list |
 | Step | [Step input](#midi--step-input) |
 | Window, Dock | A window of its own, or back under the arrangement |
+| » | In a narrow editor, what the bar has no room for: the least needed first. Nothing is cut off |
+
+Each clip keeps its grid and Snap for as long as the session is open. Zoomed out, the lines of a fine grid thin out to every second or fourth, then to beats and bars; notes still land on the grid you chose.
 
 ## The notes panel
 
@@ -256,12 +260,16 @@ With the score showing, these keys write and change notes. Each is one step of U
 
 ## MIDI Tools
 
-The **MIDI Tools** button, or a right-click on the notes. Each tool works on the selected notes, or on all of them when none is selected. Every one can be undone.
+The **MIDI Tools** button, or a right-click on the notes, on the drum grid or in the score. A right-click on a note works on that note, unless it is one of several selected. Each tool works on the selected notes, or on all of them when none is selected. Every one can be undone.
 
 | Menu | What is in it |
 |---|---|
-| Quantise | Starts [[Q]]; starts and ends; gently, at 75, 50 or 25%; swing on the grid, at 25, 50, 66 or 100% |
-| Humanise | Light (5 ms, velocity 6), Medium (12 ms, 12), Loose (25 ms, 20) |
+| Quantise: 1/16 | Quantises at once [[Cmd U]], to the value its name shows |
+| Quantise to | The editor's grid, or 1 bar, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64, their triplets and dotted values: chosen and done in one step, and kept for [[Cmd U]] and the Quantise button. Below them: starts and ends; gently, at 75, 50 or 25%; with swing, at 25, 50, 66 or 100% |
+| Quantise Settings... | [[Shift Cmd U]]: the value, starts or ends or both, how far, and the swing |
+| Humanise: 12 ms, velocity 12 | Humanises again by the amounts used last |
+| Humanise by | Light (5 ms, velocity 6), Medium (12 ms, 12), Loose (25 ms, 20); timing only; velocity only; Humanise Settings, for amounts of your own |
+| Grid | A fixed value from 8 bars to 1/64; **Triplet grid** [[Cmd 3]] and **Dotted grid**, which keep the value; **Adaptive grid**, from Widest to Narrowest [[Cmd 5]]; **Off** [[Cmd 4]]; Narrower [[Cmd 1]] and Wider [[Cmd 2]] |
 | Length | Legato [[L]]; legato with a little overlap; the grid's length; fixed at 1/16, 1/8, 1/4, 1/2 or a bar; staccato, half the length |
 | Pitch | Up or down a semitone or an octave; up a fifth; down a fourth; snap to the scale; invert |
 | Velocity | Set to 127, 100, 80, 64 or 40; 10 more or less; compress, which halves the differences; expand; crescendo from 40 to 115; diminuendo from 115 to 40; randomise by 12 |
@@ -272,6 +280,8 @@ The **MIDI Tools** button, or a right-click on the notes. Each tool works on the
 | Copy, Paste, Duplicate, Delete | [[Cmd C]], [[Cmd V]], [[Cmd D]], [[Delete]] |
 | Note colours | The track's colour by velocity; blue to red by velocity; a hue for each note name |
 | Chord names over the notes | Shows and hides them |
+
+Quantise keeps a note's length when it moves its start. Two notes of one pitch that land on the same line become one, and a note moved into the next one of its pitch ends where that one begins. All the settings of Quantise hold for every clip until you change them.
 
 Right-click **a lane** for its own tools: choose what it shows and what a drag draws; compress, expand or humanise the velocities, or set all to 100; put every chance back to 100%; and clear a controller in the time selection or in the whole clip.
 

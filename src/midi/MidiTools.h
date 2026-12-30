@@ -3,6 +3,7 @@
 // selected notes (or all notes when none are selected) of one MIDI clip, as one undo step.
 
 #include <JuceHeader.h>
+#include <set>
 #include "notes/NotesCore.h"
 #include "midi/Mpe.h"
 
@@ -38,8 +39,10 @@ namespace tonkori::midi
         const double at = c.edit.tempoSequence.toBeats (c.getPosition().getStartOfSource()).inBeats();
         return c.isLooping() ? at - c.getLoopStartBeats().inBeats() : at;
     }
-    /** The earliest beat of the content a note can be put at: the start of the session, or of the content when it repeats. */
-    inline double earliest (te::MidiClip& c) { return c.isLooping() ? 0.0 : -contentStart (c); }
+    /** The earliest beat of the content a note can be put at: its first. (It was the start of the session for a clip that
+        does not repeat: but the engine keeps no note before the content's first beat. One drawn there, before a clip that
+        begins later in the session, lay where no clip's edge can reach, and leapt to the first beat when it was moved.) */
+    inline double earliest (te::MidiClip&) { return 0.0; }
     inline double toEdit (te::MidiClip& c, double b)  { return b + contentStart (c); }
     inline double toContent (te::MidiClip& c, double b) { return b - contentStart (c); }
 
@@ -69,31 +72,106 @@ namespace tonkori::midi
         bool starts = true, ends = false;
     };
 
+    /** Notes just put somewhere (moved, drawn, pasted, made longer) win over what was there at their pitch: a note they begin
+        inside ends where they begin; one that begins inside them loses that part; one wholly under them goes. */
+    inline void settleOverlaps (te::MidiClip& c, const std::set<te::MidiNote*>& placed)
+    {
+        constexpr double near = 1.0e-6;
+        struct Span { double from, to; int pitch; };
+        std::vector<Span> over;
+        for (auto* n : placed) over.push_back ({ start (n), start (n) + length (n), n->getNoteNumber() });
+        for (auto* n : allNotes (c))
+        {
+            if (placed.count (n)) continue;
+            double from = start (n), to = from + length (n);
+            const double wasFrom = from, wasTo = to;
+            bool gone = false;
+            for (auto& s : over)
+            {
+                if (s.pitch != n->getNoteNumber() || s.to <= from + near || s.from >= to - near) continue;
+                if (s.from > from + near) to = s.from;
+                else if (s.to < to - near) from = s.to;
+                else gone = true;
+            }
+            if (gone) c.getSequence().removeNote (*n, um (c));
+            else if (from != wasFrom || to != wasTo) set (c, n, from, to - from);
+        }
+    }
+
+    /** Notes moved together (quantised): of those that now begin together at one pitch one is kept, the longest; one that
+        sounds into the next of its pitch ends where that begins; and they win over what they were moved onto. */
+    inline void settleMoved (te::MidiClip& c, const Notes& moved)
+    {
+        constexpr double near = 1.0e-6;
+        auto byPitch = moved;
+        std::stable_sort (byPitch.begin(), byPitch.end(), [] (te::MidiNote* a, te::MidiNote* b)
+        {
+            if (a->getNoteNumber() != b->getNoteNumber()) return a->getNoteNumber() < b->getNoteNumber();
+            if (std::abs (start (a) - start (b)) > near)  return start (a) < start (b);
+            return length (a) > length (b);
+        });
+        std::set<te::MidiNote*> kept;
+        Notes gone;
+        te::MidiNote* last = nullptr;
+        for (auto* n : byPitch)
+        {
+            if (last != nullptr && last->getNoteNumber() == n->getNoteNumber())
+            {
+                if (std::abs (start (n) - start (last)) <= near) { gone.push_back (n); continue; }
+                if (start (last) + length (last) > start (n) + near) set (c, last, start (last), start (n) - start (last));
+            }
+            kept.insert (n);
+            last = n;
+        }
+        for (auto* n : gone) c.getSequence().removeNote (*n, um (c));
+        settleOverlaps (c, kept);
+    }
+
+    /** Starts, ends or both moved toward the grid. A note quantised by its start keeps its length, however short; an end
+        that would land on its start, or before it, goes to the next line after it. */
     inline void quantise (te::MidiClip& c, const Notes& sel, QuantiseOptions o)
     {
-        for (auto* n : orAll (c, sel))
+        if (! (o.grid > 0.0)) return;
+        const auto notes = orAll (c, sel);
+        for (auto* n : notes)
         {
             const double s = toEdit (c, start (n)), e = s + length (n);
             double ns = s, ne = e;
             if (o.starts) ns = s + (gridPoint (s, o.grid, o.swing) - s) * o.strength;
-            if (o.ends)   ne = e + (gridPoint (e, o.grid, o.swing) - e) * o.strength;
-            else          ne = ns + (e - s);
-            if (ne - ns < o.grid * 0.25) ne = ns + o.grid * (o.ends ? 1.0 : 0.25);
+            if (o.ends)
+            {
+                ne = e + (gridPoint (e, o.grid, o.swing) - e) * o.strength;
+                if (ne - ns < 1.0e-6) ne = (std::floor (ns / o.grid + 1.0e-9) + 1.0) * o.grid;
+            }
+            else ne = ns + (e - s);
             set (c, n, toContent (c, ns), ne - ns);
         }
+        settleMoved (c, notes);
     }
 
     /** Random timing (± beats) and velocity (± steps), repeatable from a seed. */
+    /** A random sequence for a seed. (The first number of juce::Random from a small seed is close to nothing: with Seed 1 to
+        99 the first note always went as early, and as much softer, as it could.) */
+    inline juce::Random seeded (int seed)
+    {
+        auto z = (juce::uint64) (juce::int64) seed + 0x9e3779b97f4a7c15ull;         // (SplitMix64, as the Miniatures' serials)
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+        return juce::Random ((juce::int64) (z ^ (z >> 31)));
+    }
+
     inline void humanise (te::MidiClip& c, const Notes& sel, double timingBeats, int velocityRange, int seed = 1)
     {
-        juce::Random r (seed);
-        for (auto* n : orAll (c, sel))
+        auto r = seeded (seed);
+        const auto notes = orAll (c, sel);
+        for (auto* n : notes)
         {
             const double dt = (r.nextDouble() * 2.0 - 1.0) * timingBeats;
             set (c, n, juce::jmax (0.0, start (n) + dt), length (n));
             if (velocityRange > 0)
                 n->setVelocity (juce::jlimit (1, 127, n->getVelocity() + r.nextInt ({ -velocityRange, velocityRange + 1 })), um (c));
         }
+        if (timingBeats > 0.0) settleMoved (c, notes);              // (a note pushed into the next of its pitch ends where that begins)
     }
 
     /** Each note lasts until the next note starts (chords end together). */
@@ -403,14 +481,19 @@ namespace tonkori::midi
     }
 
     //==============================================================================
-    /** Grid choices shown in the editor, in beats. */
-    struct Grid { const char* name; double beats; };
+    /** Grid choices shown in the editor. beats: its length where a bar is four quarters; bars: how many bars it is (0 for
+        a part of one), so that a bar is a bar in any metre. The first thirteen keep their places: they are numbered in the
+        panel's tools and in the tests. The ladders of midi/MidiGrid.h put them all in order. */
+    struct Grid { const char* name; double beats; int bars = 0; };
     inline const std::vector<Grid>& grids()
     {
         static const std::vector<Grid> g {
-            { "1 bar", 4.0 }, { "1/2", 2.0 }, { "1/4", 1.0 }, { "1/8", 0.5 }, { "1/16", 0.25 }, { "1/32", 0.125 }, { "1/64", 0.0625 },
+            { "1 bar", 4.0, 1 }, { "1/2", 2.0 }, { "1/4", 1.0 }, { "1/8", 0.5 }, { "1/16", 0.25 }, { "1/32", 0.125 }, { "1/64", 0.0625 },
             { "1/4 triplet", 2.0 / 3.0 }, { "1/8 triplet", 1.0 / 3.0 }, { "1/16 triplet", 1.0 / 6.0 },
-            { "1/4 dotted", 1.5 }, { "1/8 dotted", 0.75 }, { "1/16 dotted", 0.375 } };
+            { "1/4 dotted", 1.5 }, { "1/8 dotted", 0.75 }, { "1/16 dotted", 0.375 },
+            { "2 bars", 8.0, 2 }, { "4 bars", 16.0, 4 }, { "8 bars", 32.0, 8 },
+            { "1/2 triplet", 4.0 / 3.0 }, { "1/32 triplet", 1.0 / 12.0 }, { "1/64 triplet", 1.0 / 24.0 },
+            { "1/2 dotted", 3.0 }, { "1/32 dotted", 0.1875 }, { "1/64 dotted", 0.09375 } };
         return g;
     }
 

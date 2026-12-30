@@ -7910,6 +7910,7 @@ private:
                e->showChordNames (true);
                return lacks.isNotEmpty() ? lacks : hidden ? juce::String() : juce::String ("the strip is still showing");
            }, 500);
+        #include "RobotMidiGrid.inc"                    // Quantise to a value, the grid and Humanise, from the notes' right-click
         S ("Close the MIDI editor", [this] { mc.closeMidiEditor(); }, [] { return juce::String(); }, 400);
         S ("Right-click a MIDI track's header: Capture MIDI and Duplicate track; Duplicate puts a copy under it", [this]
            {

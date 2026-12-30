@@ -45,7 +45,15 @@ namespace tonkori::midiedit
             }
             toolButtons[0]->setToggleState (true, juce::dontSendNotification);
 
-            for (auto& gd : mt::grids()) gridBox.addItem (gd.name, gridBox.getNumItems() + 1);
+            // 1 bar to 1/64 in the places they always had; then the triplets, the dotted values and the longer ones
+            for (int i = 0; i <= 6; ++i) gridBox.addItem (mt::grids()[(size_t) i].name, i + 1);
+            for (auto kind : { mt::GridKind::triplet, mt::GridKind::dotted })
+            {
+                gridBox.addSeparator();
+                for (int i : mt::gridLadder (kind)) gridBox.addItem (mt::grids()[(size_t) i].name, i + 1);
+            }
+            gridBox.addSeparator();
+            for (int i : { 13, 14, 15 }) gridBox.addItem (mt::grids()[(size_t) i].name, i + 1);
             gridBox.setComponentID ("midi.grid");
             gridBox.addSeparator();
             gridBox.addItem ("Adaptive", adaptiveId);
@@ -60,11 +68,35 @@ namespace tonkori::midiedit
                 snapButton.setToggleState (state.snap, juce::dontSendNotification);
                 state.changed();
             };
-            gridBox.setTooltip ("Grid: for drawing, moving, quantising and the drum steps; or Free: nothing snaps (Cmd+4)");
+            gridBox.setTooltip ("Grid: for drawing, moving and the drum steps. Adaptive: it follows the zoom. Free: nothing snaps (Cmd+4). "
+                                "Cmd+1 and Cmd+2: finer and wider; Cmd+3: triplets. A right-click on the notes has the same choices");
             snapButton.setClickingTogglesState (true);
-            snapButton.setToggleState (true, juce::dontSendNotification);
-            snapButton.onClick = [this] { state.snap = snapButton.getToggleState(); showGridValue(); };
+            snapButton.setToggleState (state.snap, juce::dontSendNotification);
+            snapButton.onClick = [this] { state.snap = snapButton.getToggleState(); showGridValue(); state.changed(); };
             snapButton.setTooltip ("Snap to the grid (hold Cmd while dragging for free movement)");
+            // Quantise: the button does it; the box beside it says to what
+            quantiseButton.setComponentID ("midi.quantise");
+            quantiseButton.setTooltip ("Quantise the selected notes, or all of them when none is selected (Q or Cmd+U). To the value in the box beside it; "
+                                       "starts or ends, how far and with what swing: Quantise Settings (Shift+Cmd+U)");
+            quantiseButton.onClick = [this] { quantiseNow(); grab(); };
+            quantiseBox.setComponentID ("midi.quantiseTo");
+            quantiseBox.addItem ("Grid", quantiseGridId);
+            {
+                auto kind = mt::GridKind::straight;
+                quantiseBox.addSeparator();
+                for (int i : quantiseValues())
+                {
+                    if (const auto is = mt::gridKind (i); is != kind) { kind = is; quantiseBox.addSeparator(); }
+                    quantiseBox.addItem (mt::grids()[(size_t) i].name, quantiseFirstId + i);
+                }
+            }
+            quantiseBox.setTooltip ("What Quantise moves notes to: Grid, the editor's own grid, or a value of its own");
+            quantiseBox.onChange = [this] { const int id = quantiseBox.getSelectedId(); state.quantise.gridIndex = id >= quantiseFirstId ? id - quantiseFirstId : -1; };
+            showQuantiseValue();
+            moreButton.setComponentID ("midi.more");
+            moreButton.setTooltip ("What the toolbar has no room for");
+            moreButton.onClick = [this] { showMoreMenu(); };
+            addChildComponent (moreButton);
             keyBox.addItemList ({ "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" }, 1);
             keyBox.setSelectedItemIndex (state.scale.root, juce::dontSendNotification);
             scaleBox.addItemList (notes::Scale::types(), 1);
@@ -80,7 +112,8 @@ namespace tonkori::midiedit
             ghostButton.onClick = [this] { state.ghosts = ghostButton.getToggleState(); state.changed(); };
             ghostButton.setTooltip ("Show the notes of the track's other clips, faintly");
             toolsButton.onClick = [this] { showToolsMenu(); };
-            toolsButton.setTooltip ("MIDI tools: quantise, humanise, legato, transpose, velocity, chords, arpeggiate and more");
+            toolsButton.setComponentID ("midi.tools");
+            toolsButton.setTooltip ("MIDI tools: quantise, humanise, the grid, legato, transpose, velocity, chords, arpeggiate and more. A right-click on the notes opens the same menu");
             laneBox.onChange = [this]
             {
                 const auto types = laneTypes();
@@ -151,7 +184,8 @@ namespace tonkori::midiedit
                 c->setWantsKeyboardFocus (false);
                 addAndMakeVisible (c);
             }
-            for (auto* c : std::initializer_list<juce::Component*> { &gridBox, &snapButton, &keyBox, &scaleBox, &foldButton, &ghostButton, &toolsButton, &info, &laneBox })
+            moreButton.setWantsKeyboardFocus (false);
+            for (auto* c : std::initializer_list<juce::Component*> { &gridBox, &snapButton, &quantiseButton, &quantiseBox, &keyBox, &scaleBox, &foldButton, &ghostButton, &toolsButton, &info, &laneBox })
             {
                 c->setWantsKeyboardFocus (false);
                 addAndMakeVisible (c);
@@ -160,7 +194,7 @@ namespace tonkori::midiedit
             info.setColour (juce::Label::textColourId, colours::textDim);
             info.setJustificationType (juce::Justification::centredRight);
 
-            grid.onContextMenu = drums.onContextMenu = [this] (const juce::MouseEvent&) { showToolsMenu (true); };
+            grid.onContextMenu = drums.onContextMenu = score.onContextMenu = [this] (const juce::MouseEvent&) { showToolsMenu (true); };
             lane.onContextMenu = [this] (const juce::MouseEvent&) { showLaneMenu (true); };
             laneTwo.onContextMenu = [this] (const juce::MouseEvent&) { showLaneMenu (false); };
             filters.onClose = [this] { showFilters (false); };
@@ -259,7 +293,7 @@ namespace tonkori::midiedit
                 }
                 m.addSeparator();
                 m.addItem ("Play as MPE", true, state.clip->getMPEMode(), [this] { state.begin ("Play as MPE"); state.clip->setMPEMode (! state.clip->getMPEMode()); state.changed(); });
-                tonkori::ui::showMenu ("midi.lane", m, juce::PopupMenu::Options().withTargetComponent (&own).withMousePosition());
+                tonkori::ui::showMenu ("midi.lane", guardedMenu (m, *this), juce::PopupMenu::Options().withTargetComponent (&own).withMousePosition());
                 return;
             }
             for (auto k : { mt::DrawShape::free, mt::DrawShape::line, mt::DrawShape::curve, mt::DrawShape::sine,
@@ -311,7 +345,7 @@ namespace tonkori::midiedit
                 m.addItem ("Clear it in the time selection", state.timeSel.has_value(), false, [clearIn, this] { clearIn (state.timeSel); });
                 m.addItem ("Clear it in the whole clip", [clearIn] { clearIn (std::nullopt); });
             }
-            tonkori::ui::showMenu ("midi.lane", m, juce::PopupMenu::Options().withTargetComponent (first ? &lane : &laneTwo).withMousePosition());
+            tonkori::ui::showMenu ("midi.lane", guardedMenu (m, *this), juce::PopupMenu::Options().withTargetComponent (first ? &lane : &laneTwo).withMousePosition());
         }
 
         /** Note colours: 0 the track's colour by velocity, 1 a velocity heat scale, 2 a hue per pitch class. */
@@ -401,29 +435,61 @@ namespace tonkori::midiedit
         void resized() override
         {
             auto r = getLocalBounds();
-            auto bar = r.removeFromTop (toolbarH).reduced (6, 5);
-            panelButton.setBounds (bar.removeFromLeft (52)); bar.removeFromLeft (6);
-            popButton.setBounds (bar.removeFromRight (64)); bar.removeFromRight (6);
-            stepButton.setBounds (bar.removeFromRight (48)); bar.removeFromRight (6);
-            for (auto* b : viewButtons) { b->setBounds (bar.removeFromLeft (74)); bar.removeFromLeft (1); }
-            bar.removeFromLeft (10);
-            for (auto* b : toolButtons) { b->setBounds (bar.removeFromLeft (54)); bar.removeFromLeft (1); }
-            bar.removeFromLeft (10);
-            gridBox.setBounds (bar.removeFromLeft (92)); bar.removeFromLeft (3);
-            snapButton.setBounds (bar.removeFromLeft (46)); bar.removeFromLeft (10);
-            keyBox.setBounds (bar.removeFromLeft (54)); bar.removeFromLeft (3);
-            scaleBox.setBounds (bar.removeFromLeft (118)); bar.removeFromLeft (3);
-            scaleKeyButton.setBounds (bar.removeFromLeft (26)); bar.removeFromLeft (8);
-            foldButton.setBounds (bar.removeFromLeft (44)); bar.removeFromLeft (3);
-            ghostButton.setBounds (bar.removeFromLeft (56)); bar.removeFromLeft (10);
-            toolsButton.setBounds (bar.removeFromLeft (92)); bar.removeFromLeft (10);
-            laneBox.setBounds (bar.removeFromLeft (150));
-            info.setBounds (bar.withTrimmedLeft (8));
-            info.setVisible (bar.getWidth() >= 140);           // a cut-off readout is noise: it shows when it fits
+            layoutToolbar (r.removeFromTop (toolbarH).reduced (6, 5));
             if (panel.isVisible()) panel.setBounds (r.removeFromLeft (232));
             content = r;
             layoutViews();
         }
+
+        /** The toolbar's controls, each at its own width. Those the editor has no room for are not squeezed or cut off:
+            they are found under the button at the toolbar's end, the least needed first. (The editor's own window opens
+            1240 wide: there the lane's box was three pixels wide; narrower, MIDI Tools, Fold and Ghosts were gone.)
+            The lane's box goes first, and by itself needs no button: the lane's own head, at its left, chooses the same. */
+        void layoutToolbar (juce::Rectangle<int> bar)
+        {
+            struct Part { juce::Component* c; int width, gap, rank; bool fromRight; };       // rank: the higher, the sooner it goes under the button
+            std::vector<Part> parts;
+            parts.push_back ({ &panelButton, 52, 6, 5, false });
+            for (int i = 0; i < viewButtons.size(); ++i) parts.push_back ({ viewButtons[i], 74, i + 1 < viewButtons.size() ? 1 : 9, 1, false });
+            for (int i = 0; i < toolButtons.size(); ++i) parts.push_back ({ toolButtons[i], 54, i + 1 < toolButtons.size() ? 1 : 9, 3, false });
+            parts.push_back ({ &gridBox, 92, 3, 4, false });
+            parts.push_back ({ &snapButton, 46, 8, 6, false });
+            parts.push_back ({ &quantiseButton, 72, 3, 7, false });
+            parts.push_back ({ &quantiseBox, 92, 8, 8, false });
+            parts.push_back ({ &keyBox, 54, 3, 12, false });
+            parts.push_back ({ &scaleBox, 118, 3, 12, false });
+            parts.push_back ({ &scaleKeyButton, 26, 6, 12, false });
+            parts.push_back ({ &foldButton, 44, 3, 11, false });
+            parts.push_back ({ &ghostButton, 56, 8, 13, false });
+            parts.push_back ({ &toolsButton, 92, 8, 2, false });
+            parts.push_back ({ &laneBox, 150, 0, laneRank, false });
+            parts.push_back ({ &popButton, 60, 6, 9, true });
+            parts.push_back ({ &stepButton, 44, 6, 10, true });
+            constexpr int moreWidth = 30, lowestRank = 1;
+            auto needs = [&] (int cut)
+            {
+                int w = cut < laneRank ? moreWidth + 6 : 0;         // (the lane's box alone: no button)
+                for (auto& p : parts) if (p.rank < cut) w += p.width + p.gap;
+                return w;
+            };
+            int cut = laneRank + 1;                                 // parts of this rank and above are under the button
+            while (cut > lowestRank + 1 && needs (cut) > bar.getWidth()) --cut;
+            tucked.clear();
+            moreButton.setVisible (cut < laneRank);
+            if (moreButton.isVisible()) { moreButton.setBounds (bar.removeFromRight (moreWidth)); bar.removeFromRight (6); }
+            for (auto& p : parts)
+            {
+                if (p.rank >= cut) { tucked.insert (p.c); p.c->setVisible (false); continue; }
+                p.c->setVisible (true);
+                if (p.fromRight) { p.c->setBounds (bar.removeFromRight (p.width)); bar.removeFromRight (p.gap); }
+                else             { p.c->setBounds (bar.removeFromLeft (p.width)); bar.removeFromLeft (p.gap); }
+            }
+            info.setBounds (bar.withTrimmedLeft (8));
+            info.setVisible (bar.getWidth() >= 140);           // a cut-off readout is noise: it shows when it fits
+        }
+        static constexpr int laneRank = 14;
+        /** Whether the toolbar has room for one of its controls. */
+        bool fits (juce::Component& c) const { return tucked.count (&c) == 0; }
 
         /** Live 12's keys in its MIDI note editor, and a few from Logic and Cubase where Live has none. */
         bool keyPressed (const juce::KeyPress& k) override
@@ -468,7 +534,28 @@ namespace tonkori::midiedit
             const auto afterChop = std::exchange (chopped, {});
 
             // (first in that view: there the figures are note values and the letters are notes)
-            if (state.view == View::score) { state.begin ("Score"); if (tonkori::scoreedit::handleKey (state, k)) { state.changed(); return true; } }   // Build 61: score entry
+            if (state.view == View::score)                                         // Build 61: score entry
+            {
+                // The letters put notes in at the score's own place, which moves on with each. It begins at the editor's
+                // cursor when that is in the clip, else at the clip's first beat. (It began at the start of the session: in
+                // a clip that begins later the notes went in far before it, where nothing shows them or plays them.)
+                const auto heard = state.heardBeats();
+                if (! state.stepInput && (! scoreEntryPlaced || state.stepCursor < heard.getStart() - 1.0e-9))
+                {
+                    const double at = state.cursorBeat();
+                    state.stepCursor = at >= heard.getStart() - 1.0e-9 && at < heard.getEnd() - 1.0e-9 ? state.snapEditBeat (at, true) : heard.getStart();
+                    scoreEntryPlaced = true;
+                }
+                state.begin ("Score");
+                if (tonkori::scoreedit::handleKey (state, k))
+                {
+                    // the clip grows to take what is entered past its end, a bar at a time, as Step does
+                    if (! state.clip->isLooping() && state.stepCursor > state.heardBeats().getEnd() + 1.0e-9)
+                        state.clip->setEnd (state.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (std::ceil (state.stepCursor / state.barBeats() - 1.0e-9) * state.barBeats())), true);
+                    state.changed();
+                    return true;
+                }
+            }
             // a number typed with notes selected, then Return: their velocity
             if (typed.isNotEmpty() || (! sel.empty() && ! mods.isAnyModifierKeyDown() && chr >= '1' && chr <= '9'))
             {
@@ -632,9 +719,9 @@ namespace tonkori::midiedit
                             state.variationChanged();
                         });
                     case 'F': showFindAndSelect(); return true;
-                    case '1': if (state.adaptive) --state.adaptiveStep; else state.gridIndex = narrowerGrid (state.gridIndex); showGridValue(); state.changed(); return true;
-                    case '2': if (state.adaptive) ++state.adaptiveStep; else state.gridIndex = widerGrid (state.gridIndex); showGridValue(); state.changed(); return true;
-                    case '3': state.adaptive = false; state.gridIndex = tripletOf (state.gridIndex); showGridValue(); state.changed(); return true;
+                    case '1': if (state.adaptive) --state.adaptiveStep; else state.gridIndex = mt::narrowerGrid (state.gridIndex); showGridValue(); state.changed(); return true;
+                    case '2': if (state.adaptive) ++state.adaptiveStep; else state.gridIndex = mt::widerGrid (state.gridIndex); showGridValue(); state.changed(); return true;
+                    case '3': state.adaptive = false; state.gridIndex = mt::tripletOf (state.gridIndex); showGridValue(); state.changed(); return true;
                     case '4': snapButton.triggerClick(); return true;
                     case '5': state.adaptive = ! state.adaptive; state.adaptiveStep = 0; showGridValue(); state.changed(); return true;
                     default: break;
@@ -835,23 +922,65 @@ namespace tonkori::midiedit
         {
             mt::QuantiseOptions o;
             const auto& q = state.quantise;
-            o.grid = q.gridIndex < 0 ? state.grid() : mt::grids()[(size_t) q.gridIndex].beats;
+            o.grid = state.quantiseBeats();
             o.starts = q.starts; o.ends = q.ends; o.strength = q.amount; o.swing = q.swing;
             mt::quantise (*state.clip, sel, o);
         }
 
-        static int narrowerGrid (int i) { static const int next[] = { 1, 2, 3, 4, 5, 6, 6, 8, 9, 9, 3, 4, 5 }; return next[juce::jlimit (0, 12, i)]; }
-        static int widerGrid (int i)    { static const int prev[] = { 0, 0, 1, 2, 3, 4, 5, 7, 7, 8, 1, 2, 3 }; return prev[juce::jlimit (0, 12, i)]; }
-        static int tripletOf (int i)    { static const int t[] = { 7, 7, 7, 8, 9, 9, 9, 2, 3, 4, 7, 8, 9 }; return t[juce::jlimit (0, 12, i)]; }
+        /** Quantise, with its settings: the selected notes, or all of them, in every open clip that has some. One step of Undo. */
+        void quantiseNow (std::function<void (mt::QuantiseOptions&)> change = {})
+        {
+            state.inEach ([&]
+            {
+                state.begin ("Quantise");
+                mt::QuantiseOptions o;
+                const auto& q = state.quantise;
+                o.grid = state.quantiseBeats();
+                o.starts = q.starts; o.ends = q.ends; o.strength = q.amount; o.swing = q.swing;
+                if (change) change (o);
+                mt::quantise (*state.clip, state.selection(), o);
+                state.changed();
+            });
+        }
+
+        /** Humanise: each start early or late by chance by up to so many milliseconds, each velocity up or down by up to so
+            much. Kept as the amounts the menu's own line repeats. */
+        void humaniseNow (double ms, int velocity)
+        {
+            state.humanise = { juce::jlimit (0.0, 200.0, ms), juce::jlimit (0, 64, velocity) };
+            const auto h = state.humanise;
+            state.inEach ([&]
+            {
+                state.begin ("Humanise");
+                mt::humanise (*state.clip, state.selection(), beatsFromMs (h.ms), h.velocity, juce::Random::getSystemRandom().nextInt());
+                state.changed();
+            });
+        }
+        static juce::String humaniseText (double ms, int velocity)
+        {
+            juce::StringArray t;
+            if (ms > 0.0) t.add (juce::String (ms, ms == std::floor (ms) ? 0 : 1) + " ms");
+            if (velocity > 0) t.add ("velocity " + juce::String (velocity));
+            return t.isEmpty() ? juce::String ("nothing") : t.joinIntoString (", ");
+        }
+
+        /** The values Quantise can move to, as its box and its menu list them: 1 bar to 1/64, the triplets, the dotted. */
+        static std::vector<int> quantiseValues()
+        {
+            std::vector<int> v { 0, 1, 2, 3, 4, 5, 6 };
+            for (auto kind : { mt::GridKind::triplet, mt::GridKind::dotted }) for (int i : mt::gridLadder (kind)) v.push_back (i);
+            return v;
+        }
 
         /** Cmd-Shift-U: Live's quantise settings: grid, starts / ends, amount, swing. */
         void showQuantiseSettings()
         {
             auto* aw = new juce::AlertWindow ("Quantise Settings", "Cmd-U quantises the selection (or every note) with these.", juce::MessageBoxIconType::NoIcon, this);
             juce::StringArray grids { "The editor's grid" };
-            for (auto& g : mt::grids()) grids.add (g.name);
-            aw->addComboBox ("grid", grids, "Grid");
-            aw->getComboBoxComponent ("grid")->setSelectedItemIndex (state.quantise.gridIndex + 1);
+            const auto values = quantiseValues();
+            for (int i : values) grids.add (mt::grids()[(size_t) i].name);
+            aw->addComboBox ("grid", grids, "Quantise to");
+            aw->getComboBoxComponent ("grid")->setSelectedItemIndex (state.quantise.gridIndex < 0 ? 0 : 1 + (int) std::distance (values.begin(), std::find (values.begin(), values.end(), state.quantise.gridIndex)));
             aw->addComboBox ("what", { "Note starts", "Note ends", "Starts and ends" }, "Quantise");
             aw->getComboBoxComponent ("what")->setSelectedItemIndex (state.quantise.starts && state.quantise.ends ? 2 : state.quantise.ends ? 1 : 0);
             aw->addTextEditor ("amount", juce::String (juce::roundToInt (state.quantise.amount * 100.0)), "Amount (%)");
@@ -859,21 +988,36 @@ namespace tonkori::midiedit
             aw->addButton ("Quantise", 1, juce::KeyPress (juce::KeyPress::returnKey));
             aw->addButton ("Keep", 2);
             aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-            aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MidiEditor> (this), aw] (int r)
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MidiEditor> (this), aw, values] (int r)
             {
                 if (r == 0 || safe == nullptr) return;
                 auto& q = safe->state.quantise;
-                q.gridIndex = aw->getComboBoxComponent ("grid")->getSelectedItemIndex() - 1;
+                const int chosen = aw->getComboBoxComponent ("grid")->getSelectedItemIndex();
+                q.gridIndex = chosen >= 1 && chosen <= (int) values.size() ? values[(size_t) (chosen - 1)] : -1;
                 const int what = aw->getComboBoxComponent ("what")->getSelectedItemIndex();
                 q.starts = what != 1; q.ends = what >= 1;
                 q.amount = juce::jlimit (0, 100, aw->getTextEditorContents ("amount").getIntValue()) / 100.0;
                 q.swing = juce::jlimit (0, 100, aw->getTextEditorContents ("swing").getIntValue()) / 100.0;
-                if (r == 1)
-                {
-                    safe->state.begin ("Quantise");
-                    safe->quantiseWithSettings (safe->state.selection());
-                    safe->state.changed();
-                }
+                safe->showQuantiseValue();
+                if (r == 1) safe->quantiseNow();
+            }), true);
+        }
+
+        /** Humanise Settings: how far in time, how far in velocity. */
+        void showHumaniseSettings()
+        {
+            auto* aw = new juce::AlertWindow ("Humanise Settings", "Each note's start goes early or late by chance, and its velocity up or down, by up to these.", juce::MessageBoxIconType::NoIcon, this);
+            aw->addTextEditor ("ms", juce::String (state.humanise.ms, 1), "Timing (ms, 0 to 200)");
+            aw->addTextEditor ("velocity", juce::String (state.humanise.velocity), "Velocity (0 to 64)");
+            aw->addButton ("Humanise", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            aw->addButton ("Keep", 2);
+            aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MidiEditor> (this), aw] (int r)
+            {
+                if (r == 0 || safe == nullptr) return;
+                const double ms = juce::jlimit (0.0, 200.0, aw->getTextEditorContents ("ms").getDoubleValue());
+                const int velocity = juce::jlimit (0, 64, aw->getTextEditorContents ("velocity").getIntValue());
+                if (r == 1) safe->humaniseNow (ms, velocity); else safe->state.humanise = { ms, velocity };
             }), true);
         }
 
@@ -924,6 +1068,11 @@ namespace tonkori::midiedit
         juce::ComboBox gridBox, keyBox, scaleBox, laneBox;
         static constexpr int freeId = 100;           // the grid menu's Free: Snap off
         static constexpr int adaptiveId = 101;       // and its Adaptive: the grid follows the zoom
+        juce::ComboBox quantiseBox;                  // what Quantise moves to
+        static constexpr int quantiseGridId = 1, quantiseFirstId = 10;       // the editor's grid; then a value's number in the list, from 10
+        juce::TextButton quantiseButton { "Quantise" }, moreButton { juce::String::fromUTF8 ("\xc2\xbb") };
+        std::set<juce::Component*> tucked;           // the toolbar's controls it has no room for (compared, never read)
+        void showQuantiseValue() { quantiseBox.setSelectedId (state.quantise.gridIndex < 0 ? quantiseGridId : quantiseFirstId + state.quantise.gridIndex, juce::dontSendNotification); }
         void askValue (ExpressionLane& own, float v, tonkori::expression::Kind kind)
         {
             const bool bend = kind == tonkori::expression::Kind::bend;
@@ -946,10 +1095,14 @@ namespace tonkori::midiedit
                 m.addItem (ControllerLane::laneName (t), true, t == (first ? state.lane : state.lane2), [this, t, first] { showInLane (first, t); });
             m.addSeparator();
             m.addItem ("A second lane", true, twoLanes, [this] { showSecondLane (! twoLanes); });
-            tonkori::ui::showMenu ("midi.lane.shows", m, juce::PopupMenu::Options().withTargetComponent (first ? laneHead : laneTwoHead));
+            tonkori::ui::showMenu ("midi.lane.shows", guardedMenu (m, *this), juce::PopupMenu::Options().withTargetComponent (first ? laneHead : laneTwoHead));
         }
 
-        void showGridValue() { gridBox.setSelectedId (! state.snap ? freeId : state.adaptive ? adaptiveId : state.gridIndex + 1, juce::dontSendNotification); }
+        void showGridValue()
+        {
+            gridBox.setSelectedId (! state.snap ? freeId : state.adaptive ? adaptiveId : state.gridIndex + 1, juce::dontSendNotification);
+            snapButton.setToggleState (state.snap, juce::dontSendNotification);
+        }
         juce::TextButton previewButton { "Hear" };
         juce::TextButton snapButton { "Snap" }, foldButton { "Fold" }, ghostButton { "Ghosts" }, toolsButton { "MIDI Tools" };
         juce::TextButton panelButton { "Notes" }, popButton { "Window" }, scaleKeyButton { "K" }, stepButton { "Step" };
@@ -1045,7 +1198,7 @@ namespace tonkori::midiedit
             const bool piano = state.view == View::piano, drumView = state.view == View::drums, scoreView = state.view == View::score;
             const int leftW = drumView ? 150 : 58;
             ruler.setVisible (! scoreView); keys.setVisible (piano); grid.setVisible (piano);
-            drumLabels.setVisible (drumView); drums.setVisible (drumView); lane.setVisible (! scoreView && ! ExpressionLane::shows (state.lane)); ownLane.setVisible (! scoreView && ExpressionLane::shows (state.lane)); laneBox.setVisible (! scoreView);
+            drumLabels.setVisible (drumView); drums.setVisible (drumView); lane.setVisible (! scoreView && ! ExpressionLane::shows (state.lane)); ownLane.setVisible (! scoreView && ExpressionLane::shows (state.lane)); laneBox.setVisible (! scoreView && fits (laneBox));
             laneHead.setVisible (! scoreView); divider.setVisible (! scoreView); laneTwo.setVisible (! scoreView && twoLanes && ! ExpressionLane::shows (state.lane2)); ownLaneTwo.setVisible (! scoreView && twoLanes && ExpressionLane::shows (state.lane2)); laneTwoHead.setVisible (! scoreView && twoLanes);
             shapeButton.setVisible (! scoreView);
             chordStrip.setVisible (piano && EditorState::showChords);
@@ -1093,6 +1246,8 @@ namespace tonkori::midiedit
             for (auto* c : std::initializer_list<juce::Component*> { &drumLabels, &score }) if (c->isVisible()) c->repaint();
             keyBox.setSelectedItemIndex (state.scale.root, juce::dontSendNotification);
             scaleBox.setSelectedItemIndex (state.scale.type, juce::dontSendNotification);
+            showGridValue();
+            showQuantiseValue();
             auto sel = state.selection();
             if (sel.size() == 1)
             {
@@ -1212,43 +1367,150 @@ namespace tonkori::midiedit
         // what the last chop was made of, for Cmd Up and Down after it
         Chopped chopped;
         juce::String typed;                          // a velocity being typed
+        bool scoreEntryPlaced = false;               // the score's place for the next note has been put in the clip
         te::MidiNote* steppedTo = nullptr;           // the note Opt and an arrow went to last (compared, never read)
         double extendFrom = 0.0;                     // where Shift with the arrows began to select time
         struct HeldKey { int key = 0; Tool tool = Tool::select; bool focus = false; double since = 0.0; } keyHeld;
 
         //==============================================================================
+        /** A right-click on the notes, the drum grid or the score, and the MIDI Tools button. */
         void showToolsMenu (bool atMouse = false)
         {
-            auto& c = *state.clip;
+            tonkori::ui::showMenu ("midi.notes", guardedMenu (notesMenu(), *this), atMouse ? juce::PopupMenu::Options().withMousePosition() : juce::PopupMenu::Options().withTargetComponent (&toolsButton));
+        }
+
+        /** What Quantise moves to, to choose from: the editor's grid, or a value of its own. From the notes' menu the choice
+            is made and the notes are quantised at once; from the toolbar's it is only chosen. */
+        juce::PopupMenu quantiseToMenu (bool andQuantise)
+        {
+            juce::PopupMenu m;
+            auto choose = [this, andQuantise] (int index)
+            {
+                return [this, andQuantise, index] { state.quantise.gridIndex = index; showQuantiseValue(); if (andQuantise) quantiseNow(); };
+            };
+            m.addItem ("The editor's grid (" + state.gridName() + ")", true, state.quantise.gridIndex < 0, choose (-1));
+            auto kind = mt::GridKind::straight;
+            m.addSeparator();
+            for (int i : quantiseValues())
+            {
+                if (const auto is = mt::gridKind (i); is != kind) { kind = is; m.addSeparator(); }
+                m.addItem (mt::grids()[(size_t) i].name, true, state.quantise.gridIndex == i, choose (i));
+            }
+            if (! andQuantise) return m;
+            // to the value chosen, another way than the settings say
+            juce::PopupMenu gently, swing;
+            m.addSeparator();
+            m.addItem ("Starts and ends", [this] { quantiseNow ([] (mt::QuantiseOptions& o) { o.starts = o.ends = true; }); });
+            for (int pc : { 75, 50, 25 })
+                gently.addItem (juce::String (pc) + " %", [this, pc] { quantiseNow ([pc] (mt::QuantiseOptions& o) { o.strength = pc / 100.0; }); });
+            m.addSubMenu ("Gently", gently);
+            for (int pc : { 25, 50, 66, 100 })
+                swing.addItem ("Swing " + juce::String (pc) + " %", [this, pc] { quantiseNow ([pc] (mt::QuantiseOptions& o) { o.swing = pc / 100.0; }); });
+            m.addSubMenu ("With swing", swing);
+            return m;
+        }
+
+        /** The grid's choices: a fixed value, as triplets or dotted, or one that follows the zoom, or none. */
+        juce::PopupMenu gridMenu()
+        {
+            juce::PopupMenu m, adaptive;
+            const bool fixed = state.snap && ! state.adaptive;
+            const auto kind = mt::gridKind (state.gridIndex);
+            m.addSectionHeader ("Fixed grid");
+            for (int i : mt::gridLadder (mt::GridKind::straight))
+                m.addItem (mt::grids()[(size_t) i].name, true, fixed && mt::gridAs (state.gridIndex, mt::GridKind::straight) == i && (mt::grids()[(size_t) state.gridIndex].bars > 0) == (mt::grids()[(size_t) i].bars > 0),
+                           [this, i, kind] { state.chooseGrid (mt::grids()[(size_t) i].bars > 0 ? i : mt::gridAs (i, kind)); });      // (triplets stay triplets; a bar has none)
+            m.addSeparator();
+            m.addItem ("Triplet grid  (Cmd 3)", true, fixed && kind == mt::GridKind::triplet, [this] { state.chooseGrid (mt::tripletOf (state.gridIndex)); });
+            m.addItem ("Dotted grid", true, fixed && kind == mt::GridKind::dotted, [this] { state.chooseGrid (mt::dottedOf (state.gridIndex)); });
+            m.addSeparator();
+            const char* names[] = { "Widest", "Wide", "Medium", "Narrow", "Narrowest" };
+            for (int i = 0; i < 5; ++i)
+                adaptive.addItem (names[i], true, state.snap && state.adaptive && state.adaptiveStep == 2 - i, [this, i] { state.chooseAdaptive (2 - i); });
+            m.addSubMenu ("Adaptive grid: it follows the zoom  (Cmd 5)", adaptive, true, std::unique_ptr<juce::Drawable>(), state.snap && state.adaptive);
+            m.addItem ("Off: nothing snaps  (Cmd 4)", true, ! state.snap, [this] { state.snap = ! state.snap; state.changed(); });
+            m.addSeparator();
+            m.addItem ("Narrower  (Cmd 1)", [this] { if (state.adaptive) --state.adaptiveStep; else state.gridIndex = mt::narrowerGrid (state.gridIndex); state.changed(); });
+            m.addItem ("Wider  (Cmd 2)", [this] { if (state.adaptive) ++state.adaptiveStep; else state.gridIndex = mt::widerGrid (state.gridIndex); state.changed(); });
+            return m;
+        }
+        juce::String gridTitle() const { return "Grid: " + (! state.snap ? juce::String ("off") : (state.adaptive ? "adaptive, " : "") + state.gridName()); }
+
+        /** What the toolbar has no room for, under the button at its end. */
+        void showMoreMenu()
+        {
+            juce::PopupMenu m;
+            auto away = [this] (juce::Component& c) { return ! fits (c); };
+            auto toggle = [] (juce::Button& b) { return [&b] { b.setToggleState (! b.getToggleState(), juce::sendNotificationSync); }; };
+            if (away (*toolButtons[0]))
+            {
+                m.addSectionHeader ("Tool");
+                for (int i = 0; i < toolButtons.size(); ++i) m.addItem (toolButtons[i]->getButtonText(), true, (int) state.tool == i, [this, i] { chooseTool ((Tool) i); });
+                m.addSeparator();
+            }
+            if (away (toolsButton)) m.addSubMenu ("MIDI Tools", notesMenu());
+            if (away (gridBox)) m.addSubMenu (gridTitle(), gridMenu());
+            if (away (panelButton)) m.addItem ("The notes panel", true, panel.isVisible(), toggle (panelButton));
+            if (away (snapButton)) m.addItem ("Snap  (Cmd 4)", true, state.snap, toggle (snapButton));
+            if (away (quantiseButton)) m.addItem ("Quantise: " + state.quantiseName() + "  (Cmd U)", [this] { quantiseNow(); });
+            if (away (quantiseBox)) m.addSubMenu ("Quantise moves notes to", quantiseToMenu (false));
+            if (away (popButton)) m.addItem (popButton.getButtonText() == "Dock" ? "Dock under the arrangement" : "A window of its own", [this] { if (onPopOut) onPopOut(); });
+            if (away (stepButton)) m.addItem ("Step input", true, state.stepInput, [this] { setStepInput (! state.stepInput); });
+            if (away (foldButton)) m.addItem (foldButton.getButtonText() + ": only the pitches in use  (F)", true, state.fold, toggle (foldButton));
+            if (away (keyBox))
+            {
+                juce::PopupMenu key, scale;
+                for (int i = 0; i < keyBox.getNumItems(); ++i) key.addItem (keyBox.getItemText (i), true, state.scale.root == i, [this, i] { state.setScale (i, state.scale.type); });
+                for (int i = 0; i < scaleBox.getNumItems(); ++i) scale.addItem (scaleBox.getItemText (i), true, state.scale.type == i, [this, i] { state.setScale (state.scale.root, i); });
+                m.addSubMenu ("Key: " + keyBox.getText(), key);
+                m.addSubMenu ("Scale: " + scaleBox.getText(), scale);
+                m.addItem ("Shade the scale's rows  (K)", true, state.highlightScale, toggle (scaleKeyButton));
+            }
+            if (away (ghostButton)) m.addItem ("Ghosts: the track's other clips, faintly", true, state.ghosts, toggle (ghostButton));
+            if (away (laneBox) && state.view != View::score)
+            {
+                juce::PopupMenu lanes;
+                for (int t : laneTypes()) lanes.addItem (ControllerLane::laneName (t), true, t == state.lane, [this, t] { showInLane (true, t); });
+                m.addSubMenu ("The lane shows: " + ControllerLane::laneName (state.lane), lanes);
+            }
+            tonkori::ui::showMenu ("midi.more", guardedMenu (m, *this), juce::PopupMenu::Options().withTargetComponent (&moreButton));
+        }
+
+        juce::PopupMenu notesMenu()
+        {
             auto sel = state.selection();
             auto run = [this] (const juce::String& what, std::function<void (te::MidiClip&, const mt::Notes&)> f)
             {
                 return [this, what, f] { state.inEach ([&] { state.begin (what); f (*state.clip, state.selection()); state.changed(); }); };
             };
-            juce::ignoreUnused (c);
             const double g = state.grid();
-            juce::PopupMenu m, q, str, sw, hu, len, tr, vel, shape, chords, arp, cut, select;
+            juce::PopupMenu m, hu, len, tr, vel, shape, chords, arp, cut, select;
             m.addSectionHeader (sel.empty() ? "All notes" : juce::String ((int) sel.size()) + " selected notes");
 
-            q.addItem ("Quantise starts  (Q)", run ("Quantise", [g] (auto& cl, auto& s) { mt::QuantiseOptions o; o.grid = g; mt::quantise (cl, s, o); }));
-            q.addItem ("Quantise starts and ends", run ("Quantise", [g] (auto& cl, auto& s) { mt::QuantiseOptions o; o.grid = g; o.ends = true; mt::quantise (cl, s, o); }));
-            for (int pc : { 75, 50, 25 })
-                str.addItem (juce::String (pc) + " %", run ("Quantise", [g, pc] (auto& cl, auto& s) { mt::QuantiseOptions o; o.grid = g; o.strength = pc / 100.0; mt::quantise (cl, s, o); }));
-            q.addSubMenu ("Quantise gently", str);
-            for (int pc : { 25, 50, 66, 100 })
-                sw.addItem ("Swing " + juce::String (pc) + " %", run ("Swing", [g, pc] (auto& cl, auto& s) { mt::QuantiseOptions o; o.grid = g; o.swing = pc / 100.0; mt::quantise (cl, s, o); }));
-            q.addSubMenu ("Swing (on the grid)", sw);
-            m.addSubMenu ("Quantise", q);
-
-            hu.addItem ("Light (5 ms, velocity 6)", run ("Humanise", [this] (auto& cl, auto& s) { mt::humanise (cl, s, beatsFromMs (5), 6, juce::Random::getSystemRandom().nextInt()); }));
-            hu.addItem ("Medium (12 ms, velocity 12)", run ("Humanise", [this] (auto& cl, auto& s) { mt::humanise (cl, s, beatsFromMs (12), 12, juce::Random::getSystemRandom().nextInt()); }));
-            hu.addItem ("Loose (25 ms, velocity 20)", run ("Humanise", [this] (auto& cl, auto& s) { mt::humanise (cl, s, beatsFromMs (25), 20, juce::Random::getSystemRandom().nextInt()); }));
-            m.addSubMenu ("Humanise", hu);
+            // Quantise at once, to the value chosen for it; to another value; its settings
+            m.addItem ("Quantise: " + state.quantiseName() + "  (Cmd U)", [this] { quantiseNow(); });
+            m.addSubMenu ("Quantise to", quantiseToMenu (true));
+            m.addItem ("Quantise Settings...  (Shift Cmd U)", [this] { showQuantiseSettings(); });
+            m.addSeparator();
+            // Humanise as it was last done; by another amount; its settings
+            m.addItem ("Humanise: " + humaniseText (state.humanise.ms, state.humanise.velocity), [this] { humaniseNow (state.humanise.ms, state.humanise.velocity); });
+            hu.addItem ("Light (5 ms, velocity 6)", [this] { humaniseNow (5.0, 6); });
+            hu.addItem ("Medium (12 ms, velocity 12)", [this] { humaniseNow (12.0, 12); });
+            hu.addItem ("Loose (25 ms, velocity 20)", [this] { humaniseNow (25.0, 20); });
+            hu.addSeparator();
+            hu.addItem ("Timing only (12 ms)", [this] { humaniseNow (12.0, 0); });
+            hu.addItem ("Velocity only (12)", [this] { humaniseNow (0.0, 12); });
+            hu.addSeparator();
+            hu.addItem ("Humanise Settings...", [this] { showHumaniseSettings(); });
+            m.addSubMenu ("Humanise by", hu);
+            m.addSeparator();
+            m.addSubMenu (gridTitle(), gridMenu());
+            m.addSeparator();
 
             len.addItem ("Legato  (L)", run ("Legato", [] (auto& cl, auto& s) { mt::legato (cl, s); }));
             len.addItem ("Legato with a little overlap", run ("Legato", [] (auto& cl, auto& s) { mt::legato (cl, s, 0.03); }));
             len.addItem ("Grid length", run ("Fixed length", [g] (auto& cl, auto& s) { mt::fixedLength (cl, s, g); }));
-            for (auto [name, b] : std::vector<std::pair<const char*, double>> { { "1/16", 0.25 }, { "1/8", 0.5 }, { "1/4", 1.0 }, { "1/2", 2.0 }, { "1 bar", 4.0 } })
+            for (auto [name, b] : std::vector<std::pair<const char*, double>> { { "1/16", 0.25 }, { "1/8", 0.5 }, { "1/4", 1.0 }, { "1/2", 2.0 }, { "1 bar", state.barBeats() } })       // (a bar of the clip's metre)
                 len.addItem (juce::String ("Fixed ") + name, run ("Fixed length", [b = b] (auto& cl, auto& s) { mt::fixedLength (cl, s, b); }));
             len.addItem ("Staccato (half length)", run ("Staccato", [] (auto& cl, auto& s) { for (auto* n : mt::orAll (cl, s)) mt::set (cl, n, mt::start (n), mt::length (n) * 0.5); }));
             m.addSubMenu ("Length", len);
@@ -1337,7 +1599,7 @@ namespace tonkori::midiedit
             m.addItem ("The whole clip in a strip", true, showOverview, [this] { showOverview = ! showOverview; layoutViews(); state.changed(); });
             m.addItem ("Find and select notes  (Cmd F)", true, filters.isVisible(), [this] { showFindAndSelect(); });
             m.addItem ("Chord names over the notes", true, EditorState::showChords, [this] { showChordNames (! EditorState::showChords); });
-            tonkori::ui::showMenu ("midi.notes", m, atMouse ? juce::PopupMenu::Options().withMousePosition() : juce::PopupMenu::Options().withTargetComponent (&toolsButton));
+            return m;
         }
 
         double beatsFromMs (double ms)
@@ -1430,7 +1692,10 @@ namespace tonkori::midiedit
             setResizable (true, false);
             setResizeLimits (640, 360, 4000, 3000);
             open (clip, v);
-            centreWithSize (1240, 700);
+            // wide enough for the toolbar with its Quantise button and box, where the screen is
+            int wide = 1420;
+            if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) wide = juce::jlimit (640, 1420, d->userArea.getWidth() - 40);
+            centreWithSize (wide, 700);
             juce::ignoreUnused (transportKeys);
         }
 

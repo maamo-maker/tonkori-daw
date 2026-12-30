@@ -5,6 +5,7 @@
 #include <JuceHeader.h>
 #include <unordered_map>
 #include "midi/MidiTools.h"
+#include "midi/MidiGrid.h"
 #include "midi/NoteVariation.h"
 #include "midi/MidiTools12.h"
 #include "midi/MidiEdits.h"
@@ -29,13 +30,17 @@ namespace tonkori::midiedit
     enum class Tool { select, draw, erase, split };
     enum class View { piano, drums, score };
 
+    /** What Quantise does (gridIndex -1: to the editor's grid), and how far Humanise goes. */
+    struct QuantiseSettings { int gridIndex = -1; bool starts = true, ends = false; double amount = 1.0; double swing = 0.0; };
+    struct HumaniseSettings { double ms = 12.0; int velocity = 12; };
+
     //==============================================================================
     /** Everything the editor's views share: the clip, selection, grid, scale, zoom and scroll. */
     struct EditorState : public juce::ChangeBroadcaster, private juce::ValueTree::Listener, private juce::AsyncUpdater
     {
         explicit EditorState (te::MidiClip& c) : clip (&c), edit (c.edit), clipState (c.state)
         {
-            clipState.addListener (this);
+            listenTo (c);
             sourceID = te::createUniqueMPESourceID();
             // start the view on the clip
             viewStart = juce::jmax (0.0, heardBeats().getStart() - 0.5);
@@ -43,8 +48,11 @@ namespace tonkori::midiedit
             for (auto* n : c.getSequence().getNotes()) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
             topPitch = hi >= lo ? juce::jmin (127, hi + 6) : 84;
             readScale();
+            // the grid as this clip had it when it was last open (midi/MidiGrid.h)
+            if (const auto had = mt::GridMemory::get().of (c)) { gridIndex = mt::clampedGrid (had->index); snap = had->snap; adaptive = had->adaptive; adaptiveStep = had->adaptiveStep; }
+            keptGrid = gridChoice();
         }
-        ~EditorState() override { clipState.removeListener (this); for (auto& o : others) if (o != nullptr) o->state.removeListener (this); }
+        ~EditorState() override { for (auto* v : listened) v->removeListener (this); }
 
         te::MidiClip::Ptr clip;                       // the clip in front: the one being edited
         std::vector<te::MidiClip::Ptr> others;        // Live 11/12 multi-clip editing: the other clips opened with it
@@ -91,8 +99,13 @@ namespace tonkori::midiedit
         static inline int colourMode = 0;
         static inline bool showChords = true;
 
-        // Quantise settings (Cmd-Shift-U), applied by Cmd-U
-        struct Quantise { int gridIndex = -1; bool starts = true, ends = false; double amount = 1.0; double swing = 0.0; } quantise;
+        // Quantise settings (Cmd-Shift-U, the toolbar, the right-click menu), applied by Cmd-U. gridIndex -1: the editor's grid.
+        // One set for every editor, as Fold and Hear are: they were forgotten whenever another clip was opened
+        using Quantise = QuantiseSettings;
+        static inline Quantise quantise;
+        // Humanise as it was last asked for (the right-click menu's own line repeats it)
+        using Humanise = HumaniseSettings;
+        static inline Humanise humanise;
 
         static constexpr int laneVelocity = -1, laneChance = -2, laneRelease = -3,
                              laneBend = -4, laneSlide = -5, lanePressure = -6;          // each note's own (ExpressionLane.h)
@@ -166,20 +179,27 @@ namespace tonkori::midiedit
         std::array<double, 128> auditionUntil {};
         std::array<juce::uint8, 128> auditionVelocity {};
         juce::UndoManager* um() { return &edit.getUndoManager(); }
-        double grid() const { return adaptive ? adaptiveGrid() : mt::grids()[(size_t) juce::jlimit (0, (int) mt::grids().size() - 1, gridIndex)].beats; }
+        double grid() const { return adaptive ? adaptiveGrid() : gridBeatsOf (gridIndex); }
+        /** A value of the grid's list in beats: a bar is as long as the clip's metre makes it (it was four beats in any). */
+        double gridBeatsOf (int index) const
+        {
+            const auto& g = mt::grids()[(size_t) mt::clampedGrid (index)];
+            return g.bars > 0 ? (double) g.bars * barBeats() : g.beats;
+        }
         /** The closest straight division whose lines stand 16 pixels apart or more; wider or closer by the steps asked for. */
-        double adaptiveGrid() const
-        {
-            const double least = 16.0 * std::pow (2.0, adaptiveStep) / juce::jmax (1.0, pxPerBeat);
-            for (double b = 1.0 / 32.0; b < 4.0; b *= 2.0) if (b >= least) return b;
-            return 4.0;
-        }
-        juce::String gridName() const
-        {
-            const double g = grid();
-            for (auto& d : mt::grids()) if (std::abs (d.beats - g) < 1.0e-9 && (adaptive || &d == &mt::grids()[(size_t) juce::jlimit (0, (int) mt::grids().size() - 1, gridIndex)])) return d.name;
-            return g >= 4.0 ? juce::String (g / 4.0) + " bar" : "1/" + juce::String (juce::roundToInt (4.0 / g));
-        }
+        double adaptiveGrid() const { return mt::adaptiveGridBeats (pxPerBeat, adaptiveStep, barBeats()); }
+        juce::String gridName() const { return adaptive ? mt::gridNameFor (grid(), barBeats()) : juce::String (mt::grids()[(size_t) mt::clampedGrid (gridIndex)].name); }
+        /** The lines the views draw for the grid: its own, or wider ones when those would stand too close (midi/MidiGrid.h). */
+        double shownGrid() const { return mt::shownGrid (grid(), pxPerBeat, barBeats()); }
+        /** What Quantise moves notes to: the value chosen for it, or the editor's grid. */
+        double quantiseBeats() const { return quantise.gridIndex < 0 ? grid() : gridBeatsOf (quantise.gridIndex); }
+        juce::String quantiseName() const { return quantise.gridIndex < 0 ? gridName() : juce::String (mt::grids()[(size_t) mt::clampedGrid (quantise.gridIndex)].name); }
+
+        mt::GridChoice gridChoice() const { return { gridIndex, snap, adaptive, adaptiveStep }; }
+        /** A value of the list chosen: Snap on, and the grid no longer following the zoom. */
+        void chooseGrid (int index) { gridIndex = mt::clampedGrid (index); snap = true; adaptive = false; adaptiveStep = 0; changed(); }
+        /** The grid following the zoom: 2 widest, 0 medium, -2 narrowest. */
+        void chooseAdaptive (int step) { adaptive = true; snap = true; adaptiveStep = step; changed(); }
 
         /** The cursor, in edit beats: where Play, Paste and Split begin. */
         double cursorBeat() const { return shownBeat (edit.tempoSequence.toBeats (cursorTime ? cursorTime() : edit.getTransport().getPosition()).inBeats()); }
@@ -299,7 +319,12 @@ namespace tonkori::midiedit
         void clearSelection() { if (selected.empty()) return; selected.clear(); notesChanged(); }
 
         /** Anything may have changed (the zoom, the scroll, a setting, a tool's work): every view is drawn again. */
-        void changed() { redraw.everything = true; sendChangeMessage(); }
+        void changed()
+        {
+            if (const auto g = gridChoice(); ! (g == keptGrid) && clip != nullptr) { keptGrid = g; mt::GridMemory::get().keep (*clip, g); }
+            redraw.everything = true;
+            sendChangeMessage();
+        }
         /** Notes or their selection changed, and nothing else: each view redraws only what differs from what it shows. */
         void notesChanged() { if (! others.empty()) redraw.everything = true; sendChangeMessage(); }
         /** The mouse's: every view shows what this event changed now, not a message or two later. */
@@ -328,7 +353,7 @@ namespace tonkori::midiedit
         {
             if (&c == clip.get() || others.size() >= 7 || std::any_of (others.begin(), others.end(), [&c] (auto& o) { return o.get() == &c; })) return;
             others.push_back (&c);
-            c.state.addListener (this);
+            listenTo (c);
             changed();
         }
         void setForeground (te::MidiClip& c)
@@ -338,7 +363,7 @@ namespace tonkori::midiedit
             if (it == others.end()) return;
             *it = clip;
             clip = &c;
-            clipState = c.state;                                // (every open clip is listened to, whichever is in front)
+            clipState = c.state;                                // (every open clip is listened to, whichever is in front: listenTo)
             readScale();
             selected.clear();
             picked = Held::none;
@@ -628,6 +653,19 @@ namespace tonkori::midiedit
         std::array<int, 128> rowOf {};
         int keptTop = -1, keptTopPitch = -1;
         Redraw redraw;
+        mt::GridChoice keptGrid;                         // the grid as the clip's memory has it
+
+        /** Every open clip is listened to through a handle of this editor's own, from the day it is opened to the editor's
+            end. (The listener was put on the handle that names the clip in front, and on the other clips' own handles. When
+            another clip came to the front, the first handle went with it: the clip that had been in front was heard no more,
+            and the new one kept this editor on its own handle after the editor had closed. Its next change then called an
+            editor that was no more.) */
+        juce::OwnedArray<juce::ValueTree> listened;
+        void listenTo (te::MidiClip& c)
+        {
+            for (auto* v : listened) if (*v == c.state) return;
+            listened.add (new juce::ValueTree (c.state))->addListener (this);
+        }
         std::unique_ptr<te::TransportControl::ReallocationInhibitor> held;
         struct Rest : juce::Timer
         {
@@ -782,6 +820,17 @@ namespace tonkori::midiedit
         if (a->getLengthBeats() != b->getLengthBeats())     return a->getLengthBeats() > b->getLengthBeats();
         if (a->getVelocity() != b->getVelocity())           return a->getVelocity() > b->getVelocity();
         return a < b;
+    }
+
+    /** A menu whose items do nothing once the view they belong to has gone. (A menu stays open while the session is
+        closed under it, by a key, a controller or a script; choosing from it then reached an editor that was no more.) */
+    inline juce::PopupMenu guardedMenu (juce::PopupMenu m, juce::Component& owner)
+    {
+        const juce::Component::SafePointer<juce::Component> alive (&owner);
+        for (juce::PopupMenu::MenuItemIterator it (m, true); it.next();)
+            if (auto& item = it.getItem(); item.action != nullptr)
+                item.action = [alive, act = std::move (item.action)] { if (alive != nullptr) act(); };
+        return m;
     }
 
     /** Keeps what a view shows now; whether that differs from what it showed. */
@@ -1433,7 +1482,7 @@ namespace tonkori::midiedit
             m.addItem ("Fit the clip  (double-click)", [this] { s.fitTime(); s.changed(); });
             m.addItem ("Zoom to the selected notes", ! s.selection().empty(), false, [this] { s.zoomToSelection(); s.changed(); });
             m.addItem ("Clear the time selection", s.timeSel.has_value(), false, [this] { s.timeSel.reset(); s.changed(); });
-            tonkori::ui::showMenu ("midi.ruler", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+            tonkori::ui::showMenu ("midi.ruler", guardedMenu (m, *this), juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
 
         void mouseMove (const juce::MouseEvent& e) override
@@ -1683,7 +1732,7 @@ namespace tonkori::midiedit
             for (auto [n, text] : std::vector<std::pair<N, const char*>> { { N::sharps, "Sharps" }, { N::flats, "Flats" }, { N::asKey, "By the key" }, { N::both, "Both" }, { N::numbers, "MIDI note numbers" } })
                 spelt.addItem (text, true, EditorState::names == n, [this, n = n] { EditorState::names = n; s.changed(); });
             m.addSubMenu ("Note names", spelt);
-            tonkori::ui::showMenu ("midi.keys", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+            tonkori::ui::showMenu ("midi.keys", guardedMenu (m, *this), juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
 
         /** Live's vertical zoom: drag across the keys (left / right) to make the rows taller or shorter;
@@ -1707,7 +1756,7 @@ namespace tonkori::midiedit
             s.keepZoom();
             if (s.selected.empty()) { s.fitPitches(); return; }
             int lo = 127, hi = 0;
-            for (auto* n : s.selected) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
+            for (auto* n : s.selectionAll()) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }        // (those that are there)
             s.fitRows (lo - 1, hi + 1);
         }
 
@@ -1864,18 +1913,17 @@ namespace tonkori::midiedit
                 g.setColour (colours::selection.withMultipliedAlpha (1.4f));
                 g.fillRect (juce::Rectangle<float> (x0, 0.0f, x1 - x0, (float) getHeight()));
             }
-            // grid
-            const double grid = s.grid(), bar = s.barBeats();
+            // grid: its own lines, or wider ones when those would stand too close to tell apart (zoomed out, none were drawn)
+            const double grid = s.shownGrid(), bar = s.barBeats();
             const auto k0 = (juce::int64) std::floor (geo.beatAt (near.getX()) / grid), k1 = (juce::int64) std::ceil (geo.beatAt (near.getRight()) / grid);
-            if (grid * s.pxPerBeat >= 5)
-                for (auto k = k0; k <= k1; ++k)
-                {
-                    const double b = (double) k * grid;
-                    const bool isBar = std::abs (std::fmod (b + 1e-9, bar)) < 1e-6;
-                    const bool isBeat = std::abs (std::fmod (b + 1e-9, 1.0)) < 1e-6;
-                    g.setColour (isBar ? colours::lineStrong : isBeat ? colours::line : colours::line.withAlpha (0.45f));
-                    g.drawVerticalLine ((int) geo.xOf (b), 0.0f, (float) getHeight());
-                }
+            for (auto k = k0; k <= k1; ++k)
+            {
+                const double b = (double) k * grid;
+                const bool isBar = std::abs (std::fmod (b + 1e-9, bar)) < 1e-6;
+                const bool isBeat = std::abs (std::fmod (b + 1e-9, 1.0)) < 1e-6;
+                g.setColour (isBar ? colours::lineStrong : isBeat ? colours::line : colours::line.withAlpha (0.45f));
+                g.drawVerticalLine ((int) geo.xOf (b), 0.0f, (float) getHeight());
+            }
             // the keys and the ruler are the plate: they shade the rows beside and under them
             if (relief::on())
             {
@@ -2487,6 +2535,7 @@ namespace tonkori::midiedit
             bool copiedAtPress = false;
             std::vector<te::MidiNote*> left;                             // the copies left where the notes were
             std::map<juce::int64, te::MidiNote*> drawn;                  // Draw: the note of each step of the grid
+            bool running = false;                                        // Draw: the run has taken its first step
             juce::int64 lastStep = 0;
             int lastPitch = 60;
         } drag;
@@ -2522,7 +2571,7 @@ namespace tonkori::midiedit
             const double g = s.grid();
             const auto here = (juce::int64) std::floor (editBeat / g + 1.0e-9);
             const auto down = (juce::int64) std::floor (drag.downBeat / g + 1.0e-9);
-            if (drag.drawn.empty()) { drag.lastStep = here; drag.lastPitch = pitch; }
+            if (! std::exchange (drag.running, true)) { drag.lastStep = here; drag.lastPitch = pitch; }       // (the run's first step; steps before the content's first beat draw nothing)
             const auto from = drag.lastStep;
             const int fromPitch = drag.lastPitch;
             bool any = false;
@@ -2535,12 +2584,12 @@ namespace tonkori::midiedit
                 {
                     if (it->second->getNoteNumber() != p) { it->second->setNoteNumber (p, s.um()); s.audition (p, 100, 160); any = true; }
                 }
-                else if (at >= mt::earliest (in))
+                else if (at >= mt::earliest (in) - 1.0e-9)
                 {
                     if (! locked)
                         for (auto* n : mt::allNotes (in))
                             if (n->getNoteNumber() == p && mt::start (n) > at - 1.0e-6 && mt::start (n) < at + g - 1.0e-6) in.getSequence().removeNote (*n, s.um());
-                    if (auto* n = in.getSequence().addNote (p, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (g), 100, 0, s.um())) { drag.drawn[q] = n; s.audition (p, 100, 160); any = true; }
+                    if (auto* n = in.getSequence().addNote (p, te::BeatPosition::fromBeats (juce::jmax (mt::earliest (in), at)), te::BeatDuration::fromBeats (g), 100, 0, s.um())) { drag.drawn[q] = n; s.audition (p, 100, 160); any = true; }
                 }
                 if (q == here) break;
             }
@@ -2622,6 +2671,7 @@ namespace tonkori::midiedit
             const double from = s.snap ? std::floor (editBeat / s.grid() + 1e-9) * s.grid() : editBeat;
             if (auto& in = s.clipAt (from); &in != s.clip.get()) s.setForeground (in);           // (over another open clip it is drawn in that one)
             const double start = s.contentBeatOf (from);
+            if (start < mt::earliest (*s.clip) - 1.0e-9) return;                                // (before the content's first beat no note can lie)
             const double len = s.tool == Tool::draw ? s.grid() : juce::jmax (s.grid(), s.lastLength);
             if (auto* n = s.seq().addNote (pitch, te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (len), 100, 0, s.um()))
             {
@@ -2930,7 +2980,7 @@ namespace tonkori::midiedit
                        [names] { juce::SystemClipboard::copyTextToClipboard (names.joinIntoString (" | ")); });
             m.addSeparator();
             m.addItem ("Hide chord names", [this] { if (onHide) onHide(); });
-            tonkori::ui::showMenu ("midi.chords", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+            tonkori::ui::showMenu ("midi.chords", guardedMenu (m, *this), juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
 
         std::function<void()> onHide;
@@ -3040,7 +3090,7 @@ namespace tonkori::midiedit
                 item.setTicked (s.drawShape == k).setImage (std::move (d)).setAction ([this, k] { s.drawShape = k; s.changed(); repaint(); });
                 m.addItem (std::move (item));
             }
-            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
+            guardedMenu (m, *this).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this));
         }
 
     private:

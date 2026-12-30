@@ -96,7 +96,7 @@ namespace tonkori::midiedit
                 s.begin ("Clear row");
                 for (auto* n : rowNotes (pitch)) s.seq().removeNote (*n, s.um());
             });
-            tonkori::ui::showMenu ("midi.drumRow", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+            tonkori::ui::showMenu ("midi.drumRow", guardedMenu (m, *this), juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
 
     private:
@@ -170,7 +170,7 @@ namespace tonkori::midiedit
             g.setColour (juce::Colours::black.withAlpha (colours::lightTheme ? 0.08f : 0.25f));
             g.fillRect (juce::Rectangle<float> (0, 0, juce::jmax (0.0f, geo.xOf (cb.getStart())), (float) getHeight()));
             g.fillRect (juce::Rectangle<float> (geo.xOf (cb.getEnd()), 0, (float) getWidth(), (float) getHeight()));
-            const double grid = s.grid(), bar = s.barBeats();
+            const double grid = s.shownGrid(), bar = s.barBeats();          // (wider lines when the grid's own would be a wash)
             for (auto k = (juce::int64) std::floor (geo.beatAt (near.getX()) / grid), end = (juce::int64) std::ceil (geo.beatAt (near.getRight()) / grid); k <= end; ++k)
             {
                 const double b = (double) k * grid;
@@ -204,7 +204,13 @@ namespace tonkori::midiedit
         void press (const juce::MouseEvent& e)
         {
             grabKeyboardFocus();
-            if (e.mods.isPopupMenu()) { if (onContextMenu) onContextMenu (e); return; }
+            if (e.mods.isPopupMenu())
+            {
+                // as in the rows: the hit under the mouse is what the menu acts on, unless it is one of those selected
+                if (auto* n = noteAt (e.position); n != nullptr && ! s.isSelected (n)) s.selectOnly (n);
+                if (onContextMenu) onContextMenu (e);
+                return;
+            }
             const auto rows = drumRows (s);
             hit = noteAt (e.position);
             hitRemovals = s.removals;
@@ -315,6 +321,7 @@ namespace tonkori::midiedit
             if (i < 0 || i >= (int) rows.size()) return;
             const int pitch = rows[(size_t) i];
             const double b = std::floor (Geometry { s }.beatAt (p.x) / s.grid() + 1e-9) * s.grid();
+            if (s.contentBeatOf (b) < mt::earliest (*s.clip) - 1.0e-9) return;                  // (before the content's first beat no hit can lie)
             for (auto* n : s.seq().getNotes())
                 if (n->getNoteNumber() == pitch && std::abs (s.editBeatOf (mt::start (n)) - b) < s.grid() * 0.5) return;
             s.dragStep();
@@ -474,6 +481,14 @@ namespace tonkori::midiedit
 
         void mouseDown (const juce::MouseEvent& e) override
         {
+            if (e.mods.isPopupMenu())
+            {
+                // the notes' menu, here as over the rows: on the note under the mouse, unless it is one of those selected
+                for (auto& [r, id] : heads)
+                    if (auto& ns = s.seq().getNotes(); r.expanded (2.0f).contains (e.position) && id >= 0 && id < ns.size() && ! s.isSelected (ns[id])) { s.selectOnly (ns[id]); s.changed(); break; }
+                if (onContextMenu) onContextMenu (e);
+                return;
+            }
             for (auto& [r, id] : heads)
                 if (r.expanded (2.0f).contains (e.position))
                 {
@@ -488,6 +503,7 @@ namespace tonkori::midiedit
                 }
             if (! e.mods.isShiftDown()) s.clearSelection();
         }
+        std::function<void (const juce::MouseEvent&)> onContextMenu;
 
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         {
