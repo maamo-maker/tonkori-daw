@@ -176,7 +176,7 @@ namespace everyplugintest
     inline void deadControlTests()
     {
         const auto only = juce::SystemStats::getEnvironmentVariable ("TONKORI_EVERY_ONLY", {}); const bool say = juce::SystemStats::getEnvironmentVariable ("TONKORI_EVERY_SEARCH", {}).isNotEmpty();
-        juce::StringArray dead, restless; int controls = 0, seen = 0, aside = 0; const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        juce::StringArray dead, restless, looks; int controls = 0, seen = 0, aside = 0, late = 0; const auto t0 = juce::Time::getMillisecondCounterHiRes();
         for (auto& e : fx::catalogue())
         {
             if (only.isNotEmpty() && ! e.info.id.matchesWildcard (only, true)) continue;
@@ -212,10 +212,10 @@ namespace everyplugintest
             if (! still.empty())
             {
                 struct Look { juce::Image image; juce::String words; };
-                auto look = [&] (const Place& w, const juce::String& id, float value) -> Look
+                auto look = [&] (const Place& w, const juce::String& id, float value, int wait) -> Look
                 {
                     auto p = ready (w, id, value); std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditorIfNeeded()); ed->addToDesktop (0); ed->setVisible (true);
-                    for (int k = 0; k < 3; ++k) { play (*p, 0.5); juce::MessageManager::getInstance()->runDispatchLoopUntil (50); }
+                    for (int k = 0; k < 3; ++k) { play (*p, 0.5); juce::MessageManager::getInstance()->runDispatchLoopUntil (wait); }
                     // (its words too, with every number the same number: what they are, not what they read just now)
                     juce::Image im (juce::Image::ARGB, ed->getWidth(), ed->getHeight(), true, juce::SoftwareImageType()); juce::String words; { wordwatch::Watcher watch (im); { juce::Graphics g (watch); ed->paintEntireComponent (g, false); } for (auto& q : watch.words) { bool control = false; every (*ed, [&] (juce::Component& c) { control = control || (isControl (c) && ed->getLocalArea (&c, c.getLocalBounds()).expanded (3, 18).contains (q.at.getCentre())); }); if (! control) { juce::String t; for (auto ch : q.text) t << juce::String::charToString (juce::CharacterFunctions::isDigit (ch) ? '#' : ch); while (t.contains ("##")) t = t.replace ("##", "#"); words << t << "|"; } } }
                     { juce::Graphics g (im); g.setColour (juce::Colours::black); every (*ed, [&] (juce::Component& c) { if (isControl (c)) g.fillRect (ed->getLocalArea (&c, c.getLocalBounds()).expanded (3, 18)); }); }
@@ -223,14 +223,24 @@ namespace everyplugintest
                 };
                 auto differ = [] (const juce::Image& a, const juce::Image& b) { int n = 0; for (int y = 0; y < juce::jmin (a.getHeight(), b.getHeight()); y += 2) for (int x = 0; x < juce::jmin (a.getWidth(), b.getWidth()); x += 2) n += std::abs (a.getPixelAt (x, y).getBrightness() - b.getPixelAt (x, y).getBrightness()) > 0.06f; return n; };
                 std::vector<Place> views { plain }; if (e.info.id == "meter.loudness") { Place w; w.set = { { "standard", 1.0f }, { "target", 0.62f } }; w.name = "a standard of one's own"; views.push_back (w); }
-                for (auto& w : views)
-                {
-                    const auto was = look (w, {}, 0.0f), again = look (w, {}, 0.0f); const int usual = differ (was.image, again.image); const bool steady = was.words == again.words;
-                    for (size_t k = still.size(); k-- > 0;)
-                        if (e.info.category.containsIgnoreCase ("Meter") || still[k].id == "unit" || still[k].id == "drum")
-                            for (float v : still[k].values) if (const auto now = look (w, still[k].id, v); differ (was.image, now.image) > 2 * usual + 12 || (steady && now.words != was.words)) { ++seen; if (say) std::cout << "    " << e.info.id << " " << still[k].id << " seen in the window" << std::endl; still.erase (still.begin() + (long) k); break; }
-                }
+                // (a meter's window takes its settings up at its next tick, 25 or 30 a second. One look that comes
+                // before that tick makes the window differ from itself, and hides every control of it (all of two meters', on a build Mac,
+                // 30 Dec): then a longer look, and a longer one yet, and what was measured is said)
+                static const int first = juce::jmax (1, juce::SystemStats::getEnvironmentVariable ("TONKORI_EVERY_WAIT", "50").getIntValue());
+                looks.clear();
+                for (int wait : { first, 150, 400 })
+                    for (auto& w : views)
+                    {
+                        auto shown = [&] (const C& c) { return e.info.category.containsIgnoreCase ("Meter") || c.id == "unit" || c.id == "drum"; };
+                        if (std::none_of (still.begin(), still.end(), shown)) break;
+                        const auto was = look (w, {}, 0.0f, wait), again = look (w, {}, 0.0f, wait); const int usual = differ (was.image, again.image); const bool steady = was.words == again.words; int most = 0;
+                        for (size_t k = still.size(); k-- > 0;)
+                            if (shown (still[k]))
+                                for (float v : still[k].values) if (const auto now = look (w, still[k].id, v, wait); (most = juce::jmax (most, differ (was.image, now.image))) > 2 * usual + 12 || (steady && now.words != was.words)) { ++seen; late += wait != first; if (say) std::cout << "    " << e.info.id << " " << still[k].id << " seen in the window, after " << wait << " ms" << std::endl; still.erase (still.begin() + (long) k); break; }
+                        looks.add (juce::String (wait) + " ms: " + juce::String (usual) + " apart by itself, " + juce::String (most) + " with a control turned" + (steady ? "" : ", its words not the same twice"));
+                    }
             }
+            else looks.clear();
             // where the plain setting has no use for it: what it is known to need, then each preset, then each switch and list turned to each of its places
             auto places = placesFor (e.info.id); const bool quick = e.info.id != "fx.space"; for (int k = 0; k < presets && quick; ++k) { Place w; w.preset = k; w.name = "preset " + juce::String (k); places.push_back (w); }
             for (auto& c : all) if (quick && c.kinds > 0 && c.kinds <= 24) for (float v : c.values) places.push_back ({ { { c.id, v } }, c.id + "=" + juce::String (juce::roundToInt (v * (float) (c.kinds - 1))) });
@@ -240,10 +250,10 @@ namespace everyplugintest
                 const auto was = hear (w, {}, 0.0f);
                 for (size_t k = still.size(); k-- > 0;) if (alive (w, still[k], was)) { if (say) std::cout << "    " << e.info.id << " " << still[k].id << " alive " << w.name << std::endl; still.erase (still.begin() + (long) k); }
             }
-            for (auto& c : still) dead.add (e.info.id + " " + c.id + " (" + c.name + ")");
+            for (auto& c : still) dead.add (e.info.id + " " + c.id + " (" + c.name + (looks.isEmpty() ? juce::String() : "; looked at after " + looks.joinIntoString (", ")) + ")");
             if (say) std::cout << "    " << e.info.id << ": " << all.size() << " controls, " << still.size() << " dead, " << one ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0) << " s" << std::endl;
         }
-        check (dead.isEmpty(), "Every control changes something: " + juce::String (controls) + " of them, " + juce::String (controls - seen - dead.size()) + " heard or played, " + juce::String (seen) + " seen in the window, " + juce::String (aside) + " set aside by name (" + one ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0) + " s)" + list (dead, 6000) + (restless.isEmpty() ? juce::String() : "; never twice the same: " + restless.joinIntoString (", ")));
+        check (dead.isEmpty(), "Every control changes something: " + juce::String (controls) + " of them, " + juce::String (controls - seen - dead.size()) + " heard or played, " + juce::String (seen) + " seen in the window (" + juce::String (late) + " of them at a longer look), " + juce::String (aside) + " set aside by name (" + one ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0) + " s)" + list (dead, 6000) + (restless.isEmpty() ? juce::String() : "; never twice the same: " + restless.joinIntoString (", ")));
     }
 
     //==============================================================================
