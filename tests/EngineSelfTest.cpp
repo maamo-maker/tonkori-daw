@@ -630,6 +630,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MidiControlTests.inc"
 // Build 56: control surfaces (groups 104 to 106)
 #include "SurfacesTests.inc"
+#include "SurfaceKnobsTests.inc"         // a control surface's knobs on the sends and a plug-in, its jog wheel, its clock (group 260)
 #include "StabilityTests.inc"
 #include "RenderJobTests.inc"            // lane D: a render job whose clip is gone (group 114)
 #include "PresetLibraryTests.inc"          // Build 57, main line: factory presets as data (group 115)            // lane D: stability (groups 113 and 114)
@@ -703,6 +704,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
 #include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
 #include "ThumbHoldTests.inc"              // Build 71: a clip stays drawn while it is trimmed (group 222)
+#include "AudioPriorityTests.inc"         // who gets the processor first: the sound, then the interface (groups 246 and 247)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
@@ -1502,6 +1504,11 @@ int main (int argc, char* argv[])
                 std::cout << "[233] Stretched and launched audio keeps its time" << std::endl;
                 stretchtimetest::tests (engine, dir);
             }
+            if (all || only.contains ("260"))
+            {
+                std::cout << "[260] Control surfaces: the knobs on the sends and on a plug-in's parameters, the jog wheel with scrub and shuttle, the clock; Mackie Control, its Extender and HUI" << std::endl;
+                surfaceknobs::tests (engine, dir);
+            }
             if (all || only.contains ("234"))
             {
                 std::cout << "[234] Shared projects: stems delivered, each in its maker's name" << std::endl;
@@ -1696,6 +1703,16 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[238] One kind of track, any routing: any track plays and sends into any other; loops refused; stems and commits of routed tracks" << std::endl;
                 uniformtest::tests (engine, dir);
+            }
+            if (all || only.contains ("246"))
+            {
+                std::cout << "[246] Priority: the threads that make the sound are the real-time ones, not the one that draws the windows; helpers in every way of keeping them" << std::endl;
+                audioprioritytest::tests (engine, dir);
+            }
+            if (only.contains ("247"))
+            {
+                std::cout << "[247] Priority, measured: a session played while the interface draws (on request only)" << std::endl;
+                audioprioritytest::measure (engine, dir);
             }
             if (only.contains ("241")) stemsLongGroup();             // (the full run does it near the start: see there)
             if (only.contains ("242")) stretchLongGroup();

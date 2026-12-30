@@ -96,6 +96,33 @@ namespace tonkori::scrub
         }
     };
 
+    /** A wheel's scrub: each step goes on by 1/25 s and is heard, and it lets go a quarter of a second after the last. */
+    class Wheel : private juce::Timer
+    {
+    public:
+        explicit Wheel (te::TransportControl& t) : tc (t), scrubber (t) {}
+        ~Wheel() override { stop(); }
+
+        /** The time it comes to. */
+        te::TimePosition by (int steps)
+        {
+            if (! scrubber.isActive()) at = tc.getPosition();
+            at = std::max (te::TimePosition(), at + te::TimeDuration::fromSeconds (steps / 25.0));
+            scrubber.at (at);
+            startTimer (250);
+            return at;
+        }
+        void stop() { stopTimer(); scrubber.end(); }
+        bool isActive() const { return scrubber.isActive(); }
+
+    private:
+        te::TransportControl& tc;
+        Scrubber scrubber;
+        te::TimePosition at;
+
+        void timerCallback() override { stop(); }
+    };
+
     /** Pro Tools' Back and Play: back by `seconds` from the insert point, then play. */
     inline void backAndPlay (te::TransportControl& tc, te::TimePosition from, double seconds)
     {
