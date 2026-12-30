@@ -166,14 +166,15 @@ namespace tonkori::a2m
     /** How sure the note finder must be. */
     struct NoteRules
     {
-        float start = 0.35f;            // a start at least this likely begins a note
-        float weakStart = 0.35f;        // or one this likely, where the key then sounds for sure (a pad, a bow)
-        float again = 0.55f;            // what it takes to strike a key that is still sounding
-        float above = 0.03f;            // how much surer an octave, a twelfth or two octaves over a note struck with it must be
-        float sure = 0.25f;             // sounding for sure
-        float on = 0.69f;               // still sounding
-        float end = 0.55f;              // an end this likely, with the key fading, ends it
-        double shortest = 0.05, forgive = 0.04;          // seconds
+        float start = 0.31f;            // a start at least this likely begins a note
+        float weakStart = 0.42f;        // or one this likely, where the key then sounds for sure (a pad, a bow)
+        float again = 0.46f;            // what it takes to strike a key that is still sounding
+        float held = 0.16f;              // and how much more, where it has not faded at all and no end was heard
+        float above = 0.035f;            // how much surer an octave, a twelfth or two octaves over a note struck with it must be
+        float sure = 0.22f;             // sounding for sure
+        float on = 0.62f;               // still sounding
+        float end = 0.65f;              // an end this likely, with the key fading, ends it
+        double shortest = 0.045, forgive = 0.03;          // seconds
         int lowKey = 0, highKey = Heard::keys - 1;
     };
 
@@ -234,7 +235,9 @@ namespace tonkori::a2m
                     float below = 0;
                     for (int away : { 12, 19, 24 })
                         for (int j = f - 1; j <= f + 1; ++j) below = juce::jmax (below, h.at (j, k - away, Heard::starts));
-                    const float need = (open ? juce::jmax (r.start, r.again) : r.start) + r.above * below;
+                    float faded = 0;                              // 0: as strong as ever just before; 1: gone, or an end was heard
+                    if (open) for (int j = f - 4; j <= f; ++j) faded = juce::jmax (faded, 1.0f - h.at (j, k, sounding), h.at (j, k, Heard::ends));
+                    const float need = (open ? juce::jmax (r.start, r.again + r.held * (1.0f - faded)) : r.start) + r.above * below;
                     const bool begins = s >= need ? most >= r.on : (! open && held >= r.sure + 0.5f * r.above * below);
                     if (begins)
                     {
@@ -298,16 +301,16 @@ namespace tonkori::a2m
         single misheard octave is passed over. */
     struct LineRules
     {
-        double change = 9.0;            // what a new note costs
-        double spread = 0.77;           // semitones: how far a held note wanders at no great cost
+        double change = 7.5;            // what a new note costs
+        double spread = 0.95;           // semitones: how far a held note wanders at no great cost
         double most = 0.8;              // the most one frame can cost a note
-        double silence = 1.9;           // a sounding frame left out of the line
-        double unsure = 6.0;            // a note held through a frame with no pitch
-        double strange = 0.03;          // a note outside the key the line is clearly in, for each frame
+        double silence = 1.5;           // a sounding frame left out of the line
+        double unsure = 6.2;            // a note held through a frame with no pitch
+        double strange = 0.05;          // a note outside the key the line is clearly in, for each frame
         double shortest = 0.06;        // seconds
-        double trust = 0.84;             // a key the note finder does not hear, for each frame
-        double hint = 0.9;             // how much of a change's cost the note finder's word on a start takes away
-        double strike = 0.57;           // a start this likely inside a held note strikes it again
+        double trust = 0.76;             // a key the note finder does not hear, for each frame
+        double hint = 0.885;             // how much of a change's cost the note finder's word on a start takes away
+        double strike = 0.35;           // a start this likely inside a held note strikes it again
     };
 
     /** A line as notes, one for each step of `seconds`: `cost (step, key)` for keys 0..127, `rest (step)` for silence. False if stopped. */
@@ -488,11 +491,11 @@ namespace tonkori::a2m
     /** The same for a lead over a band, by the note finder alone. */
     struct LeadRules
     {
-        double change = 5.4, hint = 0.6;        // what a new note costs, and how much of it a start heard there takes away
-        double leave = 1.5;                     // what falling silent costs
-        double rest = 0.9;                      // how much the lead being heard speaks against silence
+        double change = 3.0, hint = 0.93;        // what a new note costs, and how much of it a start heard there takes away
+        double leave = 3.0;                     // what falling silent costs
+        double rest = 1.7;                      // how much the lead being heard speaks against silence
         double faint = 0.02;                    // no chance counts as less than this
-        double heard = 0.15;                    // how much it counts that the key sounds at all
+        double heard = 0.03;                    // how much it counts that the key sounds at all
         double shortest = 0.06;                 // seconds
     };
 
@@ -585,9 +588,9 @@ namespace tonkori::a2m
         can pass for a drum's. */
     struct DrumRules
     {
-        std::array<float, drumKinds> sure   { 0.40f, 0.40f, 0.55f, 0.40f, 0.43f, 0.55f, 0.55f, 0.50f, 0.40f, 0.40f, 0.55f, 0.45f };
-        std::array<float, drumKinds> inSong { 0.65f, 0.38f, 0.80f, 0.65f, 0.60f, 0.45f, 0.65f, 0.80f, 0.60f, 0.70f, 0.60f, 0.80f };
-        float bass = 0.10f;             // how much surer a kick or a tom must be yet where a low note starts with it
+        std::array<float, drumKinds> sure   { 0.45f, 0.48f, 0.60f, 0.42f, 0.48f, 0.56f, 0.55f, 0.53f, 0.40f, 0.54f, 0.59f, 0.47f };
+        std::array<float, drumKinds> inSong { 0.69f, 0.42f, 0.68f, 0.60f, 0.58f, 0.48f, 0.63f, 0.85f, 0.55f, 0.70f, 0.54f, 0.72f };
+        float bass = 0.03f;             // how much surer a kick or a tom must be yet where a low note starts with it
         double apart = 0.035;           // seconds between two strokes of the same part, at least
     };
 
