@@ -660,6 +660,7 @@ private:
     void setUpSurfaces();
     juce::StringArray applySurfaces (const std::vector<tonkori::surfaces::Config>&);
     void showSurfaces();
+    void jog (int steps, bool scrub);
     void exportImmersiveStems();                      // MainImmersiveStems.inc
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
@@ -923,6 +924,7 @@ private:
                              std::function<juce::ValueTree (bool withAutomation)> makePayload);
 public:
     std::unique_ptr<tonkori::scrub::Shuttle> shuttle;   // the keypad's shuttle (Ctrl + keypad), made on first use
+    std::unique_ptr<tonkori::scrub::Wheel> jogWheel;    // a control surface's wheel, scrubbing
     std::unique_ptr<tonkori::linksync::Sync> abletonLinkSync;   // Transport > Ableton Link (off by default)
     // Clip > Process with Plug-in: a chain of its own (no track plays it) holding the plug-in while it is set
     juce::ValueTree processChainState { "TKPROCESSCHAIN" };
