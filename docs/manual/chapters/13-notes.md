@@ -6,6 +6,8 @@ Audio can be opened into what it is made of: the notes of a line, the voices of 
 
 Tonkori Notes is the app's own pitch and timing editor. Right-click an audio clip and choose **Edit with ARA > Tonkori Notes**. Every note becomes a blob on a piano roll, with its pitch curve drawn through it.
 
+It follows one voice or one line from the lowest A of a piano to its top C, at any sample rate. A note starts on its attack. It is named by the pitch it holds, not by the scoop into it. An "s", a breath and a click are not notes. What it finds is kept on the Mac, so a recording opens at once the next time, in any session.
+
 ### The tools
 
 | Tool | What dragging does |
@@ -21,6 +23,7 @@ A note keeps its place in the line: dragged sideways, it stops at a neighbour th
 Double-click splits a note. [[M]] merges it with the next. What you selected stays selected. The arrow keys transpose, and Shift moves an octave.
 
 - **Correct Pitch** pulls notes to the key and scale, by an amount you set, and straightens as much drift as you ask. A note that is right already is left exactly as it was recorded.
+- **Vibrato**, taken all the way down, leaves the note still. Its slow drift is another thing, and stays unless you take it out too.
 - **Quantise Time** pulls note starts to the grid at the session tempo.
 - Right-click notes for octave moves, straighten, remove vibrato, merge, reset, or detect again.
 

@@ -730,6 +730,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ScoreSpeedTests.inc"            // the score of a long clip: laid out when it changes, drawn where it is in sight (group 259)
 #include "WholeFilesTests.inc"            // the reference strip, Notes, MXF, spot mics, ambisonics and ADM on files of any length (group 243)
 #include "NotesFaultsTests.inc"           // the note editor made right: exports wait, any rate, notes where they are drawn, edits kept (group 261)
+#include "NotesDetectTests.inc"           // its detector: the pitch, the attacks, what lies between, the key; kept for the next time (group 262)
+#include "NoteBench.inc"                   // --note-bench: what the detector and the render do to sounds that are known, in figures
 #include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 #include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
@@ -784,6 +786,7 @@ int main (int argc, char* argv[])
         if (const int i = args.indexOf (sandboxtest::orphanParentFlag); i >= 0) return sandboxtest::orphanParentMain (args[i + 1]);
         if (args.contains (crashChildFlag)) return crashChildMain();
         // diagnostics: what Convert to MIDI finds in audio files (melody, harmony, drums), and the analysis's own view
+        if (const int i = args.indexOf ("--note-bench"); i >= 0) return notebench::run (args, i);
         if (const int i = args.indexOf ("--stem-bench"); i >= 0) return stembench::run (args, i);
         if (const int i = args.indexOf ("--purify-bench"); i >= 0) return stembench::purifyRun (args, i);
         if (const int i = args.indexOf ("--analyse-to-midi"); i >= 0)
@@ -1107,6 +1110,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[261] The note editor: an export waits for the edits, any sample rate, notes sound where they are drawn, one level curve, each note in its own channels, edits kept" << std::endl;
                 notesfaults::tests (engine, dir);
+            }
+            if (all || only.contains ("262"))
+            {
+                std::cout << "[262] The note editor's detector: 27.5 Hz to 4.2 kHz at any rate, octaves held, notes on their attacks and named by the pitch they hold, sibilants and breaths, the key and the tuning, kept for the next time" << std::endl;
+                notesdetect::tests (engine, dir);
             }
             if (all || only.contains ("67"))
             {

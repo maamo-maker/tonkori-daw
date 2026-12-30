@@ -84,6 +84,7 @@ namespace tonkori::notes
         double sampleRate = 48000;
         juce::int64 numSamples = 0;
         int hop = notes::hop, window = notes::window;
+        bool fine = false;                       // by the detector (Detect.h): each pitch is the one at its frame's middle, so what is made of it can be exact
         std::vector<PitchFrame> frames;          // one per hop
 
         double frameTime (int i) const          { return (i * hop + window / 2) / sampleRate; }
@@ -441,8 +442,118 @@ namespace tonkori::notes
 
     //==============================================================================
     /** Slow (drift) and fast (modulation) parts of a note's pitch, per frame, relative to centre. */
+    /** How long one turn of a line's vibrato takes, in steps, between `least` and `most`; 0 when it has none to speak of. */
+    inline double turnOf (const std::vector<double>& line, double least, double most)
+    {
+        const int n = (int) line.size();
+        if (n < 2 * (int) least) return 0;
+        // without its slow part: less the average over the longest turn there could be
+        std::vector<double> x ((size_t) n), sum ((size_t) n + 1, 0.0);
+        for (int i = 0; i < n; ++i) sum[(size_t) i + 1] = sum[(size_t) i] + line[(size_t) i];
+        const int half = (int) most / 2;
+        double all = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            const int h = juce::jmin (half, i, n - 1 - i), l = h < half / 2 ? juce::jmax (0, i - half) : i - h, r = h < half / 2 ? juce::jmin (n - 1, i + half) : i + h;
+            x[(size_t) i] = line[(size_t) i] - (sum[(size_t) r + 1] - sum[(size_t) l]) / (r - l + 1);
+            all += x[(size_t) i] * x[(size_t) i];
+        }
+        if (all / n < 1.0e-4) return 0;                       // (under a cent: nothing to find)
+        auto like = [&] (int lag)
+        {
+            double u = 0, v = 0, w = 0;
+            for (int i = 0; i + lag < n; ++i) { u += x[(size_t) i] * x[(size_t) (i + lag)]; v += x[(size_t) i] * x[(size_t) i]; w += x[(size_t) (i + lag)] * x[(size_t) (i + lag)]; }
+            return v > 0 && w > 0 ? u / std::sqrt (v * w) : 0.0;
+        };
+        const int from = juce::jmax (2, (int) least), to = juce::jmin (n * 2 / 3, (int) std::ceil (most));
+        double best = 0.35; int at = 0;
+        for (int lag = from; lag <= to; ++lag) if (const double v = like (lag); v > best && v >= like (lag - 1) && v >= like (lag + 1)) { best = v; at = lag; }
+        if (at == 0) return 0;
+        const double l = like (at - 1), m = like (at), r = like (at + 1), bend = l + r - 2.0 * m;
+        return at + (std::abs (bend) > 1.0e-12 ? juce::jlimit (-0.5, 0.5, 0.5 * (l - r) / bend) : 0.0);
+    }
+
+    /** The slow line under a note's pitch: averaged over whole turns of its vibrato, which leaves none of it (over a fixed 120 ms, four
+        tenths of a vibrato were taken for drift: "without vibrato" had half of it left). Near the ends, where there is less than a turn
+        to average over, a line and a wave of that turn are fitted together. */
+    inline std::vector<double> slowLine (const std::vector<double>& p, double stepsASecond)
+    {
+        const int n = (int) p.size();
+        if (n < 3) return p;
+        const double turn = turnOf (p, stepsASecond / 9.0, stepsASecond / 3.4), wide = turn > 0 ? turn : 0.16 * stepsASecond;
+        // the average over `wide` steps about each place, twice, the ends of the window counted in part
+        auto over = [n, wide] (const std::vector<double>& x, int first, int last)
+        {
+            std::vector<double> sum ((size_t) n + 1, 0.0), y = x;
+            for (int i = 0; i < n; ++i) sum[(size_t) i + 1] = sum[(size_t) i] + x[(size_t) i];
+            const double half = 0.5 * wide - 0.5;
+            const int whole = (int) std::floor (half);
+            const double part = half - whole;
+            for (int i = first; i <= last; ++i)
+                y[(size_t) i] = (sum[(size_t) (i + whole + 1)] - sum[(size_t) (i - whole)] + part * (x[(size_t) (i - whole - 1)] + x[(size_t) (i + whole + 1)])) / (2 * whole + 1 + 2.0 * part);
+            return y;
+        };
+        const int reach = (int) std::floor (0.5 * wide - 0.5) + 1;
+        if (n < 2 * reach + 3)
+        {
+            // too short for one turn: its straight line
+            double sx = 0, sy = 0, sxx = 0, sxy = 0;
+            for (int i = 0; i < n; ++i) { sx += i; sy += p[(size_t) i]; sxx += (double) i * i; sxy += i * p[(size_t) i]; }
+            const double slope = (n * sxy - sx * sy) / juce::jmax (1.0e-9, n * sxx - sx * sx), base = (sy - slope * sx) / n;
+            std::vector<double> y ((size_t) n);
+            for (int i = 0; i < n; ++i) y[(size_t) i] = base + slope * i;
+            return y;
+        }
+        auto y = over (p, reach, n - 1 - reach);
+        // the ends: 1, i, cos, sin fitted to a turn and a half (without a vibrato: 1 and i)
+        const int span = juce::jmin (n, (int) std::ceil (1.5 * wide));
+        const int terms = turn > 0 ? 4 : 2;
+        for (bool end : { false, true })
+        {
+            const int from = end ? n - span : 0;
+            double m[4][5] {};
+            const double w = turn > 0 ? juce::MathConstants<double>::twoPi / turn : 0.0;
+            auto base = [&] (int i, int k) { const double u = i - from - 0.5 * (span - 1); return k == 0 ? 1.0 : k == 1 ? u / span : k == 2 ? std::cos (w * u) : std::sin (w * u); };
+            for (int i = from; i < from + span; ++i)
+                for (int r = 0; r < terms; ++r) { for (int c = 0; c < terms; ++c) m[r][c] += base (i, r) * base (i, c); m[r][4] += base (i, r) * p[(size_t) i]; }
+            for (int c = 0; c < terms; ++c)
+            {
+                int best = c;
+                for (int r = c + 1; r < terms; ++r) if (std::abs (m[r][c]) > std::abs (m[best][c])) best = r;
+                std::swap (m[c], m[best]);
+                if (std::abs (m[c][c]) < 1.0e-12) continue;
+                for (int r = 0; r < terms; ++r) if (r != c) { const double f = m[r][c] / m[c][c]; for (int k = c; k < 5; ++k) m[r][k] -= f * m[c][k]; }
+            }
+            const double b0 = m[0][4] / m[0][0], b1 = m[1][4] / m[1][1];
+            const int edge = end ? n - 1 - reach : reach;                                        // the last place that has its average: from there on, what the fit adds to it
+            const double at = b0 + b1 * base (edge, 1), off = y[(size_t) edge] - at;
+            for (int i = end ? edge + 1 : 0; i < (end ? n : edge); ++i) y[(size_t) i] = b0 + b1 * base (i, 1) + off;
+        }
+        return y;
+    }
+
     inline void decompose (const Analysis& a, const Note& note, std::vector<float>& drift, std::vector<float>& modulation)
     {
+        if (a.fine)
+        {
+            // the pitch without its holes, then its slow line
+            const int s = juce::jmax (0, note.firstFrame), n = juce::jmax (0, juce::jmin ((int) a.frames.size() - 1, note.lastFrame) - s + 1), all = juce::jmax (0, note.lastFrame - note.firstFrame + 1);
+            std::vector<double> p ((size_t) n);
+            int last = -1;
+            for (int i = 0; i < n; ++i)
+                if (const float m = a.frames[(size_t) (s + i)].midi; m > 0)
+                {
+                    p[(size_t) i] = m;
+                    for (int k = last + 1; k < i; ++k) p[(size_t) k] = last < 0 ? m : p[(size_t) last] + (m - p[(size_t) last]) * (k - last) / (double) (i - last);
+                    last = i;
+                }
+            for (int k = last + 1; k < n; ++k) p[(size_t) k] = last < 0 ? note.centre : p[(size_t) last];
+            const auto slow = slowLine (p, a.sampleRate / a.hop);
+            drift.assign ((size_t) all, 0.0f);
+            modulation.assign ((size_t) all, 0.0f);
+            for (int i = 0; i < n; ++i) { drift[(size_t) i] = (float) (slow[(size_t) i] - note.centre); modulation[(size_t) i] = (float) (p[(size_t) i] - slow[(size_t) i]); }
+            return;
+        }
         const int s = note.firstFrame, e = note.lastFrame + 1, len = juce::jmax (0, e - s);
         drift.assign ((size_t) len, 0.0f);
         modulation.assign ((size_t) len, 0.0f);
@@ -1084,7 +1195,8 @@ namespace tonkori::notes
                 // Ratios set now act on audio that entered Rubber Band earlier (its start delay plus
                 // most of its analysis window): look the pitch curve up that far back.
                 // Measured: a +/-40 cent vibrato cancels to under 2 cents with this lead.
-                const double lead = -(delay + 0.7 * pre) / fs - (fs > 60000.0 ? 0.010 : 0.0) + pitchLeadRef();
+                // (With the detector's pitches, which are of their frame's own time, 11.5 ms further, at every rate.)
+                const double lead = -(delay + 0.7 * pre) / fs - (a.fine ? 0.0115 : fs > 60000.0 ? 0.010 : 0.0) + pitchLeadRef();
                 Glide in (moved), on (source);
                 // on past the end of the stretch, with the sound that follows it, until all of it has come out: the pitch is looked up as far
                 // back as what is still in the stretcher. (It was given silence there, all at the last pitch: what came after a note was
@@ -1094,9 +1206,24 @@ namespace tonkori::notes
                 {
                     if (++passed % 64 == 1 && stopped()) return {};
                     blk = p < len ? (int) juce::jmin ((juce::int64) hop, len - p) : hop;
-                    const double tw = is + ((double) p + 0.5 * blk) / fs + lead;      // time in the warped audio
-                    const int f = a.frameAt (back.map (tw));                // where that came from
-                    const double semis = f < (int) pitch.shift.size() ? pitch.shift[(size_t) f] : 0.0;
+                    double tw = is + ((double) p + 0.5 * blk) / fs + lead;            // time in the warped audio
+                    int f = a.frameAt (back.map (tw));                      // where that came from
+                    double semis = f < (int) pitch.shift.size() ? pitch.shift[(size_t) f] : 0.0;
+                    if (a.fine)
+                    {
+                        // between two frames it is in between. And a stretcher that makes a note higher hears further ahead by as much
+                        // as it is higher, one that makes it lower less far (up a fifth, 13 ms: enough to leave a third of a vibrato)
+                        auto between = [&] (double time_)
+                        {
+                            const double at = (back.map (time_) * a.sampleRate - a.window / 2) / a.hop;
+                            const int k = (int) std::floor (at);
+                            return k >= 0 && k + 1 < (int) pitch.shift.size() ? pitch.shift[(size_t) k] + (at - k) * (pitch.shift[(size_t) k + 1] - pitch.shift[(size_t) k]) : semis;
+                        };
+                        const double more = 1900.0 * spread (fs) / fs, first = tw;
+                        for (int again = 0; again < 2; ++again) { semis = between (tw); tw = first + more * (1.0 - std::pow (2.0, -semis / 12.0)); }
+                        semis = between (tw);
+                        f = a.frameAt (back.map (tw));
+                    }
                     const double form = f < (int) pitch.formant.size() ? pitch.formant[(size_t) f] : 0.0;
                     rb.setPitchScale (std::pow (2.0, semis / 12.0));
                     rb.setFormantScale (form != 0.0 ? std::pow (2.0, form / 12.0) / std::pow (2.0, semis / 12.0) : 0.0);

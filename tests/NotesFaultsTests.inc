@@ -575,6 +575,10 @@ namespace notesfaults
         engine.getPluginManager().knownPluginList.addType (desc);
         const auto dir = folder.getChildFile ("notes-faults");
         dir.createDirectory();
+        // what was found before is not to help here: each is looked through anew
+        const auto keptThere = dir.getChildFile ("kept");
+        setenv ("TONKORI_NOTES_KEPT", keptThere.getFullPathName().toRawUTF8(), 1);
+        struct Back { juce::File f; ~Back() { unsetenv ("TONKORI_NOTES_KEPT"); f.deleteRecursively(); } } back { keptThere };
 
         const auto put = [&] (te::Edit& edit, int track, const juce::File& f, double seconds)
         {
@@ -624,6 +628,7 @@ namespace notesfaults
                 store (*edit, all);
                 edit->state.createCopy().createXml()->writeTo (session);
             }
+            keptThere.deleteRecursively();
             auto edit = te::loadEditFromFile (engine, session, te::Edit::forRendering);
             const auto t0 = juce::Time::getMillisecondCounterHiRes();
             const auto out = renderEdit (engine, *edit, dir.getChildFile ("export at once.wav"), fs, seconds);

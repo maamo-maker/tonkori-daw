@@ -13,6 +13,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "NotesCore.h"
 #include "notes/NotesWork.h"
+#include "notes/AnalysisFile.h"
 #include "notes/PolyEdits.h"
 #include "stems/Separator.h"
 #include "stems/StemFiles.h"
@@ -155,14 +156,33 @@ public:
                     one.setDataToReferTo (p, 1, count);
                     for (int c = 0; c < nch; ++c) one.addFrom (0, 0, all, c, 0, count, 1.0f / (float) nch);
                 } };
-                if (! tn::trackPitch (mono, a->sampleRate, a->analysis, Worker::goingOn)) a->failed = true;
-                else a->detected = tn::segment (a->analysis, Worker::goingOn);
+                // what was found in this very sound before is read, not looked for again
+                const tn::AnalysisStore kept (keptAnalyses());
+                tn::Detected found;
+                juce::String mark;
+                if (! tn::AnalysisStore::markOf (mono, a->sampleRate, mark, Worker::goingOn)) a->failed = true;
+                else if (! kept.load (mark, found, a->detected))
+                {
+                    tonkori::Crew crew (jlimit (1, 6, SystemStats::getNumPhysicalCpus() - 1));
+                    const auto frames = jmax ((int64) 1, n / (tn::hop * tn::spread (a->sampleRate)));
+                    if (tn::findNotes (mono, a->sampleRate, found, a->detected, Worker::goingOn, &crew, [&] (int done) { a->progress = 0.3f + 0.6f * (float) ((double) done / (double) frames); }))
+                        kept.save (mark, found, a->detected);
+                    else a->failed = true;
+                }
+                a->analysis = std::move (found.analysis);
                 if (! Worker::goingOn()) a->failed = true;
             }
             a->progress = 1.0f;
             a->ready = ! a->failed;
             MessageManager::callAsync ([self, a] { if (self != nullptr) self->analysisFinished (a); });
         });
+    }
+
+    /** Where what was found in a recording is kept, for the next time it is opened. It can all be made again. */
+    static File keptAnalyses()
+    {
+        if (const auto there = SystemStats::getEnvironmentVariable ("TONKORI_NOTES_KEPT", {}); there.isNotEmpty()) return File (there);
+        return File::getSpecialLocation (File::userApplicationDataDirectory).getChildFile ("Caches").getChildFile ("Tonkori").getChildFile ("Notes");
     }
 
     std::function<void()> onAnalysed;   // set by the modifications' owner (document controller)
