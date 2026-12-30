@@ -645,7 +645,7 @@ namespace tonkori::ui
         {
             auto draw = [&] (const spec::Region& r, bool isChosen)
             {
-                const auto line = ! r.on ? colours::textFaint : r.heal ? colours::play : r.gainDb > 0 ? colours::warn : colours::text;
+                const auto line = ! r.on ? colours::textFaint : colours::inkOn (r.heal ? colours::play : r.gainDb > 0 ? colours::warn : colours::text, colours::lane, 8.0f);      // (as strong as each other: a green box on a green sound was lost)
                 const int most = juce::jmax (1, r.harmonics);
                 for (int h = 1; h <= most; ++h)
                 {

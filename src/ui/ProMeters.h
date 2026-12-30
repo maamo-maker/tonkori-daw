@@ -534,13 +534,13 @@ namespace tonkori::ui
             const float v = core ? core->correlation.load() : 0.0f;
             if (core != nullptr)
             {
-                // the trace is the light in this window: in the colour of what is sounding while the two sides agree (pale, with the
-                // spectra's colours switched off), vermilion when they oppose
+                // the trace is the light in this window: in the colour of what is sounding (a low sound's is red: that the two sides oppose
+                // is said by the lamp and the figure under it). With those colours switched off, pale, and vermilion when they oppose
                 const int w = core->scopeWrite.load (std::memory_order_acquire);
                 const int n = 1024;
                 g.saveState();
                 g.reduceClipRegion (r.reduced (3.0f).toNearestInt());
-                g.setColour ((v < -0.1f ? colours::record : heard (bridge::glass(), bridge::light())).withAlpha (0.62f));
+                g.setColour (heard (bridge::glass(), v < -0.1f ? colours::record : bridge::light()).withAlpha (0.62f));
                 for (int i = 0; i < n; ++i)
                 {
                     const int idx = (w - n + i + tm::MeterCore::scopeSize) & (tm::MeterCore::scopeSize - 1);

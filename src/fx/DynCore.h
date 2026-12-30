@@ -177,8 +177,13 @@ namespace tonkori::fx
             }
             g.setColour (col::text.withAlpha (0.8f));
             g.strokePath (out, juce::PathStrokeType (1.2f));
-            g.setColour (col::record.withAlpha (0.45f));
-            g.fillPath (gr);
+            if (spectral::inSpectra() && regionNow != nullptr)
+            {
+                // (over the colours of the sound a red shape could be a low one: here what is taken away is dimmed, with a red edge)
+                g.setColour (col::bg.darker (0.15f).withAlpha (0.62f)); g.fillPath (gr);
+                g.setColour (col::record); g.strokePath (gr, juce::PathStrokeType (1.4f));
+            }
+            else { g.setColour (col::record.withAlpha (0.45f)); g.fillPath (gr); }
 
             g.setFont (mono (9.5f));
             g.setColour (col::textFaint);
