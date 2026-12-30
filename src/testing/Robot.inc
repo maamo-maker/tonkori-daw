@@ -1097,6 +1097,7 @@ private:
     int movieDefault = -1;
     juce::File spectralBefore;                       // RobotShared.inc: what the clip played before its spectrum was edited
     double spectralAt = 0.0;
+    float spectralX = 0.0f, spectralTurned = -1.0f;          // where a region was on the picture, and where it was with the clip reversed
     juce::File current() { return edit() ? tonkori::session::editFile (*edit()) : juce::File(); }
     juce::StringArray persistBefore;          // RobotFixList.inc: the session as saved
     juce::File persistFile;

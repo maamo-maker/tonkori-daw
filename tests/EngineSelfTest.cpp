@@ -727,6 +727,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "UniformTrackTests.inc"          // one kind of track, any routing (group 238; uses the freeze tests' helpers)
 #include "StemsLongTests.inc"             // Separate Stems on clips of any length, and the memory guard of every job (group 241)
 #include "StretchLongTests.inc"           // Detect Tempo, Warp and Time and Pitch on clips of any length (group 242)
+#include "ScoreSpeedTests.inc"            // the score of a long clip: laid out when it changes, drawn where it is in sight (group 259)
 #include "WholeFilesTests.inc"            // the reference strip, Notes, MXF, spot mics, ambisonics and ADM on files of any length (group 243)
 #include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
@@ -1661,6 +1662,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[244] Nomos: a wave's shape played as a melody on its samples, four sequencers, MIDI in, memory keys and padlocks; the tongues told apart, each composer's method kept; in the engine" << std::endl;
                 nomostest::tests (engine, dir);
+            }
+            if (all || only.contains ("259"))
+            {
+                std::cout << "[259] The score of a long clip: its bars laid out when they change, only the lines in sight drawn, the same picture" << std::endl;
+                scorespeedtest::tests (engine, dir);
             }
             if (all || only.contains ("245"))
             {

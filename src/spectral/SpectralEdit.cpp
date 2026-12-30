@@ -115,12 +115,44 @@ namespace tonkori::spectral
         // the list itself went (Undo of the first region): the clip plays its recording again
         if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForState (edit, parent)))
             if (const auto f = te::SourceFileReference::findFileFromString (edit, removed[originalProp].toString()), made = te::SourceFileReference::findFileFromString (edit, removed[offsetProp].toString());
-                c->getOriginalFile() == made && f != juce::File()) play (*c, f);
+                beforeWarp (*c) == made && f != juce::File())
+            {
+                Job j;
+                j.clip = c->itemID; j.original = j.to = f;
+                if (isWarped (*c)) j.warp = tempo::planWarp (*c, {}, f);
+                if (isThere (j)) play (*c, j);
+                else { undone[c->itemID.toString()] = f; startTimer (60); }
+            }
+    }
+
+    /** Everything this job makes is there already. */
+    bool Keeper::isThere (const Job& j) { return j.to.existsAsFile() && (j.warp.identity || j.warp.dest.existsAsFile()); }
+
+    /** What the clip asks for now: its regions, and its warp. */
+    juce::String Keeper::markOfNow (te::AudioClipBase& c, const juce::File& original)
+    {
+        std::vector<Region> now;
+        for (auto& r : regions (c)) if (r.on) now.push_back (r);
+        return markOf (original, now, juce::jlimit (0, 2, (int) listOf (c).getProperty (windowProp, 1))) + (isWarped (c) ? tempo::textOf (tempo::markers (c)) : juce::String());
+    }
+
+    void Keeper::want (te::AudioClipBase& c, Job j)
+    {
+        waiting.erase (std::remove_if (waiting.begin(), waiting.end(), [&] (auto& w) { return w.clip == j.clip; }), waiting.end());
+        if (isWarped (c)) j.warp = tempo::planWarp (c, {}, j.to);
+        if (isThere (j)) play (c, j); else waiting.push_back (std::move (j));
     }
 
     void Keeper::timerCallback()
     {
         stopTimer();
+        for (auto& [id, original] : std::exchange (undone, {}))
+            if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (edit, te::EditItemID::fromString (id))); c != nullptr && ! listOf (*c).isValid())
+            {
+                Job j;
+                j.clip = c->itemID; j.original = j.to = original;
+                want (*c, std::move (j));
+            }
         for (auto& id : std::exchange (changed, {}))
         {
             auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (edit, te::EditItemID::fromString (id)));
@@ -128,16 +160,13 @@ namespace tonkori::spectral
             const auto list = listOf (*c);
             if (! list.isValid()) continue;
             // (given another file since, by a process say: the list is part of the past, and says nothing about that file)
-            const auto original = originalOf (*c), made = te::SourceFileReference::findFileFromString (edit, list[offsetProp].toString()), playing = c->getOriginalFile();
+            const auto original = originalOf (*c), made = te::SourceFileReference::findFileFromString (edit, list[offsetProp].toString()), playing = beforeWarp (*c);
             if (playing != original && playing != made) continue;
             Job j;
             j.clip = c->itemID; j.original = original; j.window = juce::jlimit (0, 2, (int) list.getProperty (windowProp, 1));
             for (auto& r : regions (*c)) if (r.on) j.list.push_back (r);
-            waiting.erase (std::remove_if (waiting.begin(), waiting.end(), [&] (auto& w) { return w.clip == j.clip; }), waiting.end());
-            if (j.list.empty()) { play (*c, original); continue; }
-            j.to = folderFor (edit).getChildFile (original.getFileNameWithoutExtension().substring (0, 60) + " " + markOf (original, j.list, j.window) + ".wav");
-            if (j.to.existsAsFile()) { play (*c, j.to); continue; }
-            waiting.push_back (std::move (j));
+            j.to = j.list.empty() ? original : folderFor (edit).getChildFile (original.getFileNameWithoutExtension().substring (0, 60) + " " + markOf (original, j.list, j.window) + ".wav");
+            want (*c, std::move (j));
         }
         next();
     }
@@ -151,33 +180,44 @@ namespace tonkori::spectral
         waiting.pop_front();
         auto& fm = edit.engine.getAudioFileFormatManager().readFormatManager;
         std::weak_ptr<bool> here (alive);
-        worker = std::thread ([this, here, job, &fm]
+        // (compared with what the clip asks for when it is made: by then it may be something else)
+        juce::String asked;
+        if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (edit, job->clip))) asked = markOfNow (*c, job->original);
+        worker = std::thread ([this, here, job, asked, &fm]
         {
-            const auto wrong = render (job->original, job->list, job->window, job->to, fm, [this] (double p) { done = p; return ! stop.load(); });
-            juce::MessageManager::callAsync ([this, here, job, wrong]
+            const bool warps = ! job->warp.identity, first = ! job->to.existsAsFile();
+            juce::String wrong;
+            if (first) wrong = render (job->original, job->list, job->window, job->to, fm, [this, warps] (double p) { done = warps ? 0.5 * p : p; return ! stop.load(); });
+            if (wrong.isEmpty() && warps)
+            {
+                const auto r = tempo::renderWarpFile (job->warp, fm, [this, first] (double p) { done = first ? 0.5 + 0.5 * p : p; return ! stop.load(); });
+                if (! r) wrong = r.cancelled || stop.load() ? juce::String ("cancelled") : r.why.isNotEmpty() ? r.why : juce::String ("The warp could not be made again");
+            }
+            juce::MessageManager::callAsync ([this, here, job, asked, wrong]
             {
                 if (const auto a = here.lock(); a == nullptr || ! *a) return;
                 working = false;
                 if (wrong.isNotEmpty() && wrong != "cancelled" && onTrouble) onTrouble (wrong);
-                // (only if it is still what the list says: a newer one is waiting otherwise)
-                if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (edit, job->clip)); c != nullptr && wrong.isEmpty() && listOf (*c).isValid())
+                // (only if it is still what the clip asks for: a newer one is waiting otherwise)
+                if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (edit, job->clip)); c != nullptr && wrong.isEmpty())
                 {
-                    std::vector<Region> now;
-                    for (auto& r : regions (*c)) if (r.on) now.push_back (r);
-                    if (markOf (job->original, now, juce::jlimit (0, 2, (int) listOf (*c).getProperty (windowProp, 1))) == markOf (job->original, job->list, job->window)) play (*c, job->to);
+                    if (markOfNow (*c, job->original) == asked) play (*c, *job);
+                    else if (listOf (*c).isValid()) { changed.insert (c->itemID.toString()); startTimer (60); }        // warped in the meantime
                 }
                 next();
             });
         });
     }
 
-    void Keeper::play (te::AudioClipBase& c, const juce::File& f)
+    void Keeper::play (te::AudioClipBase& c, const Job& j)
     {
-        const auto path = te::SourceFileReference::findPathFromFile (edit, f, true);
+        const auto pathOf = [this] (const juce::File& f) { return te::SourceFileReference::findPathFromFile (edit, f, true); };
+        const auto f = j.warp.identity ? j.to : j.warp.dest;
         // (not a step of Undo: it follows the list, which is)
         root.removeListener (this);
-        if (auto list = listOf (c); list.isValid()) list.setProperty (offsetProp, path, nullptr);
-        if (c.getOriginalFile() != f) c.state.setProperty (te::IDs::source, path, nullptr);
+        if (auto list = listOf (c); list.isValid()) list.setProperty (offsetProp, pathOf (j.to), nullptr);
+        if (! j.warp.identity) c.state.setProperty (tempo::warpSourceProp, j.to.getFullPathName(), nullptr);
+        if (c.getOriginalFile() != f) c.state.setProperty (te::IDs::source, pathOf (f), nullptr);
         root.addListener (this);
         if (onChanged) onChanged (c);
     }

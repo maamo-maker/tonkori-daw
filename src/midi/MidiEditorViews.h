@@ -343,54 +343,28 @@ namespace tonkori::midiedit
         {
             g.fillAll (colours::lightTheme ? juce::Colour (0xfffdfcf8) : juce::Colour (0xfff4f1e8));   // paper
             ink = juce::Colour (0xff1d1d1f);
-            build();
+            arrange();
             heads.clear();
             const float sp = space;
             const float left = 24.0f, right = (float) getWidth() - 24.0f;
             const int keyCount = std::abs (L.keySharps);
-            const float headerW = sp * 4.0f + (float) keyCount * sp * 1.1f;
+            const float headerW = headerWidth();
             const bool two = L.grand;
             const float staffGap = sp * 10.0f;
-            const float systemH = (two ? sp * 8.0f + staffGap : sp * 4.0f) + sp * 9.0f;
+            headW = music ? glyphWidth (0xE0A4) : sp * 1.2f;
+            systemsDrawn = 0;
 
-            // measure widths from the positions used in either staff
-            struct MW { std::vector<double> pos; std::vector<float> x; float width; };
-            std::vector<MW> widths;
-            for (auto& m : L.measures)
-            {
-                std::set<double> p { 0.0, m.lengthQ };
-                for (int st = 0; st < 2; ++st) for (auto& e : m.staff[st]) p.insert (e.pos);
-                MW w; w.pos.assign (p.begin(), p.end());
-                float x = sp * 1.6f;
-                for (size_t i = 0; i < w.pos.size(); ++i)
-                {
-                    w.x.push_back (x);
-                    if (i + 1 < w.pos.size())
-                    {
-                        const double d = w.pos[i + 1] - w.pos[i];
-                        bool acc = false;
-                        for (int st = 0; st < 2; ++st) for (auto& e : m.staff[st]) if (std::abs (e.pos - w.pos[i + 1]) < 1e-9) for (auto& h : e.heads) acc = acc || h.accidental != 99;
-                        x += sp * (2.2f + 3.4f * (float) std::sqrt (d)) + (acc ? sp * 1.2f : 0.0f);
-                    }
-                }
-                w.width = x + sp * 0.6f;
-                widths.push_back (w);
-            }
-
-            // systems
-            float y = 30.0f - (float) scrollY;
-            size_t mi = 0;
-            int systemNo = 0;
             std::map<std::tuple<size_t, int, size_t, int>, juce::Point<float>> headPos;   // for ties
             std::vector<std::tuple<size_t, int, size_t, int, juce::Point<float>>> tieStarts;
-            while (mi < L.measures.size())
+            // only the systems that are in sight are drawn: an hour of music took as long to draw as all of its pages
+            for (size_t systemNo = firstInSight(); systemNo < systems.size(); ++systemNo)
             {
-                const float first = left + headerW + (systemNo == 0 ? sp * 3.0f : 0.0f);
-                float used = 0;
-                size_t mEnd = mi;
-                while (mEnd < L.measures.size() && (mEnd == mi || first + used + widths[mEnd].width <= right)) used += widths[mEnd++].width;
-                const bool last = mEnd >= L.measures.size();
-                const float stretch = last ? 1.0f : (right - first) / juce::jmax (1.0f, used);
+                const auto& sys = systems[systemNo];
+                const float y = 30.0f - (float) scrollY + (float) systemNo * systemH;
+                if (y - sp * 2.0f > (float) getHeight()) break;
+                ++systemsDrawn;
+                const size_t mi = sys.begin, mEnd = sys.end;
+                const float first = sys.first, used = sys.used, stretch = sys.stretch;
                 const float top0 = y + sp * 4.0f, top1 = top0 + sp * 4.0f + staffGap;
                 const float tops[2] = { top0, top1 };
 
@@ -449,9 +423,6 @@ namespace tonkori::midiedit
                     if (k + 1 == L.measures.size()) g.fillRect (bx + 2.0f, two ? top0 : top0, 3.0f, (two ? top1 - top0 : 0.0f) + sp * 4.0f);
                     mx += mw;
                 }
-                y += systemH;
-                mi = mEnd;
-                ++systemNo;
             }
             // ties: from each tied head to the same pitch in the next event
             g.setColour (ink);
@@ -469,7 +440,6 @@ namespace tonkori::midiedit
                 arc.quadraticTo ((p0.x + p1.x) * 0.5f, p0.y + sp * 1.4f * dir, p1.x - sp * 0.3f, p0.y + sp * 0.6f * dir);
                 g.strokePath (arc, juce::PathStrokeType (1.2f));
             }
-            totalHeight = (int) (y + (float) scrollY + 20.0f);
         }
 
         void mouseDown (const juce::MouseEvent& e) override
@@ -489,6 +459,10 @@ namespace tonkori::midiedit
             if (! e.mods.isShiftDown()) s.clearSelection();
         }
 
+        /** For the tests: how many times the bars were laid out, how many lines there are, and how many were drawn last. */
+        struct Work { int layouts = 0, lines = 0, drawn = 0; };
+        Work work() const { return { built, (int) systems.size(), systemsDrawn }; }
+
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         {
             if (e.mods.isCommandDown() || e.mods.isCtrlDown()) space = juce::jlimit (4.0f, 20.0f, space * std::exp (w.deltaY * 0.8f));
@@ -501,23 +475,115 @@ namespace tonkori::midiedit
         EditorState& s;
         juce::Typeface::Ptr music;
         score::Layout L;
-        int firstBar = 1, totalHeight = 0;
+        int firstBar = 1, totalHeight = 0, systemsDrawn = 0, built = 0;
         juce::Colour ink;
+        float headW = 0;
+
+        // where each bar's events go, and which bars each line of the page (a system) holds
+        struct BarWidth { std::vector<double> pos; std::vector<float> x; float width; };
+        struct System { size_t begin, end; float first, used, stretch; };
+        std::vector<BarWidth> widths;
+        std::vector<System> systems;
+        float systemH = 100.0f;
+        std::optional<juce::uint64> shownNotes;
+        std::pair<float, int> shownSize { 0.0f, 0 };
         std::vector<std::pair<juce::Rectangle<float>, int>> heads;
 
-        void build()
+        float headerWidth() const { return space * 4.0f + (float) std::abs (L.keySharps) * space * 1.1f; }
+
+        size_t firstInSight() const
+        {
+            const float above = (float) scrollY - 30.0f - space * 4.0f;
+            return above <= systemH ? 0 : (size_t) juce::jlimit (0, (int) systems.size(), (int) (above / systemH) - 1);
+        }
+
+        /** The bars, and the lines they make: worked out anew when the notes, the clip, the metre, the key, the grid, the size or the
+            width have changed, not at each drawing (it was: at each step of the playhead, too). */
+        void arrange()
         {
             const auto& ns = s.seq().getNotes();
-            std::vector<score::InNote> in;
             const double bar = s.barBeats();
             const double origin = std::floor (s.clipBeats().getStart() / bar + 1e-9) * bar;
-            firstBar = (int) std::lround (origin / bar) + 1;
-            for (int i = 0; i < ns.size(); ++i)
-                in.push_back ({ ns[i]->getNoteNumber(), s.editBeatOf (mt::start (ns[i])) - origin, mt::length (ns[i]), i });
             const auto& sig = s.edit.tempoSequence.getTimeSigAt (s.clip->getPosition().getStart());
             const double minBars = std::ceil ((s.clipBeats().getEnd() - origin) / bar - 1e-9);
             const double grid = s.grid() < 0.25 - 1e-9 ? 0.125 : 0.25;
-            L = score::layout (in, sig.numerator, sig.denominator, score::keySignature (s.scale.root, s.scale.type), grid, 60, minBars);
+
+            juce::uint64 h = 14695981039346656037ull;
+            const auto mix = [&h] (double v) { juce::uint64 b; std::memcpy (&b, &v, sizeof (b)); h = (h ^ b) * 1099511628211ull; h ^= h >> 29; };
+            for (double v : { origin, bar, minBars, grid, s.editBeatOf (0.0), (double) sig.numerator.get(), (double) sig.denominator.get(), (double) s.scale.root, (double) s.scale.type, (double) ns.size() }) mix (v);
+            for (auto* n : ns) { mix (n->getNoteNumber()); mix (mt::start (n)); mix (mt::length (n)); }
+
+            const bool sameNotes = shownNotes && *shownNotes == h;
+            if (! sameNotes)
+            {
+                std::vector<score::InNote> in;
+                in.reserve ((size_t) ns.size());
+                firstBar = (int) std::lround (origin / bar) + 1;
+                for (int i = 0; i < ns.size(); ++i)
+                    in.push_back ({ ns[i]->getNoteNumber(), s.editBeatOf (mt::start (ns[i])) - origin, mt::length (ns[i]), i });
+                L = score::layout (in, sig.numerator, sig.denominator, score::keySignature (s.scale.root, s.scale.type), grid, 60, minBars);
+                shownNotes = h;
+                ++built;
+            }
+            const std::pair<float, int> size { space, getWidth() };
+            if (sameNotes && size == shownSize) return;
+            if (! sameNotes || size.first != shownSize.first) measureBars();
+            breakLines();
+            shownSize = size;
+        }
+
+        /** Each bar's width, from the positions used in either staff. */
+        void measureBars()
+        {
+            const float sp = space;
+            widths.clear();
+            widths.reserve (L.measures.size());
+            std::vector<double> p;
+            for (auto& m : L.measures)
+            {
+                p.assign ({ 0.0, m.lengthQ });
+                for (int st = 0; st < 2; ++st) for (auto& e : m.staff[st]) p.push_back (e.pos);
+                std::sort (p.begin(), p.end());
+                p.erase (std::unique (p.begin(), p.end()), p.end());
+                BarWidth w;
+                w.pos = p;
+                float x = sp * 1.6f;
+                for (size_t i = 0; i < w.pos.size(); ++i)
+                {
+                    w.x.push_back (x);
+                    if (i + 1 < w.pos.size())
+                    {
+                        const double d = w.pos[i + 1] - w.pos[i];
+                        bool acc = false;
+                        for (int st = 0; st < 2; ++st) for (auto& e : m.staff[st]) if (std::abs (e.pos - w.pos[i + 1]) < 1e-9) for (auto& hd : e.heads) acc = acc || hd.accidental != 99;
+                        x += sp * (2.2f + 3.4f * (float) std::sqrt (d)) + (acc ? sp * 1.2f : 0.0f);
+                    }
+                }
+                w.width = x + sp * 0.6f;
+                widths.push_back (std::move (w));
+            }
+        }
+
+        /** Which bars go on which line. */
+        void breakLines()
+        {
+            const float sp = space, left = 24.0f, right = (float) getWidth() - 24.0f;
+            systemH = (L.grand ? sp * 8.0f + sp * 10.0f : sp * 4.0f) + sp * 9.0f;
+            systems.clear();
+            for (size_t mi = 0; mi < L.measures.size();)
+            {
+                System y;
+                y.begin = mi;
+                y.first = left + headerWidth() + (systems.empty() ? sp * 3.0f : 0.0f);
+                y.used = 0;
+                size_t end = mi;
+                while (end < L.measures.size() && (end == mi || y.first + y.used + widths[end].width <= right)) y.used += widths[end++].width;
+                y.end = end;
+                y.stretch = end >= L.measures.size() ? 1.0f : (right - y.first) / juce::jmax (1.0f, y.used);
+                systems.push_back (y);
+                mi = end;
+            }
+            totalHeight = (int) (30.0f + (float) systems.size() * systemH + 20.0f);
         }
 
         float yAt (float top, int pos) const { return top + space * 4.0f - (float) pos * space * 0.5f; }
@@ -579,7 +645,6 @@ namespace tonkori::midiedit
         {
             using score::Value;
             const float sp = space;
-            const float headW = music ? glyphWidth (0xE0A4) : sp * 1.2f;
             // beam groups: consecutive 8ths / 16ths within one beat
             std::vector<int> group (evs.size(), -1);
             {

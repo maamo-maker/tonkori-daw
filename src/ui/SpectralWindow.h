@@ -255,7 +255,8 @@ namespace tonkori::ui
                     // where that view lies in this one: while a new one is made, the old one moves with the hand
                     const auto x0 = xOf (m.ask.t0), x1 = xOf (m.ask.t1), y0 = yOf (m.ask.high), y1 = yOf (m.ask.low);
                     g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
-                    g.drawImage (m.image, juce::Rectangle<float> (x0, y0, x1 - x0, y1 - y0));
+                    // (of a reversed clip x1 is on the left: the picture is turned round with it)
+                    g.drawImageTransformed (m.image, juce::AffineTransform::scale ((x1 - x0) / (float) m.image.getWidth(), (y1 - y0) / (float) m.image.getHeight()).translated (x0, y0));
                 }
                 paintRegions (g, *cl);
                 if (hooks.playhead)
@@ -414,7 +415,7 @@ namespace tonkori::ui
             }
             else
             {
-                const double by = -(std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY) * (v1 - v0) * 0.6, span2 = v1 - v0;
+                const double by = -(std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY) * (v1 - v0) * (flipped ? -0.6 : 0.6), span2 = v1 - v0;
                 v0 = juce::jlimit (from, juce::jmax (from, to - span2), v0 + by); v1 = v0 + span2;
             }
             look(); repaint();
@@ -436,7 +437,10 @@ namespace tonkori::ui
         SpectralPicture picture;
         te::EditItemID shown;
         juce::File showing;
-        double from = 0, to = 1;                                     // the clip's part of its file, in seconds of it
+        // The picture lies in the recording's time (before the clip's warp), from left to right as it is heard: a reversed clip's runs backwards
+        double from = 0, to = 1;                                     // the clip's part of its recording, in seconds of it
+        bool flipped = false;
+        juce::String warp;
         double v0 = 0, v1 = 1, low = 40, high = 20000;               // what is in view
         juce::ValueTree chosen;
         std::optional<spec::Region> drawing, moving;
@@ -456,8 +460,8 @@ namespace tonkori::ui
         juce::Rectangle<int> rulerArea() const { return getLocalBounds().withTrimmedTop (toolbarHeight).removeFromTop (rulerHeight).withTrimmedLeft (axisWidth); }
         double top() const { auto* c = clip(); const auto r = c != nullptr ? c->getWaveInfo().sampleRate : 0.0; return r > 0 ? r * 0.5 : 24000.0; }
 
-        float xOf (double t) const      { const auto c = canvas().toFloat(); return c.getX() + (float) ((t - v0) / juce::jmax (1.0e-9, v1 - v0)) * c.getWidth(); }
-        double secondsAt (float x) const { const auto c = canvas().toFloat(); return v0 + (double) ((x - c.getX()) / juce::jmax (1.0f, c.getWidth())) * (v1 - v0); }
+        float xOf (double t) const      { const auto c = canvas().toFloat(); const auto k = (float) ((t - v0) / juce::jmax (1.0e-9, v1 - v0)); return c.getX() + (flipped ? 1.0f - k : k) * c.getWidth(); }
+        double secondsAt (float x) const { const auto c = canvas().toFloat(); const double k = (double) ((x - c.getX()) / juce::jmax (1.0f, c.getWidth())); return v0 + (flipped ? 1.0 - k : k) * (v1 - v0); }
         float yOf (double hz) const     { const auto c = canvas().toFloat(); return c.getBottom() - (float) (std::log2 (juce::jlimit (1.0, 1.0e6, hz) / low) / std::log2 (high / low)) * c.getHeight(); }
         double hzAt (float y) const     { const auto c = canvas().toFloat(); return low * std::pow (high / low, (double) ((c.getBottom() - y) / juce::jmax (1.0f, c.getHeight()))); }
         /** A stroke is as thick as it looks: 9 points each way. */
@@ -465,8 +469,8 @@ namespace tonkori::ui
         double strokeOctaves() const    { return 9.0 * std::log2 (high / low) / juce::jmax (1, canvas().getHeight()); }
 
         static double speedOf (const te::AudioClipBase& c) { return juce::jmax (1.0e-6, c.getSpeedRatio()); }
-        static double fileTime (te::AudioClipBase& c, double session)  { const auto p = c.getPosition(); return (session - p.getStart().inSeconds() + p.getOffset().inSeconds()) * speedOf (c); }
-        static double sessionTime (te::AudioClipBase& c, double file)  { const auto p = c.getPosition(); return file / speedOf (c) + p.getStart().inSeconds() - p.getOffset().inSeconds(); }
+        static double fileTime (te::AudioClipBase& c, double session)  { return spec::TimeMap (c).toRecording (session); }
+        static double sessionTime (te::AudioClipBase& c, double file)  { return spec::TimeMap (c).toSession (file); }
         juce::String timeAt (te::AudioClipBase& c, float x) const { const double t = sessionTime (c, secondsAt (x)); return hooks.timeText ? hooks.timeText (t) : juce::String (t, 3) + " s"; }
 
         static juce::String hertz (double f) { return f >= 1000.0 ? juce::String (f / 1000.0, f >= 10000.0 ? 1 : 2) + " kHz" : juce::String (juce::roundToInt (f)) + " Hz"; }
@@ -561,7 +565,7 @@ namespace tonkori::ui
         {
             const auto c = canvas().toFloat();
             const float x0 = xOf (r.t0), x1 = xOf (r.t1), y0 = r.f1 >= 1.0e5 ? c.getY() : yOf (r.f1 * harmonic), y1 = r.f0 <= 0.5 ? c.getBottom() : yOf (r.f0 * harmonic);
-            return { x0, y0, x1 - x0, y1 - y0 };
+            return { juce::jmin (x0, x1), y0, std::abs (x1 - x0), y1 - y0 };
         }
 
         void paintRegions (juce::Graphics& g, te::AudioClipBase& c)
@@ -621,10 +625,11 @@ namespace tonkori::ui
             const double perPixel = (v1 - v0) / juce::jmax (1.0f, area.getWidth()) / speedOf (*c);
             double step = 0.01;
             for (double s : { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 300.0, 600.0 }) { step = s; if (s / perPixel >= 76.0) break; }
-            const double a = sessionTime (*c, v0), b = sessionTime (*c, v1);
+            const spec::TimeMap map (*c);
+            const double e0 = map.toSession (v0), e1 = map.toSession (v1), a = juce::jmin (e0, e1), b = juce::jmax (e0, e1);
             for (double t = std::ceil (a / step) * step; t < b; t += step)
             {
-                const float x = xOf (fileTime (*c, t));
+                const float x = xOf (map.toRecording (t));
                 g.setColour (colours::lineStrong); g.fillRect (x - 0.5f, area.getY() - 5, 1.0f, 5.0f);
                 g.setColour (colours::textFaint);
                 const int m = (int) ((t + 1.0e-6) / 60.0);
@@ -641,7 +646,7 @@ namespace tonkori::ui
             const auto a = canvas();
             if (c == nullptr || a.isEmpty()) return;
             const float scale = juce::jlimit (1.0f, 2.0f, (float) juce::Component::getApproximateScaleFactorForComponent (this) * (float) (getPeer() != nullptr ? getPeer()->getPlatformScaleFactor() : 1.0));
-            picture.want ({ before.getToggleState() ? spec::originalOf (*c) : c->getOriginalFile(), v0, v1, low, high, (int) (a.getWidth() * scale), (int) (a.getHeight() * scale), window.getSelectedId() - 1,
+            picture.want ({ before.getToggleState() ? spec::originalOf (*c) : spec::beforeWarp (*c), v0, v1, low, high, (int) (a.getWidth() * scale), (int) (a.getHeight() * scale), window.getSelectedId() - 1,
                             colours::lane, colours::textFaint.interpolatedWith (colours::lane, 0.15f), colours::text });
         }
 
@@ -661,10 +666,14 @@ namespace tonkori::ui
         void extent (te::AudioClipBase& c)
         {
             const auto p = c.getPosition();
-            const double k = speedOf (c);
-            if (c.isLooping()) { const auto l = c.getLoopRange(); from = l.getStart().inSeconds() * k; to = l.getEnd().inSeconds() * k; }
-            else { from = juce::jmax (0.0, p.getOffset().inSeconds() * k); to = from + p.getLength().inSeconds() * k; }
-            const double all = c.getWaveInfo().getLengthInSeconds();
+            const spec::TimeMap map (c);
+            const double k = map.speed;
+            double a, b;
+            if (c.isLooping()) { const auto l = c.getLoopRange(); a = map.fromPlayed (l.getStart().inSeconds() * k); b = map.fromPlayed (l.getEnd().inSeconds() * k); }
+            else { a = map.toRecording (p.getStart().inSeconds()); b = map.toRecording (p.getEnd().inSeconds()); }
+            from = juce::jmax (0.0, juce::jmin (a, b)); to = juce::jmax (a, b);
+            flipped = map.reversed;
+            const double all = te::AudioFile (c.edit.engine, spec::beforeWarp (c)).getLength();
             if (all > 0) to = juce::jmin (to, all);
             if (to <= from) to = from + 0.02;
         }
@@ -678,9 +687,11 @@ namespace tonkori::ui
             if (chosen.isValid() && ! chosen.getParent().isValid()) choose ({});             // (undone)
             // trimmed since, or playing another file now, or the scheme changed: look again
             const double wasFrom = from, wasTo = to;
+            const bool wasFlipped = flipped;
             extent (*c);
-            if (from != wasFrom || to != wasTo) whole();
-            const auto f = c->getOriginalFile();
+            if (from != wasFrom || to != wasTo || flipped != wasFlipped) whole();
+            if (const auto w = c->state.getProperty (tempo::warpProp).toString(); w != warp) { warp = w; repaint(); }     // (its times are others now)
+            const auto f = spec::beforeWarp (*c);
             if (f != showing || scheme != colours::schemeName) { showing = f; scheme = colours::schemeName; look(); repaint(); }
             const float x = hooks.playhead ? xOf (fileTime (*c, hooks.playhead())) : -1.0f;
             if (std::abs (x - lastHead) > 0.25f)
