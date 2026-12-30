@@ -16,3 +16,5 @@ of this on GitHub's own machines; nothing here is part of the app but the finish
 
 What is only tested on is never trained on: GuitarSet's player 5, MusicNet's and Slakh's test parts, MAESTRO, URMP,
 MDB Drums, GTSinger, Filosax, and the instruments of two whole sample libraries.
+
+`touch.py` fits the four weights that say how hard a key was struck (AudioToMidi.h, `touch`), on the same instruments and songs.

@@ -124,7 +124,7 @@ namespace tonkori::a2m
 
     //==============================================================================
     /** What the note finder heard, frame by frame: a byte for each key's chance that a note starts, sounds, ends, is the
-        lead, and for how hard it was struck. */
+        lead, and for how hard it was struck; and how loud each key was, and everything. */
     struct Heard
     {
         static constexpr int keys = nets::Notes::keys, lowest = 21;
@@ -132,8 +132,16 @@ namespace tonkori::a2m
         static constexpr double frameSeconds = 0.02;
         int frames = 0;
         std::vector<std::uint8_t> v;
+        std::vector<std::uint8_t> loud;                   // keys + 1 a frame, from -30 dB in steps of 0.4
 
         std::uint8_t byte (int frame, int key, What w) const { return v[((size_t) frame * keys + (size_t) key) * whats + (size_t) w]; }
+        /** The most that a key (or, for key 88, everything) comes to in some frames, in dB. */
+        float loudest (int from, int to, int key) const
+        {
+            std::uint8_t most = 0;
+            for (int f = juce::jmax (0, from); f < juce::jmin (frames, to); ++f) most = juce::jmax (most, loud[(size_t) f * (keys + 1) + (size_t) key]);
+            return 0.4f * (float) most - 30.0f;
+        }
         /** 0..1; 0 outside the clip. */
         float at (int frame, int key, What w) const { return frame >= 0 && frame < frames && key >= 0 && key < keys ? (float) byte (frame, key, w) / 255.0f : 0.0f; }
     };
@@ -146,11 +154,15 @@ namespace tonkori::a2m
         if (! loudness (x, fs, level, asking (heard))) return false;
         if (level <= 0 || ! net.ok()) return true;
         h.v.reserve ((size_t) ((double) x.length / fs / Heard::frameSeconds + 2) * Heard::keys * Heard::whats);
+        h.loud.reserve (h.v.capacity() / Heard::whats + 1);
+        std::array<float, Heard::keys + 1> dB {};
         const bool done = listen (x, fs, false, 0.6f / level, nets::Notes::bands * nets::Notes::views, Heard::keys * Heard::whats,
             [&] (const float* in, int n, float* out) { net.hear (in, n, out); },
-            [&] (int, const float* a)
+            [&] (int, const float* a, const float* given)
             {
                 ++h.frames;
+                Ear::loudness (given, dB);
+                for (auto d : dB) h.loud.push_back ((std::uint8_t) std::lround (juce::jlimit (0.0f, 255.0f, (d + 30.0f) * 2.5f)));
                 for (int i = 0; i < Heard::keys * Heard::whats; ++i) h.v.push_back ((std::uint8_t) std::lround (juce::jlimit (0.0f, 1.0f, a[i]) * 255.0f));
             }, heard);
         return done;
@@ -214,6 +226,26 @@ namespace tonkori::a2m
         letGo (notes);
     }
 
+    /** How hard each key was struck. The networks hear when, and hardly how hard; the recording itself says it: by how loud
+        the key's own harmonics are just after the start, and everything with them, a high key and a low one sounding softer
+        for the same touch. (Fitted by tools/midi-training/touch.py on sampled instruments; on real pianos it follows the player's touch at 0.77, where the
+        network's own answer does at 0.30.) What stands is each note against the rest of its clip. */
+    inline void touch (const Heard& h, std::vector<Event>& notes)
+    {
+        if (h.loud.empty() || notes.empty()) return;
+        std::vector<double> hard;
+        double sum = 0;
+        for (auto& e : notes)
+        {
+            const int f = (int) std::lround (e.start / Heard::frameSeconds);
+            const double from60 = e.pitch - 60;
+            hard.push_back (0.37 * from60 + 0.0175 * from60 * from60 + 1.58 * h.loudest (f + 1, f + 6, e.pitch - Heard::lowest) + 0.61 * h.loudest (f, f + 6, Heard::keys));
+            sum += hard.back();
+        }
+        const double usual = sum / (double) hard.size();
+        for (size_t i = 0; i < notes.size(); ++i) notes[i].velocity = juce::jlimit (12, 127, (int) std::lround (76.0 + hard[i] - usual));
+    }
+
     /** The notes of what was heard: each start that is sure enough, held for as long as its key goes on sounding. */
     inline void notesOf (const Heard& h, std::vector<Event>& out, NoteRules r = {}, Heard::What sounding = Heard::sounds)
     {
@@ -275,6 +307,7 @@ namespace tonkori::a2m
             }
             if (open) close ((last + 1) * Heard::frameSeconds);
         }
+        touch (h, out);
         together (out);
     }
 
@@ -571,6 +604,7 @@ namespace tonkori::a2m
             }
             f = e;
         }
+        touch (h, out);
         std::sort (out.begin(), out.end(), [] (const Event& p, const Event& q) { return p.start < q.start; });
         letGo (out, true);
         return true;
@@ -712,7 +746,7 @@ namespace tonkori::a2m
         if (level <= 0 || ! net.ok()) return true;
         return listen (x, fs, true, 0.6f / level, nets::Drums::bands * nets::Drums::views, nets::Drums::answers,
             [&] (const float* in, int n, float* out) { net.hear (in, n, out); },
-            [&] (int, const float* a) { for (int i = 0; i < nets::Drums::answers; ++i) kept.push_back ((std::uint8_t) std::lround (juce::jlimit (0.0f, 1.0f, a[i]) * 255.0f)); }, heard);
+            [&] (int, const float* a, const float*) { for (int i = 0; i < nets::Drums::answers; ++i) kept.push_back ((std::uint8_t) std::lround (juce::jlimit (0.0f, 1.0f, a[i]) * 255.0f)); }, heard);
     }
 
     /** A kit, alone or in a song. */

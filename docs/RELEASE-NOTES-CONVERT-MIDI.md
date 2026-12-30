@@ -17,7 +17,10 @@ The owner, 30 Dec: "The convert to harmony rarely produces anything noteworthy. 
 | guitar solos | 3 | 0.85 | **0.94** |
 | saxophone | 2 | 0.90 | 0.90 |
 | singers | 9 | 0.59 | **0.65** |
-| instruments it had never heard | 4 | 0.54 | **0.83** |
+| sampled instruments | 4 | 0.54 | **0.83** |
+| instruments it had never heard | 4 | 0.87 | **0.96** |
+| **How hard the keys were struck**, real piano | 8 | 0.52 | **0.77** |
+| how hard the drums were struck, electronic and sampled kits | 20 | 0.65 | **0.85** |
 | **Melody:** the lead of a whole song | 11 | 0.26 | **0.53** |
 
 1 is perfect. The lead of a whole song is still the weakest: where something leads, the right pitch is written 46% of the time (7% before). Separate Stems first, then Melody on the stem, gives a cleaner line. Singers gained the least, and saxophone alone nothing: it was good already.
@@ -26,7 +29,7 @@ The owner, 30 Dec: "The convert to harmony rarely produces anything noteworthy. 
 
 | Item | What it does | Tested by |
 | --- | --- | --- |
-| **Harmony** | Every note of a piano, a guitar, strings, a pad or a band, from its start to its end, as hard as it was played. Notes struck together start together | 270, 23, 66 |
+| **Harmony** | Every note of a piano, a guitar, strings, a pad or a band, from its start to its end. Notes struck together start together. Each is as loud as it was played, so a tune stands out from the chords under it | 270, 23, 66 |
 | **Drums** | Twelve sounds in place of three: kick, snare, side stick, clap, closed, open and pedal hat, three toms, crash and ride. Quiet strokes are written quietly. An open hat ends where it is closed | 270, 23 |
 | Drums out of a song | It listens for the music too, second by second, and is stricter where a bass or a guitar could pass for a drum | 270 |
 | A twelve-piece kit | A converted beat plays at once with every sound it holds, on General MIDI's keys | 23 |
@@ -49,7 +52,8 @@ Recordings with their notes written down, none of them used in training, and the
 - Harmony: MAESTRO (piano), GuitarSet's sixth player, MusicNet's test recordings, URMP, and Slakh2100's test songs, which are whole bands played by sampled instruments, not live recordings.
 - Drums: MDB Drums, alone and in the song. The rules were tuned three times, each on two thirds of the songs, and measured on the third left out. The electronic and sampled kits are E-GMD's test performances: the playing was kept out of the training, the kits were not.
 - Melody: URMP's single parts, Filosax, GuitarSet's sixth player, GTSinger; for the lead of a song, MedleyDB's melody notes for MDB Drums' songs. There the score is the share of the time that is right, not of the notes.
-- Never heard: Salamander Grand Piano and MuseScore General, playing written music.
+- Sampled instruments, for Melody: FluidR3, which was among the training's instruments, playing songs that were not. Never heard: Salamander Grand Piano and MuseScore General, playing written music. For Melody, the rules were tuned with those four among others.
+- How hard: how closely the velocities written follow the player's own (their correlation), for the notes that were found. It was fitted (tools/midi-training/touch.py) on renderings of the training's sampled instruments and songs, not on these pianos.
 
 Some of these are free for research and not for anything else. They were used to measure, never to train, and nothing of them is in the app or in this repository, except the two sample libraries' own renderings in tests/midi.
 

@@ -221,6 +221,36 @@ namespace mididetectors
             check (forward && last > 0.95 && asked >= 5, "Convert to MIDI: its progress only goes forward, to the end");
         }
 
+        // --- how hard each key was struck ---
+        {
+            const auto touch = recording ("touch");
+            juce::StringArray lines;
+            folder().getChildFile ("touch.txt").readLines (lines);
+            const auto got = a2m::harmony (touch.data(), touch.size(), touch.fs);
+            double n = 0, x = 0, y = 0, xx = 0, yy = 0, xy = 0, tune = 0, chords = 0, first = 0, echo = 0;
+            int tunes = 0, chorded = 0, firsts = 0, echoes = 0;
+            for (auto& l : lines)
+            {
+                const auto t = juce::StringArray::fromTokens (l, " ", "");
+                if (t.size() < 4) continue;
+                for (auto& e : got)
+                    if (e.pitch == t[2].getIntValue() && std::abs (e.start - t[0].getDoubleValue()) < 0.05)
+                    {
+                        const double a = t[3].getDoubleValue(), b = e.velocity;
+                        n += 1; x += a; y += b; xx += a * a; yy += b * b; xy += a * b;
+                        if (e.pitch > 70) { tune += b; ++tunes; } else { chords += b; ++chorded; }
+                        if (t[0].getDoubleValue() < 5.7) { first += b; ++firsts; } else { echo += b; ++echoes; }
+                        break;
+                    }
+            }
+            const double together = (n * xy - x * y) / std::sqrt (juce::jmax (1.0e-9, (n * xx - x * x) * (n * yy - y * y)));
+            tune /= juce::jmax (1, tunes); chords /= juce::jmax (1, chorded); first /= juce::jmax (1, firsts); echo /= juce::jmax (1, echoes);
+            std::cout << "        a tune over soft chords, then its echo: " << (int) n << " of 44 notes; velocities against the player's " << juce::String (together, 2)
+                      << "; the tune " << juce::roundToInt (tune) << ", the chords " << juce::roundToInt (chords) << "; first " << juce::roundToInt (first) << ", the echo " << juce::roundToInt (echo) << std::endl;
+            check (n >= 38 && together > 0.8, "Convert to MIDI (harmony): a note is as loud as its key was struck (" + juce::String (together, 2) + " of 1)");
+            check (tune > chords + 12 && first > echo + 12, "Convert to MIDI (harmony): a tune stands out from the chords under it, and an echo is softer");
+        }
+
         // --- a key is let go before it is struck again ---
         // In MIDI a note's end is only "this key up": one that came after the next start would cut that next note short.
         {

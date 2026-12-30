@@ -172,6 +172,21 @@ namespace tonkori::a2m
             }
         }
 
+        /** How loud each key is in a frame of those views (dB: its first three harmonics together), and after the 88 keys, how
+            loud everything is. */
+        static void loudness (const float* given, std::array<float, nets::Notes::keys + 1>& dB)
+        {
+            const auto power = [] (float level) { const float a = juce::jmax (0.0f, std::pow (10.0f, level / 0.6f) - 3.0e-2f); return (double) a * a; };
+            double all = 1.0e-3;
+            for (int b = 0; b < nets::Notes::bands; ++b) all += power (given[b * nets::Notes::views + 9]);
+            for (int k = 0; k < nets::Notes::keys; ++k)
+            {
+                const auto* at = given + (3 * k + 1) * nets::Notes::views;                 // the key's middle band
+                dB[(size_t) k] = (float) (10.0 * std::log10 (1.0e-3 + power (at[1]) + power (at[2]) + power (at[3])));
+            }
+            dB[nets::Notes::keys] = (float) (10.0 * std::log10 (all));
+        }
+
         /** The note finder's twelve views of each of its 264 bands: the band, and what stands an octave below and at its
             harmonics, in the levels sharp in pitch (nine) and in those sharp in time (three). */
         static void harmonics (const float* levels, int frames, float* to)
@@ -242,7 +257,8 @@ namespace tonkori::a2m
         return true;
     }
 
-    /** A clip past a network. `answer (frame, values)` is given every frame's answers in order, on the calling thread.
+    /** A clip past a network. `answer (frame, values, given)` has every frame's answers in order, and what the network was
+        given for it, on the calling thread.
         `heard` (0..1) is asked about five times a second whether to go on. */
     template <typename Hear, typename Answer>
     inline bool listen (const tn::MonoSource& x, double fs, bool drums, float gain, int perFrameIn, int perFrameOut, Hear&& hear, Answer&& answer,
@@ -288,7 +304,8 @@ namespace tonkori::a2m
             crew.run (used, [&] (int i) { hear (slots[(size_t) i].in.data(), window, slots[(size_t) i].out.data()); });
             for (int i = 0; i < used; ++i)
                 for (int t = 0; t < core && from + i * core + t < total; ++t)
-                    answer (from + i * core + t, slots[(size_t) i].out.data() + (size_t) (spare + t) * (size_t) perFrameOut);
+                    answer (from + i * core + t, slots[(size_t) i].out.data() + (size_t) (spare + t) * (size_t) perFrameOut,
+                            slots[(size_t) i].in.data() + (size_t) (spare + t) * (size_t) perFrameIn);
             from += used * core;
         }
         return ! heard || heard (1.0);
