@@ -166,16 +166,33 @@ namespace tonkori::a2m
     /** How sure the note finder must be. */
     struct NoteRules
     {
-        float start = 0.36f;            // a start at least this likely begins a note
-        float weakStart = 0.10f;        // or one this likely, where the key then sounds for sure (a pad, a bow)
-        float again = 0.50f;            // what it takes to strike a key that is still sounding
-        float above = 0.15f;            // how much surer an octave, a twelfth or two octaves over a note struck with it must be
-        float sure = 0.55f;             // sounding for sure
-        float on = 0.30f;               // still sounding
-        float end = 0.45f;              // an end this likely, with the key fading, ends it
-        double shortest = 0.05, forgive = 0.06;          // seconds
+        float start = 0.35f;            // a start at least this likely begins a note
+        float weakStart = 0.35f;        // or one this likely, where the key then sounds for sure (a pad, a bow)
+        float again = 0.55f;            // what it takes to strike a key that is still sounding
+        float above = 0.03f;            // how much surer an octave, a twelfth or two octaves over a note struck with it must be
+        float sure = 0.25f;             // sounding for sure
+        float on = 0.69f;               // still sounding
+        float end = 0.55f;              // an end this likely, with the key fading, ends it
+        double shortest = 0.05, forgive = 0.04;          // seconds
         int lowKey = 0, highKey = Heard::keys - 1;
     };
+
+    /** Puts notes in order, and gives those struck together one start: what parts them by less than `within` seconds is how
+        closely a start can be heard, not how it was played. */
+    inline void together (std::vector<Event>& notes, double within = 0.016)
+    {
+        const auto inOrder = [] (const Event& p, const Event& q) { return p.start != q.start ? p.start < q.start : p.pitch < q.pitch; };
+        std::sort (notes.begin(), notes.end(), inOrder);
+        for (size_t i = 0; i < notes.size();)
+        {
+            size_t j = i;
+            double sum = 0;
+            while (j < notes.size() && notes[j].start - notes[i].start < within) sum += notes[j++].start;
+            const double at = sum / (double) (j - i);
+            for (; i < j; ++i) notes[i].start = juce::jmin (at, notes[i].end - 0.01);
+        }
+        std::sort (notes.begin(), notes.end(), inOrder);
+    }
 
     /** The notes of what was heard: each start that is sure enough, held for as long as its key goes on sounding. */
     inline void notesOf (const Heard& h, std::vector<Event>& out, NoteRules r = {}, Heard::What sounding = Heard::sounds)
@@ -236,7 +253,7 @@ namespace tonkori::a2m
             }
             if (open) close ((last + 1) * Heard::frameSeconds);
         }
-        std::sort (out.begin(), out.end(), [] (const Event& p, const Event& q) { return p.start != q.start ? p.start < q.start : p.pitch < q.pitch; });
+        together (out);
     }
 
     /** Several voices: every note of a chord, a piano, a guitar, strings or a band. With `maxVoices`, no more than that at
@@ -350,6 +367,21 @@ namespace tonkori::a2m
         int sounding = 0, sure = 0;
         for (auto& f : a.frames) if (f.levelDb > loudest - 26.0f) { ++sounding; if (f.midi > 0 && f.confidence > 0.86f) ++sure; }
         return sounding > 0 ? (double) sure / sounding : 0.0;
+    }
+
+    /** Whether a clip is one voice, by both witnesses: how often two keys sound at once, and how sure the pitch tracker is.
+        (Measured on 60 lines and 38 bands, pianos and guitars: the two lie well apart.) */
+    inline bool oneVoice (const tn::Analysis& a, const Heard& h)
+    {
+        int any = 0, two = 0;
+        for (int f = 0; f < h.frames; ++f)
+        {
+            int n = 0;
+            for (int k = 0; k < Heard::keys; ++k) n += h.byte (f, k, Heard::sounds) > 127 ? 1 : 0;
+            any += n > 0 ? 1 : 0;
+            two += n > 1 ? 1 : 0;
+        }
+        return any == 0 || (double) two / any - (alone (a) - 0.6) < 0.5;
     }
 
     /** A voice alone: the pitch tracker's line, with the note finder's word on where a note is struck again. */
@@ -534,7 +566,7 @@ namespace tonkori::a2m
         }
         if (! hearNotes (x, fs, h, within (going, 0.3, 0.97))) return false;
         const auto last = asking (going, 0.98);
-        return alone (a) > 0.62 || h.frames == 0 ? lineAlone (a, h.frames > 0 ? &h : nullptr, out, last) : lineOver (h, out, last);
+        return oneVoice (a, h) ? lineAlone (a, h.frames > 0 ? &h : nullptr, out, last) : lineOver (h, out, last);
     }
 
     //==============================================================================
@@ -549,22 +581,56 @@ namespace tonkori::a2m
         return juce::isPositiveAndBelow (d, (int) drumKinds) ? names[d] : "";
     }
 
-    /** How sure the drum finder must be of each part. */
+    /** How sure the drum finder must be of each part: with only drums to hear, and with music playing, whose own attacks
+        can pass for a drum's. */
     struct DrumRules
     {
-        std::array<float, drumKinds> sure { 0.40f, 0.35f, 0.40f, 0.45f, 0.35f, 0.40f, 0.35f, 0.35f, 0.40f, 0.40f, 0.35f, 0.35f };
+        std::array<float, drumKinds> sure   { 0.40f, 0.40f, 0.55f, 0.40f, 0.43f, 0.55f, 0.55f, 0.50f, 0.40f, 0.40f, 0.55f, 0.45f };
+        std::array<float, drumKinds> inSong { 0.65f, 0.38f, 0.80f, 0.65f, 0.60f, 0.45f, 0.65f, 0.80f, 0.60f, 0.70f, 0.60f, 0.80f };
+        float bass = 0.10f;             // how much surer a kick or a tom must be yet where a low note starts with it
         double apart = 0.035;           // seconds between two strokes of the same part, at least
     };
 
-    /** The strokes of what the drum finder heard: `chance` and `hard` (0..1) for each part, 100 frames a second. */
-    inline void drumsOf (const std::vector<std::uint8_t>& heard, std::vector<Event>& out, DrumSettings ds = {}, DrumRules r = {})
+    /** How much music plays besides the drums, for each second of a clip: 0 (none) to 1. The note finder hears next to no
+        notes in drums alone. */
+    inline std::vector<float> musicIn (const Heard& h)
+    {
+        constexpr int each = 50;                                        // frames a second
+        std::vector<float> keys ((size_t) ((h.frames + each - 1) / each), 0.0f), out (keys.size());
+        for (int f = 0; f < h.frames; ++f)
+            for (int k = 0; k < Heard::keys; ++k) if (h.byte (f, k, Heard::sounds) > 127) keys[(size_t) (f / each)] += 1.0f / each;
+        for (int s = 0; s < (int) keys.size(); ++s)
+        {
+            float sum = 0; int n = 0;                                    // over five seconds
+            for (int j = juce::jmax (0, s - 2); j <= juce::jmin ((int) keys.size() - 1, s + 2); ++j) { sum += keys[(size_t) j]; ++n; }
+            out[(size_t) s] = juce::jlimit (0.0f, 1.0f, (sum / (float) n - 0.4f) / 0.8f);
+        }
+        return out;
+    }
+
+    /** The strokes of what the drum finder heard: `chance` and `hard` (0..1) for each part, 100 frames a second; and of
+        what the note finder heard in the same clip, if it was asked. */
+    inline void drumsOf (const std::vector<std::uint8_t>& heard, const Heard* notes, std::vector<Event>& out, DrumSettings ds = {}, DrumRules r = {})
     {
         out.clear();
         constexpr double frameSeconds = 0.01;
         constexpr int width = nets::Drums::answers;
         const int frames = (int) (heard.size() / (size_t) width);
         const auto at = [&] (int f, int c) { return f >= 0 && f < frames ? (float) heard[(size_t) f * (size_t) width + (size_t) c] / 255.0f : 0.0f; };
-        struct Stroke { double time; int part; float chance, hard; bool kept = true; };
+        const auto music = notes != nullptr ? musicIn (*notes) : std::vector<float>();
+        const auto need = [&] (int f, int c)
+        {
+            const float m = music.empty() ? 0.0f : music[(size_t) juce::jlimit (0, (int) music.size() - 1, f / 100)];
+            float s = r.sure[(size_t) c] + m * (r.inSong[(size_t) c] - r.sure[(size_t) c]);
+            if (m > 0 && (c == kick || c == lowTom || c == midTom || c == highTom))
+            {
+                float low = 0;
+                for (int j = f / 2 - 1; j <= f / 2 + 1; ++j) for (int k = 28; k <= (c == kick ? 45 : 57); ++k) low = juce::jmax (low, notes->at (j, k - Heard::lowest, Heard::starts));
+                s += m * r.bass * low;
+            }
+            return s;
+        };
+        struct Stroke { double time; int part; float chance, hard, surer; bool kept = true; };
         std::vector<Stroke> strokes;
         for (int c = 0; c < drumKinds; ++c)
         {
@@ -572,11 +638,13 @@ namespace tonkori::a2m
             for (int f = 0; f < frames; ++f)
             {
                 const float p = at (f, c), b = at (f - 1, c), a = at (f + 1, c);
-                if (p < r.sure[(size_t) c] || p < b || p <= a) continue;
+                if (p < 0.1f || p < b || p <= a) continue;
+                const float least = need (f, c);
+                if (p < least) continue;
                 const double t = juce::jmax (0.0, (f + peakBetween (b, p, a)) * frameSeconds);
                 if (t - last < r.apart) continue;
                 last = t;
-                strokes.push_back ({ t, c, p, juce::jmax (at (f, c + drumKinds), 0.5f * (at (f - 1, c + drumKinds) + at (f + 1, c + drumKinds))) });
+                strokes.push_back ({ t, c, p, juce::jmax (at (f, c + drumKinds), 0.5f * (at (f - 1, c + drumKinds) + at (f + 1, c + drumKinds))), p / least });
             }
         }
         std::sort (strokes.begin(), strokes.end(), [] (const Stroke& p, const Stroke& q) { return p.time != q.time ? p.time < q.time : p.part < q.part; });
@@ -587,7 +655,7 @@ namespace tonkori::a2m
             {
                 auto &p = strokes[i], &q = strokes[j];
                 if (p.part == q.part || ! p.kept || ! q.kept || family (p.part) != family (q.part)) continue;
-                const float a = p.chance / r.sure[(size_t) p.part], b = q.chance / r.sure[(size_t) q.part];
+                const float a = p.surer, b = q.surer;
                 if (juce::jmin (p.chance, q.chance) > 0.75f && family (p.part) >= 3) continue;       // two toms, or a crash on the ride
                 (a >= b ? q : p).kept = false;
             }
@@ -622,12 +690,14 @@ namespace tonkori::a2m
             [&] (int, const float* a) { for (int i = 0; i < nets::Drums::answers; ++i) kept.push_back ((std::uint8_t) std::lround (juce::jlimit (0.0f, 1.0f, a[i]) * 255.0f)); }, heard);
     }
 
+    /** A kit, alone or in a song. */
     inline bool drums (const tn::MonoSource& x, double fs, std::vector<Event>& out, const Going& going = {}, DrumSettings ds = {})
     {
         std::vector<std::uint8_t> kept;
+        Heard notes;
         out.clear();
-        if (! hearDrums (x, fs, kept, going)) return false;
-        drumsOf (kept, out, ds);
+        if (! hearDrums (x, fs, kept, within (going, 0.0, 0.3)) || ! hearNotes (x, fs, notes, within (going, 0.3, 1.0))) return false;
+        drumsOf (kept, &notes, out, ds);
         return true;
     }
 

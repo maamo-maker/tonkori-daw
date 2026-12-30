@@ -248,7 +248,7 @@ namespace tonkori::a2m
     inline bool listen (const tn::MonoSource& x, double fs, bool drums, float gain, int perFrameIn, int perFrameOut, Hear&& hear, Answer&& answer,
                         const std::function<bool (double)>& heard)
     {
-        constexpr int core = 384, spare = 64, window = core + 2 * spare;
+        constexpr int core = 256, spare = 64, window = core + 2 * spare;
         auto makeEar = [drums] { return drums ? Ear::forDrums() : Ear::forNotes(); };
         Crew crew;
         std::vector<Ear> ears;
@@ -283,8 +283,9 @@ namespace tonkori::a2m
                     ears[(size_t) i].levels (s.audio.data(), window, s.levels.data());
                     Ear::harmonics (s.levels.data(), window, s.in.data());
                 }
-                hear (s.in.data(), window, s.out.data());
             });
+            if (heard && ! heard (juce::jmin (1.0, ((double) from + 0.5 * used * core) / total))) return false;
+            crew.run (used, [&] (int i) { hear (slots[(size_t) i].in.data(), window, slots[(size_t) i].out.data()); });
             for (int i = 0; i < used; ++i)
                 for (int t = 0; t < core && from + i * core + t < total; ++t)
                     answer (from + i * core + t, slots[(size_t) i].out.data() + (size_t) (spare + t) * (size_t) perFrameOut);
