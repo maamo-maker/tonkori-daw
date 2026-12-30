@@ -1,11 +1,11 @@
 {
  "title": "Tonkori DAW user's manual",
- "lead": "Tonkori DAW is the Tonkori studio's own workstation: one object model seen through several views, each of its mechanisms borrowed from one of five DAWs and carried further. This manual describes Build 80: every command of every menu, every control of every plug-in, and every window.",
+ "lead": "Tonkori DAW is the Tonkori studio's own workstation: one object model seen through several views, each of its mechanisms borrowed from one of five DAWs and carried further. This manual describes Build 81: every command of every menu, every control of every plug-in, and every window.",
  "edition": {
   "version": "0.5.0",
-  "build": 80,
-  "manual": 3,
-  "updated": "23 Dec 2026"
+  "build": 81,
+  "manual": 4,
+  "updated": "30 Dec 2026"
  },
  "parts": [
   {
@@ -500,6 +500,16 @@
   }
  ],
  "changes": [
+  {
+   "edition": 4,
+   "build": 81,
+   "date": "30 Dec 2026",
+   "items": [
+    "A new chapter, Nomos and Yenisei: the note tool that turns a wave into a melody in the language of a musician, the throat singer, and the effect that sings through any sound.",
+    "Two factory chains more: Overtones on the Steppe and Pulse for Two Players.",
+    "The presets of Delay, Echo and Flanger are listed as Build 81 has them."
+   ]
+  },
   {
    "edition": 3,
    "build": 80,

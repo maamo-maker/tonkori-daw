@@ -53,7 +53,7 @@ namespace tonkori::fx::nomos
     inline constexpr int numWaveFamilies = 10, numWaves = numWaveFamilies * wavesPerFamily;
 
     inline constexpr const char* waveNames[numWaves] = {
-        "Sine to Triangle", "Triangle to Saw", "Saw to Square", "Square to Needle", "Rise to Fall", "Half Moon", "Full Moon", "Plateau", "Shark Fin", "Leaning Sine", "Twin Peaks", "Slow Exponential",
+        "Sine to Triangle", "Triangle to Saw", "Saw to Square", "Square to Needle", "Rise to Fall", "Half Moon", "Full Moon", "Plateau", "Shark Fin", "Leaning Sine", "Two Summits", "Slow Exponential",
         "All of Them", "Only Odd", "Only Even", "Primes", "Fibonacci", "Octaves", "Fifths", "One Harmonic Rising", "Two Harmonics Crossing", "Comb", "Bright Drawbars", "Missing Fundamental",
         "Fold One", "Fold Twice", "Fold with a Lean", "Folded Triangle", "Folded Third", "Folded Fifth", "Origami", "Pleats", "Crease", "Paper Boat", "Fan", "Lantern",
         "Early Peak", "Late Peak", "Knee", "Sync Two", "Sync Three", "Sync Five", "Slipping Sync", "Squeezed", "Resonant Sweep", "Bow", "Whip", "Hinge",

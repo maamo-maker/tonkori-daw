@@ -512,7 +512,7 @@ namespace nomostest
     {
         struct Example { const char* file; const char* preset; const char* instrument; const char* sound; double bpm; };
         const Example examples[] = {
-            { "01-hamlet", "Sheets of Sixteenths", "inst.nodaline", "Tine Piano", 126 },        { "02-alton", "Few Notes, Long Silences", "inst.nodaline", "Tine Piano", 112 },
+            { "01-hamlet", "Sheets of Sixteenths", "inst.nodaline", "Tine Piano", 120 },        { "02-alton", "Few Notes, Long Silences", "inst.nodaline", "Tine Piano", 120 },
             { "03-fort-worth", "Free of the Key", "inst.nodaline", "Rosewood Bar", 138 },        { "04-varanasi", "Dawn Raga", "inst.quintile", "Long Sustain", 96 },
             { "05-lees-summit", "Long Legato Eighths", "inst.quintile", "Parlour Strings", 132 }, { "06-west-hartford", "Two Hands Thinking", "inst.nodaline", "Tine Piano", 104 },
             { "07-new-york", "Two Players, One Pattern", "inst.nodaline", "Rosewood Bar", 132 },  { "08-baltimore", "Growing by One", "inst.nodaline", "Tine Piano", 120 },
@@ -600,6 +600,26 @@ namespace nomostest
             auto p = make(); juce::StringArray bad; const auto presets = p->factoryPresets();
             for (auto& pr : presets) { auto q = make(); q->applyPreset (pr); auto s = q->settingsNow(); if (s.whole (no::kInput) == no::inQuantizer) { s.keys = 0b10010001; s.lowestKey = 60; } auto sc = std::make_unique<no::Score>(); int n = 0; for (int c = 0; c < 6; ++c) { sc->make (s, c); n += sc->count; } if (n == 0) bad.add (pr.name); }
             check (presets.size() >= 24 && bad.isEmpty(), "Nomos: " + juce::String (presets.size()) + " presets, every one of them plays" + list (bad));
+        }
+
+        // ===== a preset that names how many notes it plays, plays that many whatever the session's tempo (30 Dec: at 112 BPM
+        // "Few Notes, Long Silences" played in double time, Pace being "With the tempo")
+        {
+            auto density = [&] (const char* name, double bpm)
+            {
+                auto q = make(); for (auto& pr : q->factoryPresets()) if (pr.name == name) q->applyPreset (pr);
+                auto s = q->settingsNow(); s.tempo = bpm; auto sc = std::make_unique<no::Score>(); double sung = 0.0; int n = 0;
+                for (int c = 0; c < 24; ++c) { sc->make (s, c); double at = -1.0, last = -1.0; for (int i = 0; i < sc->count; ++i) { const auto& e = sc->events[(size_t) i]; if (e.voice != 0 || std::abs (e.on - at) < 1.0e-6) continue; if (last >= 0.0 && e.on - last < 1.01) { sung += e.on - last; ++n; } at = last = e.on; } }
+                return sung > 0.0 ? n / sung : 0.0;             // notes a quarter, inside the phrases
+            };
+            juce::StringArray bad, said;
+            for (auto [name, low, high] : std::initializer_list<std::tuple<const char*, double, double>> { { "Few Notes, Long Silences", 1.2, 2.3 }, { "Long Legato Eighths", 1.6, 2.4 }, { "Sheets of Sixteenths", 3.2, 4.8 } })
+                for (double bpm : { 70.0, 112.0, 126.0, 160.0, 220.0 })
+                {
+                    const auto got = density (name, bpm); if (bpm == 112.0) said.add (juce::String (name) + " " + juce::String (got, 1));
+                    if (got < low || got > high) bad.add (juce::String (name) + " at " + juce::String (bpm, 0) + ": " + juce::String (got, 2));
+                }
+            check (bad.isEmpty(), "Nomos: the presets that promise a density keep it from 70 to 220 BPM (notes a beat inside a phrase: " + said.joinIntoString (", ") + ")" + list (bad));
         }
 
         // ===== in the engine: before an instrument, on the transport, it plays it; and what it plays can be written to a track

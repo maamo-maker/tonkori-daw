@@ -34,7 +34,7 @@
     {
       "name": "Sheets of Sixteenths",
       "category": "Starting Points",
-      "description": "Speak at 100: runs, thirds and fourths in D Dorian. Slow the session down and it doubles up.",
+      "description": "Speak at 100: runs, thirds and fourths in D Dorian. Pace at Double time, so it is sixteenths at any tempo.",
       "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
       "tags": [
         "sax",
@@ -50,13 +50,14 @@
         "high": 82,
         "wave": 102,
         "cycle": 7,
-        "follow": 40
+        "follow": 40,
+        "pace": 3
       }
     },
     {
       "name": "Few Notes, Long Silences",
       "category": "Starting Points",
-      "description": "A trumpet's economy: half steps, one colour, space. Breath at 130.",
+      "description": "A trumpet's economy: half steps, one colour, space. Breath at 130, Pace as played.",
       "basis": "The tongues' measured and written tables (docs/NOMOS.md); Tonkori's original set",
       "tags": [
         "trumpet",
@@ -71,7 +72,8 @@
         "low": 53,
         "high": 77,
         "wave": 119,
-        "cycle": 7
+        "cycle": 7,
+        "pace": 1
       }
     },
     {
@@ -175,7 +177,8 @@
         "low": 50,
         "high": 84,
         "wave": 87,
-        "cycle": 7
+        "cycle": 7,
+        "pace": 1
       }
     },
     {

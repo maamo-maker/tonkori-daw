@@ -19,6 +19,7 @@ ap.add_argument('--run', action='append', required=True)
 ap.add_argument('--repo', required=True)
 ap.add_argument('--site', required=True)
 ap.add_argument('--no-pictures', action='store_true')
+ap.add_argument('--plugins-only', action='store_true', help='the processors, their presets and the chains; the menus and the pictures stay')
 ap.add_argument('--leave-out', default='', help='pictures to leave out, separated by commas')
 A = ap.parse_args()
 ref = os.path.join(A.site, 'ref')
@@ -76,6 +77,8 @@ name_of = {p['id']: p['name'] for p in fx}
 ch = load(os.path.join(A.repo, 'resources/chains/factory-chains.json'))['chains']
 save('chains.json', [{'n': c['name'], 'c': c['category'], 'd': c['description'], 'b': c.get('basis', ''),
                       'i': [[name_of.get(i['plugin'], i['plugin']), i.get('preset', ''), where.get(i['plugin'], '')] for i in c['inserts']]} for c in ch])
+
+if A.plugins_only: print(len(fx), 'processors,', len(ch), 'chains; not described yet:', [p['id'] for p in fx if not p['at']]); sys.exit()
 
 # ---------------------------------------------------------------- the menus as they open
 own = load(os.path.join(ref, 'menus.json'))
