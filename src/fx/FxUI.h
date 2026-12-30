@@ -447,7 +447,7 @@ namespace tonkori::fx::ui
             {
                 for (auto* c : { (juce::Component*) &inOn, (juce::Component*) &outOn, (juce::Component*) &inKnob, (juce::Component*) &outKnob })
                     addAndMakeVisible (c);
-                // an instrument has no sound coming in: a gain on it did nothing (30 Dec, group 248)
+                // an instrument has no sound coming in: a gain on it did nothing (30 Dec, group 251)
                 if (! hasInput()) { inOn.setVisible (false); inKnob.setVisible (false); }
                 inOn.setTooltip ("Input gain on / off");
                 outOn.setTooltip ("Output gain on / off");

@@ -702,6 +702,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
 #include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
 #include "ThumbHoldTests.inc"              // Build 71: a clip stays drawn while it is trimmed (group 222)
+#include "AudioPriorityTests.inc"         // who gets the processor first: the sound, then the interface (groups 246 and 247)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
@@ -715,8 +716,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "EphemerisTests.inc"             // Ephemeris: planets, the note tool (group 164)
 #include "NomosTests.inc"                 // Nomos: a wave read as a melody, spoken in a musician's language (group 244)
 #include "YeniseiTests.inc"               // Yenisei: the throat singer, and the same mouth for any sound (group 245)
-#include "SpectralPictureTests.inc"       // the Spectral Editor's window shows the sound (group 246)
-#include "EveryPluginTests.inc"           // every plug-in looked at and listened to (groups 247 and 248)
+#include "SpectralPictureTests.inc"       // the Spectral Editor's window shows the sound (group 249)
+#include "EveryPluginTests.inc"           // every plug-in looked at and listened to (groups 250 and 251)
 #include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
 #include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
@@ -1668,20 +1669,20 @@ int main (int argc, char* argv[])
                 std::cout << "[245] Yenisei: one overtone clear of the rest, chosen by hand, by the keys or by a wave; the five styles; the same mouth for any sound; sung by Nomos in the engine" << std::endl;
                 yeniseitest::tests (engine, dir);
             }
-            if (all || only.contains ("246"))
+            if (all || only.contains ("249"))
             {
-                std::cout << "[246] The Spectral Editor's window: a picture of the sound, for every kind of clip" << std::endl;
+                std::cout << "[249] The Spectral Editor's window: a picture of the sound, for every kind of clip" << std::endl;
                 spectralpicturetest::tests (engine, dir);
             }
-            if (all || only.contains ("247"))
+            if (all || only.contains ("250"))
             {
-                std::cout << "[247] Every plug-in's window: nothing covered, nothing too small, every control connected" << std::endl;
+                std::cout << "[250] Every plug-in's window: nothing covered, nothing too small, every control connected" << std::endl;
                 everyplugintest::windowTests();
                 everyplugintest::wordTests();
             }
-            if (all || only.contains ("248"))
+            if (all || only.contains ("251"))
             {
-                std::cout << "[248] Every plug-in: Bypass passes the sound through, and every control changes something" << std::endl;
+                std::cout << "[251] Every plug-in: Bypass passes the sound through, and every control changes something" << std::endl;
                 everyplugintest::bypassTests();
                 everyplugintest::deadControlTests();
             }
@@ -1714,6 +1715,16 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[238] One kind of track, any routing: any track plays and sends into any other; loops refused; stems and commits of routed tracks" << std::endl;
                 uniformtest::tests (engine, dir);
+            }
+            if (all || only.contains ("246"))
+            {
+                std::cout << "[246] Priority: the threads that make the sound are the real-time ones, not the one that draws the windows; helpers in every way of keeping them" << std::endl;
+                audioprioritytest::tests (engine, dir);
+            }
+            if (only.contains ("247"))
+            {
+                std::cout << "[247] Priority, measured: a session played while the interface draws (on request only)" << std::endl;
+                audioprioritytest::measure (engine, dir);
             }
             if (only.contains ("241")) stemsLongGroup();             // (the full run does it near the start: see there)
             if (only.contains ("242")) stretchLongGroup();

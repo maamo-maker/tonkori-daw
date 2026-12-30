@@ -1,9 +1,9 @@
-// Included by EngineSelfTest.cpp. Every Tonkori plug-in, looked at and listened to (groups 247 and 248). The owner, 30 Dec, of the
+// Included by EngineSelfTest.cpp. Every Tonkori plug-in, looked at and listened to (groups 250 and 251). The owner, 30 Dec, of the
 // Spectral Editor's empty window: "test all plugins for this issue. fix other issues along the way."
 //
-//   247, the windows: every plug-in's window, open on the desktop with sound going through it. Nothing covers anything else, no knob
+//   250, the windows: every plug-in's window, open on the desktop with sound going through it. Nothing covers anything else, no knob
 //   is too small to read or to take hold of, and every control in the window sets something.
-//   248, the sound: Bypass passes the sound through to the bit (an instrument falls silent, a note tool lets the keys by), without a
+//   251, the sound: Bypass passes the sound through to the bit (an instrument falls silent, a note tool lets the keys by), without a
 //   click; and every control changes something: what is heard, what is played, or what the window shows.
 
 #include "WordWatch.h"
@@ -169,14 +169,14 @@ namespace everyplugintest
         // times of a needle, a peak's fall and a window's length: seen over seconds, in a picture that moves anyway (read in the code, 30 Dec); a layer of speakers there are none of here
         return (i.id == "meter.modulometer" && (id == "release" || id == "accel" || id == "integ" || id == "ref")) || (i.id == "meter.level" && (id == "peakRel" || id == "hold")) || (i.id == "meter.wordlength" && id == "window")
             || (i.id == "meter.surround" && (id == "top" || id == "bottom"))
-            // the weights of a layout of many channels (M20's tests of BS.1770 measure them), a tolerance around a target of one's own, and how many minutes are remembered
+            // the weights of a layout of many channels (ImmersiveLoudnessTests.inc measures them), a tolerance around a target of one's own, and how many minutes are remembered
             || (i.id == "meter.loudness" && (id == "layout" || id == "tol")) || (i.id == "fx.palimpsest" && id == "memory");
     }
 
     inline void deadControlTests()
     {
         const auto only = juce::SystemStats::getEnvironmentVariable ("TONKORI_EVERY_ONLY", {}); const bool say = juce::SystemStats::getEnvironmentVariable ("TONKORI_EVERY_SEARCH", {}).isNotEmpty();
-        juce::StringArray dead, restless; int controls = 0, seen = 0; const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        juce::StringArray dead, restless, looks; int controls = 0, seen = 0, aside = 0, late = 0; const auto t0 = juce::Time::getMillisecondCounterHiRes();
         for (auto& e : fx::catalogue())
         {
             if (only.isNotEmpty() && ! e.info.id.matchesWildcard (only, true)) continue;
@@ -194,8 +194,9 @@ namespace everyplugintest
             auto hear = [&] (const Place& w, const juce::String& id, float value) { auto p = ready (w, id, value); auto h = play (*p, w.seconds, [&] (double t) { if (w.held.isNotEmpty() && t >= 0.5 * w.seconds) if (auto* q = param (*p, w.held); q->getValue() < 0.5f) q->setValueNotifyingHost (1.0f); }, w.silent, w.stopped); p->releaseResources(); return h; };
             auto probe = make (e.info.id); struct C { juce::String id, name; std::vector<float> values; int kinds = 0; }; std::vector<C> all;
             for (auto* ap : probe->getParameters())
-                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (ap); rp != nullptr && rp->getParameterID() != "bypass" && ! hasNoUse (e.info, rp->getParameterID()))
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (ap); rp != nullptr && rp->getParameterID() != "bypass")
                 {
+                    if (hasNoUse (e.info, rp->getParameterID())) { ++aside; continue; }
                     C c; c.id = rp->getParameterID(); c.name = rp->getName (60);
                     if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (rp)) { c.kinds = choice->choices.size(); for (int k = 0; k < c.kinds; ++k) if (c.kinds <= 8 || k < 2 || k == c.kinds / 2 || k == c.kinds - 1) c.values.push_back ((float) k / (float) juce::jmax (1, c.kinds - 1)); }
                     else if (dynamic_cast<juce::AudioParameterBool*> (rp) != nullptr) { c.kinds = 2; c.values = { 0.0f, 1.0f }; }
@@ -211,10 +212,10 @@ namespace everyplugintest
             if (! still.empty())
             {
                 struct Look { juce::Image image; juce::String words; };
-                auto look = [&] (const Place& w, const juce::String& id, float value) -> Look
+                auto look = [&] (const Place& w, const juce::String& id, float value, int wait) -> Look
                 {
                     auto p = ready (w, id, value); std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditorIfNeeded()); ed->addToDesktop (0); ed->setVisible (true);
-                    for (int k = 0; k < 3; ++k) { play (*p, 0.5); juce::MessageManager::getInstance()->runDispatchLoopUntil (50); }
+                    for (int k = 0; k < 3; ++k) { play (*p, 0.5); juce::MessageManager::getInstance()->runDispatchLoopUntil (wait); }
                     // (its words too, with every number the same number: what they are, not what they read just now)
                     juce::Image im (juce::Image::ARGB, ed->getWidth(), ed->getHeight(), true, juce::SoftwareImageType()); juce::String words; { wordwatch::Watcher watch (im); { juce::Graphics g (watch); ed->paintEntireComponent (g, false); } for (auto& q : watch.words) { bool control = false; every (*ed, [&] (juce::Component& c) { control = control || (isControl (c) && ed->getLocalArea (&c, c.getLocalBounds()).expanded (3, 18).contains (q.at.getCentre())); }); if (! control) { juce::String t; for (auto ch : q.text) t << juce::String::charToString (juce::CharacterFunctions::isDigit (ch) ? '#' : ch); while (t.contains ("##")) t = t.replace ("##", "#"); words << t << "|"; } } }
                     { juce::Graphics g (im); g.setColour (juce::Colours::black); every (*ed, [&] (juce::Component& c) { if (isControl (c)) g.fillRect (ed->getLocalArea (&c, c.getLocalBounds()).expanded (3, 18)); }); }
@@ -222,14 +223,24 @@ namespace everyplugintest
                 };
                 auto differ = [] (const juce::Image& a, const juce::Image& b) { int n = 0; for (int y = 0; y < juce::jmin (a.getHeight(), b.getHeight()); y += 2) for (int x = 0; x < juce::jmin (a.getWidth(), b.getWidth()); x += 2) n += std::abs (a.getPixelAt (x, y).getBrightness() - b.getPixelAt (x, y).getBrightness()) > 0.06f; return n; };
                 std::vector<Place> views { plain }; if (e.info.id == "meter.loudness") { Place w; w.set = { { "standard", 1.0f }, { "target", 0.62f } }; w.name = "a standard of one's own"; views.push_back (w); }
-                for (auto& w : views)
-                {
-                    const auto was = look (w, {}, 0.0f), again = look (w, {}, 0.0f); const int usual = differ (was.image, again.image); const bool steady = was.words == again.words;
-                    for (size_t k = still.size(); k-- > 0;)
-                        if (e.info.category.containsIgnoreCase ("Meter") || still[k].id == "unit" || still[k].id == "drum")
-                            for (float v : still[k].values) if (const auto now = look (w, still[k].id, v); differ (was.image, now.image) > 2 * usual + 12 || (steady && now.words != was.words)) { ++seen; if (say) std::cout << "    " << e.info.id << " " << still[k].id << " seen in the window" << std::endl; still.erase (still.begin() + (long) k); break; }
-                }
+                // (a meter's window takes its settings up at its next tick, 25 or 30 a second. One look that comes
+                // before that tick makes the window differ from itself, and hides every control of it (all of two meters', on a build Mac,
+                // 30 Dec): then a longer look, and a longer one yet, and what was measured is said)
+                static const int first = juce::jmax (1, juce::SystemStats::getEnvironmentVariable ("TONKORI_EVERY_WAIT", "50").getIntValue());
+                looks.clear();
+                for (int wait : { first, 150, 400 })
+                    for (auto& w : views)
+                    {
+                        auto shown = [&] (const C& c) { return e.info.category.containsIgnoreCase ("Meter") || c.id == "unit" || c.id == "drum"; };
+                        if (std::none_of (still.begin(), still.end(), shown)) break;
+                        const auto was = look (w, {}, 0.0f, wait), again = look (w, {}, 0.0f, wait); const int usual = differ (was.image, again.image); const bool steady = was.words == again.words; int most = 0;
+                        for (size_t k = still.size(); k-- > 0;)
+                            if (shown (still[k]))
+                                for (float v : still[k].values) if (const auto now = look (w, still[k].id, v, wait); (most = juce::jmax (most, differ (was.image, now.image))) > 2 * usual + 12 || (steady && now.words != was.words)) { ++seen; late += wait != first; if (say) std::cout << "    " << e.info.id << " " << still[k].id << " seen in the window, after " << wait << " ms" << std::endl; still.erase (still.begin() + (long) k); break; }
+                        looks.add (juce::String (wait) + " ms: " + juce::String (usual) + " apart by itself, " + juce::String (most) + " with a control turned" + (steady ? "" : ", its words not the same twice"));
+                    }
             }
+            else looks.clear();
             // where the plain setting has no use for it: what it is known to need, then each preset, then each switch and list turned to each of its places
             auto places = placesFor (e.info.id); const bool quick = e.info.id != "fx.space"; for (int k = 0; k < presets && quick; ++k) { Place w; w.preset = k; w.name = "preset " + juce::String (k); places.push_back (w); }
             for (auto& c : all) if (quick && c.kinds > 0 && c.kinds <= 24) for (float v : c.values) places.push_back ({ { { c.id, v } }, c.id + "=" + juce::String (juce::roundToInt (v * (float) (c.kinds - 1))) });
@@ -239,10 +250,10 @@ namespace everyplugintest
                 const auto was = hear (w, {}, 0.0f);
                 for (size_t k = still.size(); k-- > 0;) if (alive (w, still[k], was)) { if (say) std::cout << "    " << e.info.id << " " << still[k].id << " alive " << w.name << std::endl; still.erase (still.begin() + (long) k); }
             }
-            for (auto& c : still) dead.add (e.info.id + " " + c.id + " (" + c.name + ")");
+            for (auto& c : still) dead.add (e.info.id + " " + c.id + " (" + c.name + (looks.isEmpty() ? juce::String() : "; looked at after " + looks.joinIntoString (", ")) + ")");
             if (say) std::cout << "    " << e.info.id << ": " << all.size() << " controls, " << still.size() << " dead, " << one ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0) << " s" << std::endl;
         }
-        check (dead.isEmpty(), "Every control changes something: " + juce::String (controls) + " of them, " + juce::String (controls - seen - dead.size()) + " heard or played, " + juce::String (seen) + " seen in the window (" + one ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0) + " s)" + list (dead, 6000) + (restless.isEmpty() ? juce::String() : "; never twice the same: " + restless.joinIntoString (", ")));
+        check (dead.isEmpty(), "Every control changes something: " + juce::String (controls) + " of them, " + juce::String (controls - seen - dead.size()) + " heard or played, " + juce::String (seen) + " seen in the window (" + juce::String (late) + " of them at a longer look), " + juce::String (aside) + " set aside by name (" + one ((juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0) + " s)" + list (dead, 6000) + (restless.isEmpty() ? juce::String() : "; never twice the same: " + restless.joinIntoString (", ")));
     }
 
     //==============================================================================
@@ -255,7 +266,7 @@ namespace everyplugintest
 
     inline void windowTests()
     {
-        juce::StringArray over, small, idle; int windows = 0, controls = 0; const bool say = juce::SystemStats::getEnvironmentVariable ("TONKORI_EVERY_SEARCH", {}).isNotEmpty();
+        juce::StringArray over, small, idle; int smallest = 1000, windows = 0, controls = 0; const bool say = juce::SystemStats::getEnvironmentVariable ("TONKORI_EVERY_SEARCH", {}).isNotEmpty();
         for (auto& e : fx::catalogue())
         {
             auto p = make (e.info.id); if (p == nullptr) continue; p->prepareToPlay (rate, block);
@@ -273,7 +284,7 @@ namespace everyplugintest
             for (auto* c : all) if (auto* k = dynamic_cast<juce::Slider*> (c); k != nullptr && k->isRotary())
             {
                 const auto r = k->getLookAndFeel().getSliderLayout (*k).sliderBounds; const int d = juce::jmin (r.getWidth(), r.getHeight()); if (say) std::cout << "    " << e.info.id << " knob " << nameOf (*k) << " " << d << std::endl;
-                if (d < 28) small.add (e.info.name + " " + nameOf (*k) + " " + juce::String (d));
+                smallest = juce::jmin (smallest, d); if (d < 28) small.add (e.info.name + " " + nameOf (*k) + " " + juce::String (d));
             }
             // a control that sets nothing: turned, no control of the plug-in's and nothing it saves is changed
             for (auto* c : all)
@@ -287,7 +298,7 @@ namespace everyplugintest
             p->editorBeingDeleted (ed.get()); ed = nullptr;
         }
         check (over.isEmpty(), "Every plug-in's window: nothing covers a control (" + juce::String (windows) + " windows, " + juce::String (controls) + " controls)" + list (over, 5000));
-        check (small.isEmpty(), "Every plug-in's window: every knob is at least 28 points across" + list (small, 5000));
+        check (small.isEmpty(), "Every plug-in's window: every knob is at least 28 points across (the smallest: " + juce::String (smallest) + ")" + list (small, 5000));
         check (idle.isEmpty(), "Every plug-in's window: every control in it sets something" + list (idle, 5000));
     }
 
