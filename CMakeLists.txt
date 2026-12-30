@@ -106,6 +106,9 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxCantoria.cpp
     src/fx/FxVolery.cpp
     src/fx/FxEphemeris.cpp
+    src/fx/FxNomos.cpp
+    src/fx/NomosPanel.cpp
+    src/fx/FxYenisei.cpp
     src/ai/AiPlatform.cpp
     src/llm/Awake.cpp
     src/llm/DriveUnder.cpp

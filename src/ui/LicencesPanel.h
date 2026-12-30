@@ -41,6 +41,7 @@ namespace tonkori::ui
             { "libmysofa", "BSD-3-Clause", "reading SOFA files", "https://github.com/hoene/libmysofa" },
             { "The KU 100 head's measurements, TH K\xc3\xb6ln", "CC BY-SA 3.0", "the binaural monitor", "https://github.com/hoene/libmysofa (tests/FHK_HRIR_L2354.sofa)" },
             { "SOYUZ Microphones Open Technical Dataset", "CC BY 4.0", "Lapidary's curves", "https://github.com/Soyuzmicrophones/soyuz-microphones-open-data" },
+            { "Weimar Jazz Database, The Jazzomat Research Project", "ODbL-1.0", "how often improvisers do what they do: Nomos' measured tongues (the derived tables are under the same licence)", "https://jazzomat.hfm-weimar.de" },
             { "pyaaf2", "MIT", "the AAF class model", "https://github.com/markreidvfx/pyaaf2" },
             { "Instrument Sans, Geist Mono, Bravura", "OFL-1.1", "the typefaces and the music font", "https://openfontlicense.org" } };
         return all;

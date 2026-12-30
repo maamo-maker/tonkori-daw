@@ -29,6 +29,9 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | EPHEMERIS | Ephemeris | note.ephemeris | 9 | To be filed with Build 64 |
 | LAPIDARY | Lapidary | fx.lapidary | 9 | To be filed at first sale (Build 65) |
 | PROPYLAEA | Propylaea | fx.preamps | 9 | To be filed at first sale (Build 70) |
+| NOMOS | Nomos | note.nomos | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| YENISEI | Yenisei | inst.yenisei | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| YENISEI, with the plain word Mouth | Yenisei Mouth | fx.yenisei | 9 | With YENISEI |
 
 The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
 
@@ -72,6 +75,20 @@ and are not filed.
 **Prooimion** (Greek, the prelude sung before the song) names a factory chain, Lapidary into Propylaea: a microphone,
 then its preamp. A chain's name is not filed, as a preset's is not. Cleared the same day: no record for "prooimion" or
 "proimion"; PROEM is registered for classes 3 and 4 only, and its class 9 records are expunged.
+
+## Nomos' and Yenisei's names
+
+Checked on 30 Dec 2026, before the pull request, on the plug-in market only.
+- **The plug-in market** (web searches; KVR Audio): no audio product called Nomos, and none called Yenisei. Two names were
+  dropped for being too near another maker's: Glossolalia (a plug-in is called Glosso) and Rhapsode (a sampler is called
+  Rhapsody).
+- **Canadian Trademarks Database**: not searched yet. It is a form that could not be reached from where this was built. Search
+  both names there (classes 9, 15, 41 and 42) before either is sold or filed. NOMOS is known to be used for watches, in
+  class 14.
+
+A Greek nomos was both a law and a melody. The Yenisei is the river that rises in Tuva. Neither says what the product does.
+Yenisei Mouth is the mark with a plain word, for the effect that shares its mouth. The tongues' own names (Hamlet, Alton, Fort
+Worth and the rest) are places, names inside the plug-in as presets are, and are not filed.
 
 ## Plain names
 

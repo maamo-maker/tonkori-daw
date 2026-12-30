@@ -1,6 +1,6 @@
 # Factory chains
 
-Fifty-six complete chains, each a set of plug-ins with their presets, ready to put on a track or a bus.
+Fifty-eight complete chains, each a set of plug-ins with their presets, ready to put on a track or a bus.
 
 ## Use a chain
 

@@ -186,6 +186,9 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | MusicXML import and export (.musicxml, .mxl): parts, voices, ties, tuplets, percussion, repeats played out | LG, CB | ✓ (build 52: read back note for note; schema-valid) |
 | Built-in instruments: plucked strings, struck and bowed bars, plates, bowls and bells, drums, a reed, a choir, a flock of tones (Tonkori Miniatures) | LV, LG | ✓ (Miniatures stage 2, groups 157 to 163, tested) |
 | A built-in MIDI note generator before an instrument (Ephemeris: polyrhythms from orbits) | LV | ✓ (Miniatures stage 2, group 164, tested) |
+| A melody read from a wavetable's shape: four sequencers, scales, chord following, memory keys (Nomos) | — | ✓ (group 244, tested) |
+| Lines in the language of 99 musicians, composers and traditions, 43 of them measured from solos (Nomos) | — | ✓ (group 244, tested) |
+| A throat singer, as an instrument and as an effect (Yenisei, Yenisei Mouth) | — | ✓ (group 245, tested) |
 
 ## Arrangement and performance
 

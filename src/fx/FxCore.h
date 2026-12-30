@@ -214,6 +214,11 @@ namespace tonkori::fx
         /** Extra non-parameter state written next to the parameters (maps, learnt values...). */
         virtual void writeExtraState (juce::ValueTree&) const {}
         virtual void readExtraState (const juce::ValueTree&) {}
+        /** A setting that stays as it is while presets, quick presets and Reset come and go (Nomos' padlocks). */
+        virtual bool keptOnLoad (const juce::String& parameterId) const { juce::ignoreUnused (parameterId); return false; }
+        /** What one of your presets carries besides the parameters (Nomos' memory keys and imported waves). */
+        virtual void writePresetState (juce::ValueTree&) const {}
+        virtual void readPresetState (const juce::ValueTree&) {}
 
         //==============================================================================
         /** A parameter's value; 0 for an id the processor doesn't have (a programming error, never a crash). */
@@ -253,7 +258,7 @@ namespace tonkori::fx
         {
             for (auto* p : getParameters())
                 if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
-                    if (t.hasProperty (rp->getParameterID()))
+                    if (t.hasProperty (rp->getParameterID()) && ! keptOnLoad (rp->getParameterID()))
                         rp->setValueNotifyingHost (rp->convertTo0to1 ((float) (double) t[rp->getParameterID()]));
         }
 
@@ -262,7 +267,7 @@ namespace tonkori::fx
             for (auto* p : getParameters())
                 if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
                 {
-                    if (rp->getParameterID() == "bypass") continue;
+                    if (rp->getParameterID() == "bypass" || keptOnLoad (rp->getParameterID())) continue;
                     auto it = pr.values.find (rp->getParameterID());
                     rp->setValueNotifyingHost (it != pr.values.end() ? rp->convertTo0to1 (it->second) : rp->getDefaultValue());
                 }
@@ -315,6 +320,7 @@ namespace tonkori::fx
             t.setProperty ("name", name, nullptr);
             if (description.isNotEmpty()) t.setProperty ("description", description, nullptr);
             t.appendChild (snap, nullptr);
+            writePresetState (t);
             if (auto xml = t.createXml())
                 if (xml->writeTo (f)) { markPreset (name, "Yours"); return true; }
             return false;
@@ -328,6 +334,7 @@ namespace tonkori::fx
                 if (t.hasType ("TonkoriPreset") && t["processor"].toString() == info.id)
                 {
                     resetToDefaults();
+                    readPresetState (t);
                     applySnapshot (t.getChildWithName ("Snapshot"));
                     markPreset (t["name"].toString().isNotEmpty() ? t["name"].toString() : f.getFileNameWithoutExtension(), "Yours");
                     return true;

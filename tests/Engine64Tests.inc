@@ -146,7 +146,7 @@ namespace engine64test
     }
 
     /** Renders the session offline at 48 kHz into a 32-bit file (the plug-ins see every block on the way). */
-    static bool renderIt (te::Engine& engine, te::Edit& edit, const juce::File& out)
+    static bool renderIt (te::Engine& engine, te::Edit& edit, const juce::File& out, double length = seconds)
     {
         out.deleteFile();
         te::Renderer::Parameters p (edit);
@@ -156,7 +156,7 @@ namespace engine64test
         p.bitDepth = 32;
         p.sampleRateForAudio = rate;
         p.blockSizeForAudio = 512;
-        p.time = { 0_tp, te::TimePosition::fromSeconds (seconds) };
+        p.time = { 0_tp, te::TimePosition::fromSeconds (length) };
         p.canRenderInMono = false;
         p.checkNodesForAudio = false;
         p.mustRenderInMono = false;

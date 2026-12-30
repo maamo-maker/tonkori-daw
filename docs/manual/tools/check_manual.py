@@ -90,11 +90,11 @@ common = {'bypass', 'in', 'inOn', 'out', 'outOn'}
 ncontrols = 0
 blocks = {}
 for i, t in text.items():
-    for pid, body in re.findall(r'```fx (\S+)\n(.*?)```', t, re.S): blocks[pid] = body
+    for pid, body in re.findall(r'```fx (\S+)\n(.*?)```', t, re.S): blocks[pid] = blocks.get(pid, '') + '\n' + body      # (a section may have several tables)
 for p in fx:
     if not p['at']: bad.append(f"{p['name']} has no section"); continue
     if p['id'] not in blocks: bad.append(f"{p['name']} has no table of controls"); continue
-    rows = [[x.strip() for x in l.split('|')] for l in blocks[p['id']].strip().split('\n')]
+    rows = [[x.strip() for x in l.split('|')] for l in blocks[p['id']].strip().split('\n') if l.strip()]
     pats = [(re.compile('^(?:' + '|'.join(re.sub(r'[*?]', r'\\d+', re.escape(a.strip()).replace(r'\*', '*').replace(r'\?', '?')) for a in r[0].split(',')) + ')$'), r) for r in rows]
     hit = set()
     for q in p['params']:

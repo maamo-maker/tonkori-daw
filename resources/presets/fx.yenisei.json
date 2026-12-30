@@ -1,0 +1,152 @@
+{
+  "plugin": "fx.yenisei",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Your Sound Sings",
+      "category": "Starting Points",
+      "description": "Set Drone to your sound's own note: a wave picks its overtones one by one.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "start"
+      ],
+      "values": {
+        "style": 1,
+        "song": 0,
+        "wave": 116,
+        "cycle": 7,
+        "step": 5
+      }
+    },
+    {
+      "name": "Guitar with a Throat",
+      "category": "Guitars",
+      "description": "An open low A, overtones wandering slowly. Distortion before it helps.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "guitar",
+        "slow"
+      ],
+      "values": {
+        "style": 0,
+        "song": 0,
+        "wave": 84,
+        "cycle": 9,
+        "step": 2,
+        "drone": 45,
+        "glide": 200
+      }
+    },
+    {
+      "name": "Pad That Whistles",
+      "category": "Keys & Synths",
+      "description": "A wide chord in, a melody of harmonics out.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "pad",
+        "melody"
+      ],
+      "values": {
+        "style": 1,
+        "song": 0,
+        "wave": 104,
+        "cycle": 7,
+        "step": 8,
+        "drone": 48,
+        "focus": 70
+      }
+    },
+    {
+      "name": "Saw Bass, Open Vowels",
+      "category": "Bass",
+      "description": "An octave under, with a mouth that opens and shuts each bar.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "bass",
+        "growl"
+      ],
+      "values": {
+        "style": 2,
+        "song": 0,
+        "wave": 96,
+        "cycle": 3,
+        "step": 11,
+        "drone": 33,
+        "glide": 60
+      }
+    },
+    {
+      "name": "Drum Loop on Harmonics",
+      "category": "Drums",
+      "description": "Every hit rings a harmonic of A. Steps in sixteenths.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "drums",
+        "resonator"
+      ],
+      "values": {
+        "style": 1,
+        "song": 0,
+        "wave": 77,
+        "cycle": 3,
+        "step": 11,
+        "drone": 45,
+        "ladder": 3,
+        "glide": 6,
+        "focus": 45
+      }
+    },
+    {
+      "name": "Played from the Keys",
+      "category": "Creative",
+      "description": "Send it MIDI: your notes choose the overtones, Drone stays put.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "midi",
+        "keys"
+      ],
+      "values": {
+        "style": 1,
+        "song": 1,
+        "hold": 1,
+        "glide": 60
+      }
+    },
+    {
+      "name": "Galloping Noise",
+      "category": "Creative",
+      "description": "Wind or noise in, a horse going by.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "noise",
+        "rhythm"
+      ],
+      "values": {
+        "style": 4,
+        "song": 0,
+        "wave": 98,
+        "cycle": 7,
+        "step": 2,
+        "drone": 41,
+        "focus": 75
+      }
+    },
+    {
+      "name": "Wah That Counts",
+      "category": "Creative",
+      "description": "Automate Overtone from 6 to 13: a filter that clicks into tune.",
+      "basis": "Overtone singing as measured (Bergevin et al., eLife 2020; Bloothooft et al., JASA 1992); Tonkori's original set",
+      "tags": [
+        "wah",
+        "automation"
+      ],
+      "values": {
+        "style": 0,
+        "song": 2,
+        "overtone": 8,
+        "glide": 20,
+        "focus": 70
+      }
+    }
+  ]
+}

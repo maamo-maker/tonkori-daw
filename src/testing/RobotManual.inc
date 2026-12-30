@@ -246,7 +246,7 @@
             // a factory preset that does something, so the picture shows the plug-in at work
             const int n = (int) prs.size();
             int choose = n == 0 ? -1 : juce::jmin (n - 1, 1);
-            static const std::map<juce::String, juce::String> show { { "fx.preamps", "Warm Vocal, Class A" }, { "fx.kelvin", "Sun Surface Blaze" }, { "meter.loudness", "Streaming -14 LUFS" }, { "gen.function", "Pink Noise -20 dBFS" } };
+            static const std::map<juce::String, juce::String> show { { "fx.preamps", "Warm Vocal, Class A" }, { "fx.kelvin", "Sun Surface Blaze" }, { "meter.loudness", "Streaming -14 LUFS" }, { "gen.function", "Pink Noise -20 dBFS" }, { "note.nomos", "Wave and Answer" }, { "inst.yenisei", "Whistle on the River" } };
             if (auto it = show.find (i.id); it != show.end())
                 for (int k = 0; k < n; ++k) if (prs[k].getProperty ("name", {}).toString() == it->second) choose = k;
             for (auto* scheme : { "Paper", "Ink" })

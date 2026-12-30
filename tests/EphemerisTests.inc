@@ -162,6 +162,28 @@ namespace ephemeristest
                                                   + juce::String (after) + " after)");
         }
 
+        // ===== bypassed: the planets are silent, what sounds is let go, and the keys go through to the instrument
+        // (regression: Bypass did nothing here, the planets played on and the keys never arrived)
+        {
+            auto p = make();
+            set (*p, "year", 1.0f); set (*p, "ecc", 0.0f); set (*p, "lines", 8.0f); set (*p, "length", 2000.0f); set (*p, "exact", 1.0f);
+            const int off = (int) (1.0 * bar) / 512, on = (int) (2.0 * bar) / 512;
+            const auto out = run (*p, (int) (3.0 * bar), { { 0, 62 }, { (int) (1.5 * bar), 70 }, { (int) (1.6 * bar), -70 }, { (int) (1.8 * bar), -62 } }, 512, [&] (int b)
+            {
+                if (b == off) set (*p, "bypass", 1.0f);
+                if (b == on) set (*p, "bypass", 0.0f);
+            });
+            int planets = 0, keys = 0, sounding = 0;
+            for (auto& e : out)
+            {
+                if (e.at < off * 512) sounding += e.on ? 1 : -1;
+                else if (e.at < on * 512) { if (e.on) { if (e.note == 70) ++keys; else ++planets; } else if (e.note == 62 && e.at < (off + 1) * 512) sounding = 0; }
+                else if (e.on) ++planets;
+            }
+            check (planets == 0 && keys == 1 && sounding == 0, "Ephemeris: bypassed, the planets are silent, their notes are let go and the keys go through (" + juce::String (planets) + " planet notes, "
+                                                                   + juce::String (keys) + " key, " + juce::String (sounding) + " left sounding)");
+        }
+
         // ===== every note let go; the audio untouched; a minute of random settings and keys allocates nothing
         {
             auto p = make();

@@ -21,10 +21,20 @@ void MainComponent::installMiniatureHooks()
         safe->statusBar.flashMessage (said);
         return said;
     };
+    tonkori::fx::writeNotesHook() = [safe = juce::Component::SafePointer<MainComponent> (this)]
+        (tonkori::fx::Processor& p, const std::vector<tonkori::fx::WrittenNote>& notes, double start, double length, const juce::String& name) -> juce::String
+    {
+        if (safe == nullptr || safe->edit == nullptr) return {};
+        juce::String said;
+        tonkori::lift::write (*safe->edit, p, notes, start, length, name, said);
+        safe->statusBar.flashMessage (said);
+        return said;
+    };
 }
 
 void MainComponent::removeMiniatureHooks()
 {
     tonkori::fx::undoStepHook() = nullptr;
     tonkori::fx::liftToTimelineHook() = nullptr;
+    tonkori::fx::writeNotesHook() = nullptr;
 }
