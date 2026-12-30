@@ -244,3 +244,16 @@ jobs:
           "$APP/Contents/MacOS/Tonkori DAW" --robot spectral dir="$PWD/robot-spectral" > robot-spectral.log 2>&1 || true
           grep -aE "PASS|FAIL|done:|on the screen" robot-spectral.log
           grep -aqE "robot spectral done: .* 0 failed" robot-spectral.log
+
+      - name: Before (the picture as it was, 24-bit pixels), to see that this is what was wrong
+        if: always()
+        run: |
+          python3 - <<'PY'
+          p='src/ui/SpectralWindow.h'; s=open(p).read()
+          for a,b in [("juce::Image image (juce::Image::ARGB, a.w, a.h, true);","juce::Image image (juce::Image::RGB, a.w, a.h, true);"),("std::array<juce::PixelARGB, 256> ink;","std::array<juce::PixelRGB, 256> ink;"),("ink[(size_t) i] = c.withAlpha (1.0f).getPixelARGB();","ink[(size_t) i].setARGB (255, c.getRed(), c.getGreen(), c.getBlue());"),("reinterpret_cast<juce::PixelARGB*>","reinterpret_cast<juce::PixelRGB*>")]:
+              assert s.count(a)==1; s=s.replace(a,b)
+          open(p,'w').write(s)
+          PY
+          cmake --build build --config Release --target TonkoriSelfTest -j 4 > before.log 2>&1 || tail -20 before.log
+          T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
+          TONKORI_ONLY=246 "$T" 2>&1 | grep -aE "^  (PASS|FAIL)" || true
