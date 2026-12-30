@@ -149,4 +149,35 @@ namespace frequencycolourtest
         }
         if (auto* q = ui::findPalette (was)) ui::applyPalette (*q);
     }
+
+    /** Letters past plain ASCII in the windows (30 Dec: a reversed clip's arrow, a stretched one's, and the dots in the fade editor were
+        drawn as rubbish, being read letter by letter). In the source a text with such letters says that it is UTF-8. */
+    static void letterTests()
+    {
+        juce::StringArray wrong; int files = 0; const juce::File src = juce::File (TONKORI_SOURCE_DIR).getChildFile ("src");
+        // (these keep theirs as UTF-8 for the C++ library, or say so where they are drawn)
+        const juce::StringArray apart { "src/llm/library/helper/main.cpp", "src/speech/Transcript.h", "src/speech/Recognizer.cpp", "src/music/ScorePdf.h", "src/ui/LicencesPanel.h", "src/ui/Mixer.cpp" };
+        for (auto& f : src.findChildFiles (juce::File::findFiles, true, "*.h;*.cpp;*.inc;*.mm"))
+        {
+            const auto path = f.getRelativePathFrom (src.getParentDirectory()).replaceCharacter ('\\', '/'); if (path.startsWith ("src/vendor/") || apart.contains (path)) continue;
+            juce::StringArray lines; lines.addLines (f.loadFileAsString()); ++files; bool comment = false;
+            for (int n = 0; n < lines.size(); ++n)
+            {
+                const auto t = lines[n].toStdString(); bool in = false, odd = false; std::string code;
+                for (size_t i = 0; i < t.size(); ++i)
+                {
+                    if (comment) { if (t.compare (i, 2, "*/") == 0) { comment = false; ++i; } continue; }
+                    if (! in && t.compare (i, 2, "//") == 0) break;
+                    if (! in && t.compare (i, 2, "/*") == 0) { comment = true; ++i; continue; }
+                    code += t[i];
+                    if (! in && t[i] == '\'') { while (++i < t.size() && t[i] != '\'') if (t[i] == '\\') ++i; continue; }
+                    if (in && t[i] == '\\') { if (i + 2 < t.size() && t[i + 1] == 'x' && juce::CharacterFunctions::getHexDigitValue ((juce::juce_wchar) (unsigned char) t[i + 2]) >= 8 && i + 3 < t.size() && std::isxdigit ((unsigned char) t[i + 3])) odd = true; ++i; continue; }
+                    if (t[i] == '"') in = ! in; else if (in && (unsigned char) t[i] > 127) odd = true;
+                }
+                if (odd && code.find ("UTF8") == std::string::npos && code.find ("utf8") == std::string::npos && code.find ("std::string") == std::string::npos && (n == 0 || (! lines[n - 1].contains ("UTF8") && ! lines[n - 1].contains ("utf8")))) wrong.add (path + ":" + juce::String (n + 1));
+            }
+        }
+        check (files > 300 && wrong.isEmpty(), "Letters past ASCII: every text with one says it is UTF-8 (" + juce::String (files) + " files)" + everyplugintest::list (wrong, 4000));
+        check (tonkori::mpe::isKnownController (juce::String::fromUTF8 ("Jou\xc3\xa9 Play")), "MPE: a controller is known by a name with an accent in it");
+    }
 }

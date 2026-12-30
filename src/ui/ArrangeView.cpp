@@ -3821,17 +3821,17 @@ private:
             g.setFont (font (11.0f, true));
             juce::String title = c.getName();
             if (muted) title = "(muted) " + title;
-            if (ac && ac->getIsReversed()) title = "\xe2\x97\x80 " + title;       // ◀
+            if (ac && ac->getIsReversed()) title = juce::String::fromUTF8 ("\xe2\x97\x80 ") + title;       // ◀
             if (ac && ! fades::areFadesOn (*ac)) title += "   fades off";
             if (ac && tonkori::stretch::isStretched (*ac))
             {
-                title += "   \xe2\x86\x94 " + juce::String (tonkori::stretch::getPercent (*ac), 1) + " %";      // ↔
+                title += juce::String::fromUTF8 ("   \xe2\x86\x94 ") + juce::String (tonkori::stretch::getPercent (*ac), 1) + " %";      // ↔
                 if (std::abs (ac->getPitchChange()) > 1e-4f)
                     title += "  " + juce::String (ac->getPitchChange() > 0 ? "+" : "") + juce::String (ac->getPitchChange(), 2) + " st";
             }
             if (c.state.hasProperty (tonkori::takes::fromLaneProp) && ! isTake)
                 title += "   take " + c.state.getProperty (tonkori::takes::fromLaneProp).toString();
-            if (tonkori::clipgroups::idOf (c).isNotEmpty()) title = "\xe2\x96\xa3 " + title;      // ▣ in a clip group
+            if (tonkori::clipgroups::idOf (c).isNotEmpty()) title = juce::String::fromUTF8 ("\xe2\x96\xa3 ") + title;      // ▣ in a clip group
             g.drawText (title, header.reduced (5, 0).toNearestInt(), juce::Justification::centredLeft, true);
             wave = r.withTrimmedTop (15.0f);
         }
@@ -4007,7 +4007,9 @@ private:
         if (vs.waveMode != spectral::Mode::trackColour && vs.spectralCache != nullptr)
         {
             const bool made = c.usesTimeStretchedProxy() || c.getIsReversed();
-            auto an = vs.spectralCache->get (made ? picked.file : c.getOriginalFile(), made);
+            // (the made file is asked for once it is whole. Asked for while it was being written there was nothing yet, and with no reason
+            // to draw the clip again its colours never came)
+            auto an = ! made || thumb->isFullyLoaded() ? vs.spectralCache->get (made ? picked.file : c.getOriginalFile(), made) : nullptr;
             double asLast = 1.0;
             if (made)
             {

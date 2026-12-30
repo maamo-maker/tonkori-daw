@@ -25,6 +25,7 @@ What you hear is the new sound as soon as it is made. A line at the bottom right
 | Off | The region does nothing until you switch it on again |
 | Delete | Takes the region away. So does the [[Delete]] key |
 | Sharp in time, Balanced, Sharp in pitch | How the sound is taken apart: short for clicks and attacks, long for tones close together |
+| Colours | Each pitch in the colour it has on the waveforms, from blue for sub-bass to white for air; the louder, the stronger. The strip beside the scale is the key. Off: the scheme's own ink. The window opens as you left it |
 | Before | Shows the picture of the recording as it was. What you hear does not change |
 
 ## In the picture

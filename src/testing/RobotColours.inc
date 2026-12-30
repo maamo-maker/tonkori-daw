@@ -36,14 +36,15 @@
         },
         [clipAt] { return clipAt (0) != nullptr && clipAt (1) != nullptr && clipAt (2) != nullptr ? juce::String() : juce::String ("no clips"); }, 9000);
     S ("Colours of the sound: each clip has them where the sound now lies", [this] { mc.view->changed(); },
-        [clipAt, regionAt]
+        [this, clipAt, regionAt]
         {
             juce::String wrong; const double low = 2.0, high = 5.0;
+            if (auto canvases = allById ("arrange.canvas"); ! canvases.isEmpty()) { const auto shot = canvases.getFirst()->createComponentSnapshot (canvases.getFirst()->getLocalBounds(), true, 1.0f); juce::FileOutputStream o (opt.dir.getChildFile ("colours.png")); if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (shot, o); } }
             const char* names[] { "as it is", "reversed", "stretched" };
             for (int i = 0; i < 3; ++i)
             {
                 const double a = regionAt (i, 0.25), b = regionAt (i, 0.75), wantA = i == 1 ? high : low, wantB = i == 1 ? low : high;
-                if (std::abs (a - wantA) > 0.6 || std::abs (b - wantB) > 0.6) wrong << names[i] << ": regions " << juce::String (a, 1) << " and " << juce::String (b, 1) << ", not " << juce::String (wantA, 0) << " and " << juce::String (wantB, 0) << (clipAt (i) != nullptr && clipAt (i)->usesTimeStretchedProxy() ? " (from the file made for it); " : "; ");
+                if (std::abs (a - wantA) > 0.6 || std::abs (b - wantB) > 0.6) wrong << names[i] << ": regions " << juce::String (a, 1) << " and " << juce::String (b, 1) << ", not " << juce::String (wantA, 0) << " and " << juce::String (wantB, 0) << (clipAt (i) != nullptr && clipAt (i)->usesTimeStretchedProxy() ? " (from the file made for it)" : "") << (clipAt (i) != nullptr ? " drawn from " + clipAt (i)->getPlaybackFile().getFile().getFileName() + (clipAt (i)->getPlaybackFile().getFile().existsAsFile() ? "" : ", which is not there") : juce::String()) << "; ";
             }
             return wrong;
         }, 2500);

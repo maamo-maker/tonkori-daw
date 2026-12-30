@@ -1692,6 +1692,7 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[252] Frequency colours: in every plug-in's spectrum and history, the goniometers, the meter bridge" << std::endl;
                 frequencycolourtest::tests (engine, dir);
+                frequencycolourtest::letterTests();
             }
             if (all || only.contains ("166"))
             {
