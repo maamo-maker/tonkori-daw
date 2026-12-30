@@ -1,0 +1,275 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_TracktionNodePlayer.h b/modules/tracktion_engine/playback/graph/tracktion_TracktionNodePlayer.h
+index e49b60d..a164c13 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_TracktionNodePlayer.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_TracktionNodePlayer.h
+@@ -48,6 +48,12 @@ public:
+         nodePlayer.setNode (std::move (node), sampleRate, blockSize);
+     }
+ 
++    /** Tonkori (patch 0046): @see tracktion::graph::LockFreeMultiThreadedNodePlayer::setPlaysLive */
++    void setPlaysLive (bool shouldBeLive)
++    {
++        nodePlayer.setPlaysLive (shouldBeLive);
++    }
++
+     /** Sets the number of threads to use for rendering.
+         This can be 0 in which case only the process calling thread will be used for processing.
+         N.B. this will pause processing whilst updating the threads so there will be a gap in the audio.
+diff --git a/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp b/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
+index 1ce6252..65e28db 100644
+--- a/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
++++ b/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
+@@ -38,6 +38,12 @@ namespace EditPlaybackContextInternal
+         return useAudioWorkgroup;
+     }
+ 
++    inline bool& getRealtimeThreadsFlag()       // Tonkori (patch 0046)
++    {
++        static bool useRealtimeThreads = true;
++        return useRealtimeThreads;
++    }
++
+     inline juce::AudioWorkgroup getAudioWorkgroupIfEnabled (Engine& e)
+     {
+         if (! getAudioWorkgroupFlag())
+@@ -186,6 +192,7 @@ struct EditPlaybackContext::NodePlaybackContext
+                #endif
+             };
+ 
++        player.setPlaysLive (EditPlaybackContextInternal::getRealtimeThreadsFlag());         // Tonkori (patch 0046)
+         setNumThreads (numThreads);
+         player.enablePooledMemoryAllocations (EditPlaybackContextInternal::getPooledMemoryFlag());
+         player.enableNodeMemorySharing (EditPlaybackContextInternal::getNodeMemorySharingFlag());
+@@ -1452,6 +1459,11 @@ void EditPlaybackContext::enableAudioWorkgroup (bool enable)
+     EditPlaybackContextInternal::getAudioWorkgroupFlag() = enable;
+ }
+ 
++void EditPlaybackContext::enableRealtimeThreads (bool enable)
++{
++    EditPlaybackContextInternal::getRealtimeThreadsFlag() = enable;
++}
++
+ int EditPlaybackContext::getNumActivelyRecordingDevices() const
+ {
+     return activelyRecordingInputDevices.load (std::memory_order_acquire);
+diff --git a/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.h b/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.h
+index 689d405..a8f5a6c 100644
+--- a/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.h
++++ b/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.h
+@@ -175,6 +175,11 @@ public:
+     */
+     static void enableAudioWorkgroup (bool);
+ 
++    /** Tonkori (patch 0046): whether the threads that help the sound card's own are real-time ones, where the system has
++        them. On unless turned off; for the contexts made after the call.
++    */
++    static void enableRealtimeThreads (bool);
++
+     /** @internal */
+     int getNumActivelyRecordingDevices() const;
+     /** @internal */
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
+index 34e74fe..6dd3589 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.cpp
+@@ -206,11 +206,18 @@ std::unique_ptr<NodeGraph> LockFreeMultiThreadedNodePlayer::prepareToPlay (std::
+     // Tonkori (patch 0044): only for the first graph, or the first after clearNode(), which makes its threads itself. This took the
+     // lock that process() tries, though the threads were all there, each time the session was built again as it played;
+     // a block that came at that moment was left out whole, cut off in mid-wave
++    // (patch 0046) Real-time threads are told how long a block is: they were made for the last format, or for the 512 samples at
++    // 44.1 kHz a player starts with, whatever the sound card's. Nothing plays yet, so they are made again
++    const bool newFormat = sampleRate.exchange (sampleRateToUse, std::memory_order_acq_rel) != sampleRateToUse;
++    const bool newBlock  = blockSize.exchange (blockSizeToUse, std::memory_order_acq_rel) != blockSizeToUse;
++
+     if (lastGraphPosted == nullptr)
+-        createThreads();
++    {
++        if (live && (newFormat || newBlock))
++            clearThreads();
+ 
+-    sampleRate.store (sampleRateToUse, std::memory_order_release);
+-    blockSize.store (blockSizeToUse, std::memory_order_release);;
++        createThreads();
++    }
+ 
+     if (! useCurrentAudioBufferPool)
+         return node_player_utils::prepareToPlay (std::move (node), oldGraph,
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h
+index d1a8168..d6921a3 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_LockFreeMultiThreadedNodePlayer.h
+@@ -231,6 +231,11 @@ public:
+     */
+     void setNumThreads (size_t);
+ 
++    /** Tonkori (patch 0046): says that this player plays to the sound card, block by block in time, so that its threads
++        are real-time ones where the system has them. Call before setNumThreads(). A render leaves it off. */
++    void setPlaysLive (bool shouldBeLive)       { live = shouldBeLive; }
++    bool playsLive() const                      { return live; }
++
+     /** Sets the Node to process. */
+     void setNode (std::unique_ptr<Node>);
+ 
+@@ -294,6 +299,7 @@ private:
+     RealTimeSpinLock processMutex;
+     std::unique_ptr<ThreadPool> threadPool;
+     juce::AudioWorkgroup audioWorkgroup;
++    std::atomic<bool> live { false };           // Tonkori (patch 0046)
+ 
+     LockFreeObject<PreparedNode> preparedNodeObject;
+     Node* rootNode = nullptr;
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_NodePlayerThreadPools.cpp b/modules/tracktion_graph/tracktion_graph/tracktion_NodePlayerThreadPools.cpp
+index 489942b..f55e388 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_NodePlayerThreadPools.cpp
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_NodePlayerThreadPools.cpp
+@@ -28,6 +28,28 @@ namespace
+         tracktion::core::pause();
+         tracktion::core::pause();
+     }
++
++    /** Tonkori (patch 0046): a thread of a pool, which gives itself its priority as it starts.
++        The real-time one was asked for by whoever made the pool, for itself: on a Mac the interface's thread became
++        real-time, ahead of the threads that make the sound, and those never did. It is for the pool that plays to the
++        sound card alone: a render's threads work without a pause, and would take the processor from what is playing. */
++    template<typename Run>
++    std::thread startPoolThread (LockFreeMultiThreadedNodePlayer& player, Run run)
++    {
++        const auto rtOpts = juce::Thread::RealtimeOptions()
++                                .withPriority (10)
++                                .withApproximateAudioProcessingTime (player.getBlockSize(), player.getSampleRate());
++
++        return std::thread ([run, rtOpts, live = player.playsLive()]
++        {
++            setCurrentThreadPriority (10);
++
++            if (live)
++                tryToUpgradeCurrentThreadToRealtime (rtOpts);
++
++            run();
++        });
++    }
+ }
+ 
+ 
+@@ -48,16 +70,8 @@ struct ThreadPoolCV : public LockFreeMultiThreadedNodePlayer::ThreadPool
+         resetExitSignal();
+         workgroup = workgroupToUse;
+ 
+-        const auto rtOpts = juce::Thread::RealtimeOptions()
+-                      .withPriority (10)
+-                      .withApproximateAudioProcessingTime (player.getBlockSize(), player.getSampleRate());
+-
+         for (size_t i = 0; i < numThreads; ++i)
+-        {
+-            threads.emplace_back ([this] { runThread(); });
+-            setThreadPriority (threads.back(), 10);
+-            tryToUpgradeCurrentThreadToRealtime (rtOpts);
+-        }
++            threads.push_back (startPoolThread (player, [this] { runThread(); }));
+     }
+ 
+     void clearThreads() override
+@@ -183,16 +197,8 @@ struct ThreadPoolRT : public LockFreeMultiThreadedNodePlayer::ThreadPool
+         resetExitSignal();
+         workgroup = workgroupToUse;
+ 
+-        const auto rtOpts = juce::Thread::RealtimeOptions()
+-                      .withPriority (10)
+-                      .withApproximateAudioProcessingTime (player.getBlockSize(), player.getSampleRate());
+-
+         for (size_t i = 0; i < numThreads; ++i)
+-        {
+-            threads.emplace_back ([this] { runThread(); });
+-            setThreadPriority (threads.back(), 10);
+-            tryToUpgradeCurrentThreadToRealtime (rtOpts);
+-        }
++            threads.push_back (startPoolThread (player, [this] { runThread(); }));
+     }
+ 
+     void clearThreads() override
+@@ -293,16 +299,8 @@ struct ThreadPoolHybrid : public LockFreeMultiThreadedNodePlayer::ThreadPool
+         resetExitSignal();
+         workgroup = workgroupToUse;
+ 
+-        const auto rtOpts = juce::Thread::RealtimeOptions()
+-                              .withPriority (10)
+-                              .withApproximateAudioProcessingTime (player.getBlockSize(), player.getSampleRate());
+-
+         for (size_t i = 0; i < numThreads; ++i)
+-        {
+-            threads.emplace_back ([this] { runThread(); });
+-            setThreadPriority (threads.back(), 10);
+-            tryToUpgradeCurrentThreadToRealtime (rtOpts);
+-        }
++            threads.push_back (startPoolThread (player, [this] { runThread(); }));
+     }
+ 
+     void clearThreads() override
+@@ -449,16 +447,8 @@ struct ThreadPoolSem : public LockFreeMultiThreadedNodePlayer::ThreadPool
+         semaphore = std::make_unique<SemaphoreType> ((int) numThreads);
+         workgroup = workgroupToUse;
+ 
+-        const auto rtOpts = juce::Thread::RealtimeOptions()
+-                      .withPriority (10)
+-                      .withApproximateAudioProcessingTime (player.getBlockSize(), player.getSampleRate());
+-
+         for (size_t i = 0; i < numThreads; ++i)
+-        {
+-            threads.emplace_back ([this] { runThread(); });
+-            setThreadPriority (threads.back(), 10);
+-            tryToUpgradeCurrentThreadToRealtime (rtOpts);
+-        }
++            threads.push_back (startPoolThread (player, [this] { runThread(); }));
+     }
+ 
+     void clearThreads() override
+@@ -556,16 +546,8 @@ struct ThreadPoolSemHybrid : public LockFreeMultiThreadedNodePlayer::ThreadPool
+         semaphore = std::make_unique<SemaphoreType> ((int) numThreads);
+         workgroup = workgroupToUse;
+ 
+-        const auto rtOpts = juce::Thread::RealtimeOptions()
+-                      .withPriority (10)
+-                      .withApproximateAudioProcessingTime (player.getBlockSize(), player.getSampleRate());
+-
+         for (size_t i = 0; i < numThreads; ++i)
+-        {
+-            threads.emplace_back ([this] { runThread(); });
+-            setThreadPriority (threads.back(), 10);
+-            tryToUpgradeCurrentThreadToRealtime (rtOpts);
+-        }
++            threads.push_back (startPoolThread (player, [this] { runThread(); }));
+     }
+ 
+     void clearThreads() override
+diff --git a/modules/tracktion_graph/utilities/tracktion_Threads.cpp b/modules/tracktion_graph/utilities/tracktion_Threads.cpp
+index 497adb3..04fc437 100644
+--- a/modules/tracktion_graph/utilities/tracktion_Threads.cpp
++++ b/modules/tracktion_graph/utilities/tracktion_Threads.cpp
+@@ -118,4 +118,13 @@ bool setThreadPriority (std::thread& t, int priority)
+     return setThreadPriority (t.native_handle(), priority);
+ }
+ 
++bool setCurrentThreadPriority (int priority)
++{
++   #ifdef _WIN32
++    return setThreadPriority (GetCurrentThread(), priority);
++   #else
++    return setThreadPriority (pthread_self(), priority);
++   #endif
++}
++
+ } // namespace tracktion::inline graph
+diff --git a/modules/tracktion_graph/utilities/tracktion_Threads.h b/modules/tracktion_graph/utilities/tracktion_Threads.h
+index 1517e22..17fa540 100644
+--- a/modules/tracktion_graph/utilities/tracktion_Threads.h
++++ b/modules/tracktion_graph/utilities/tracktion_Threads.h
+@@ -21,6 +21,9 @@ namespace tracktion::inline graph {
+ */
+ bool setThreadPriority (std::thread&, int priority);
+ 
++/** Tonkori (patch 0046): the same for the calling thread. */
++bool setCurrentThreadPriority (int priority);
++
+ /** Tries to upgrade the current thread to realtime priority. */
+ bool tryToUpgradeCurrentThreadToRealtime (const juce::Thread::RealtimeOptions&);
+ 
