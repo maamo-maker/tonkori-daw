@@ -5,6 +5,9 @@ name: Tonkori Immersive soak (macOS)
 # (30 unless said), with no dropout and no growth in memory; then the CPU use of 128 objects. The pull requests' own
 # run plays it for 1 minute. Runs on a push to the branch "soak", or by hand: Actions > Tonkori Immersive soak (macOS)
 # > Run workflow, with the minutes.
+#
+# By hand it can measure priority instead (what: priority): self-test groups 246 and 247, the same session played with the
+# engine's helper threads as they were, as ordinary threads and as they are now, three times each, while the interface draws.
 
 on:
   push:
@@ -15,6 +18,10 @@ on:
         description: "How long the soak plays, in minutes"
         required: false
         default: "30"
+      what:
+        description: "soak, or priority (who gets the processor first)"
+        required: false
+        default: "soak"
 
 permissions:
   contents: read
@@ -56,7 +63,23 @@ jobs:
       - name: Build the self-test
         run: cmake --build build --config Release --target TonkoriSelfTest -j 4
 
+      - name: Priority, measured (groups 246 and 247)
+        if: github.event.inputs.what == 'priority'
+        timeout-minutes: 60
+        run: |
+          T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
+          echo "On $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) cores" | tee soak.txt
+          TONKORI_ONLY=246 "$T" 2>&1 | grep -E "Priority|Helpers|PASS|FAIL" | tee -a soak.txt
+          for objects in 16 48; do
+            for round in 1 2 3; do
+              for way in now ordinary was; do
+                TONKORI_ONLY=247 TONKORI_PRIORITY=$way TONKORI_PRIORITY_OBJECTS=$objects "$T" 2>&1 | grep -E "PRIORITY|FAIL" | sed "s/^/$objects objects, round $round: /" | tee -a soak.txt
+              done
+            done
+          done
+
       - name: Soak (group 79)
+        if: github.event.inputs.what != 'priority'
         timeout-minutes: 180
         run: |
           T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
