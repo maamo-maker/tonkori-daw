@@ -20,6 +20,7 @@ namespace tonkori::notes
 
         int getNumChannels() const        { return source->getNumChannels(); }
         juce::int64 getNumSamples() const { return source->getNumSamples(); }
+        double getRate() const            { return source->getRate(); }
         const std::vector<Range>& where() const { return ranges; }
 
         /** Not for the audio thread: it may wait for the disk. Outside is silence. */

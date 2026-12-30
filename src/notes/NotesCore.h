@@ -9,11 +9,12 @@
 #include <rubberband/rubberband/RubberBandStretcher.h>
 #include "util/Crew.h"
 #include "notes/EditedAudio.h"
+#include <set>
 
 /*  Tonkori Notes: the engine behind the note editor (no UI, no plug-in code; tested headless).
 
     Analysis
-      Pitch: YIN (de Cheveigne & Kawahara 2002) on 2048-sample windows every 256 samples,
+      Pitch: YIN (de Cheveigne & Kawahara 2002) on windows of 43 ms every 5 ms (2048 and 256 samples at 48 kHz),
         difference function computed by FFT, parabolic refinement, voicing from the
         aperiodicity and level, median smoothing and octave-jump repair. Range 50-1500 Hz.
       Notes: voiced runs split where the pitch settles on a new value or the level re-attacks;
@@ -32,7 +33,11 @@
 
 namespace tonkori::notes
 {
-    constexpr int hop = 256, window = 2048;
+    constexpr int hop = 256, window = 2048;              // at 44.1 and 48 kHz
+
+    /** So many times that at a higher rate, so that a frame is as long in time at every rate and the same notes are found. (It was
+        256 and 2048 samples whatever the rate: at 96 kHz nothing under 94 Hz was a note, at 192 nothing under 188.) */
+    inline int spread (double sampleRate) { return sampleRate <= 50000.0 ? 1 : sampleRate <= 100000.0 ? 2 : sampleRate <= 200000.0 ? 4 : 8; }
 
     inline double hzToMidi (double hz)  { return 69.0 + 12.0 * std::log2 (hz / 440.0); }
     inline double midiToHz (double m)   { return 440.0 * std::pow (2.0, (m - 69.0) / 12.0); }
@@ -78,23 +83,26 @@ namespace tonkori::notes
     {
         double sampleRate = 48000;
         juce::int64 numSamples = 0;
+        int hop = notes::hop, window = notes::window;
         std::vector<PitchFrame> frames;          // one per hop
 
         double frameTime (int i) const          { return (i * hop + window / 2) / sampleRate; }
         int frameAt (double t) const            { return juce::jlimit (0, juce::jmax (0, (int) frames.size() - 1), (int) std::round ((t * sampleRate - window / 2) / hop)); }
     };
 
-    /** One YIN pitch estimate over `window` samples; all memory is allocated up front, so it is
+    /** One YIN pitch estimate over a frame of `size()` samples; all memory is allocated up front, so it is
         safe on the audio thread (live correction) as well as in offline analysis. */
     class FramePitch
     {
     public:
         explicit FramePitch (double sampleRate)
-            : fs (sampleRate), fft (fftOrder),
+            : fs (sampleRate), window (notes::window * spread (sampleRate)), fftOrder (12 + (int) std::log2 (spread (sampleRate))), fftSize (1 << fftOrder), fft (fftOrder),
               spec ((size_t) fftSize), tmp ((size_t) fftSize), ref ((size_t) fftSize),
               d (window / 2), cm (window / 2), energy ((size_t) window + 1),
               minLag ((int) std::floor (sampleRate / 1500.0)), maxLag (juce::jmin (window / 2 - 1, (int) std::ceil (sampleRate / 50.0)))
         {}
+
+        int size() const noexcept { return window; }
 
         /** Fills level (dB), midi (0 = unvoiced) and confidence for the frame starting at w. */
         void analyse (const float* w, float& levelDb, float& midi, float& confidence) noexcept
@@ -158,8 +166,8 @@ namespace tonkori::notes
         }
 
     private:
-        static constexpr int fftOrder = 12, fftSize = 1 << fftOrder;   // 4096 >= 2 * window
         double fs;
+        const int window, fftOrder, fftSize;                            // fftSize is twice the window: 4096 at 48 kHz
         juce::dsp::FFT fft;
         std::vector<std::complex<float>> spec, tmp, ref;
         std::vector<float> d, cm, energy;
@@ -190,6 +198,9 @@ namespace tonkori::notes
         a = {};
         a.sampleRate = fs;
         a.numSamples = n;
+        a.hop = notes::hop * spread (fs);
+        a.window = notes::window * spread (fs);
+        const int hop = a.hop, window = a.window;
         const int numFrames = (int) juce::jmax ((juce::int64) 0, (n - window) / hop + 1);
         a.frames.resize ((size_t) numFrames);
         const int parts = crew != nullptr ? crew->size() : 1, stretch = 512;       // frames read at a time (2.7 s at 48 kHz)
@@ -212,6 +223,16 @@ namespace tonkori::notes
                     double e = 0;
                     for (int i = 0; i < hop; ++i) e += (double) c[i] * c[i];
                     fr.fineDb = (float) (10.0 * std::log10 (e / hop + 1.0e-12));
+                    // of a note whose period is longer than that, over one whole period: over less, it goes up and down with each beat of
+                    // it (which was taken for the note being played again: a low E came out as fifteen)
+                    const int period = fr.midi > 0 ? juce::jmin (window, (int) std::lround (fs / midiToHz (fr.midi))) : 0;
+                    if (period > hop)
+                    {
+                        const auto* q = w + window / 2 - period / 2;
+                        e = 0;
+                        for (int i = 0; i < period; ++i) e += (double) q[i] * q[i];
+                        fr.fineDb = (float) (10.0 * std::log10 (e / period + 1.0e-12));
+                    }
                 }
             };
             if (crew != nullptr) crew->run (parts, part); else part (0);
@@ -292,7 +313,7 @@ namespace tonkori::notes
         std::vector<Note> notes;
         const auto& fr = a.frames;
         const int n = (int) fr.size();
-        const double frameSec = hop / a.sampleRate;
+        const double frameSec = a.hop / a.sampleRate;
         const int minFrames = juce::jmax (3, (int) std::round (0.06 / frameSec));
         const int look = juce::jmax (2, (int) std::round (0.04 / frameSec));
         const int half = juce::jmax (2, (int) std::round (0.09 / frameSec));
@@ -425,7 +446,7 @@ namespace tonkori::notes
         const int s = note.firstFrame, e = note.lastFrame + 1, len = juce::jmax (0, e - s);
         drift.assign ((size_t) len, 0.0f);
         modulation.assign ((size_t) len, 0.0f);
-        const int half = juce::jmax (1, (int) std::round (0.06 * a.sampleRate / hop));   // ~120 ms moving average: < 4 Hz
+        const int half = juce::jmax (1, (int) std::round (0.06 * a.sampleRate / a.hop));   // ~120 ms moving average: < 4 Hz
         for (int i = 0; i < len; ++i)
         {
             double sum = 0; int cnt = 0;
@@ -474,14 +495,25 @@ namespace tonkori::notes
     };
 
     /** Correct pitch: move each note's centre toward the nearest scale pitch (amount 0-1) and
-        straighten its drift (driftAmount = 1 - straighten). Modulation (vibrato) is kept. */
-    inline void correctPitch (std::vector<Note>& notes, const Scale& scale, double centreAmount, double straighten, const std::vector<int>& which = {})
+        straighten its drift (driftAmount = 1 - straighten). Modulation (vibrato) is kept. With the analysis given, a note this
+        would not change (within half a cent of its pitch, and drifting by less than 2 cents) is left as it is: what is not edited
+        is played bit for bit, and takes no time to make. */
+    inline void correctPitch (std::vector<Note>& notes, const Scale& scale, double centreAmount, double straighten, const std::vector<int>& which = {},
+                              const Analysis* a = nullptr)
     {
+        std::vector<float> drift, modulation;
         for (size_t i = 0; i < notes.size(); ++i)
         {
             if (! which.empty() && std::find (which.begin(), which.end(), (int) i) == which.end()) continue;
             auto& n = notes[i];
             const double target = scale.snap (n.centre + n.pitchOffset);
+            if (a != nullptr && ! n.edited() && std::abs (target - n.centre) * centreAmount < 0.005)
+            {
+                decompose (*a, n, drift, modulation);
+                float most = 0.0f;
+                for (auto v : drift) most = juce::jmax (most, std::abs (v));
+                if (most * std::abs (straighten) < 0.02) continue;
+            }
             n.pitchOffset += (target - (n.centre + n.pitchOffset)) * centreAmount;
             n.driftAmount = juce::jlimit (0.0, 2.0, 1.0 - straighten);
         }
@@ -512,7 +544,9 @@ namespace tonkori::notes
         const int f = a.frameAt (t);
         left.end = t; left.lastFrame = juce::jmax (left.firstFrame, f - 1);
         right.start = t; right.firstFrame = juce::jmin (right.lastFrame, f);
-        left.newStart = n.newStart; left.newEnd = -1; right.newStart = -1; right.newEnd = n.newEnd;
+        // in a note that was moved, the place it is split at has moved with it
+        const double moved = n.timeEdited() ? n.editedStart() + (t - n.start) * (n.editedEnd() - n.editedStart()) / (n.end - n.start) : -1.0;
+        left.newStart = n.newStart; left.newEnd = moved; right.newStart = moved; right.newEnd = n.newEnd;
         auto centreOf = [&] (const Note& x)
         {
             std::vector<float> v;
@@ -540,6 +574,22 @@ namespace tonkori::notes
         notes[i] = n;
         notes.erase (notes.begin() + (long) i + 1);
         return true;
+    }
+
+    /** A selection is places in the list: they follow their notes when note `at` is split (both halves are selected if it was)
+        or merged with the next one (selected if either was). */
+    inline void followSplit (std::set<int>& selection, int at)
+    {
+        std::set<int> s;
+        for (int i : selection) { s.insert (i > at ? i + 1 : i); if (i == at) s.insert (i + 1); }
+        selection = std::move (s);
+    }
+
+    inline void followMerge (std::set<int>& selection, int at)
+    {
+        std::set<int> s;
+        for (int i : selection) s.insert (i > at ? i - 1 : i);
+        selection = std::move (s);
     }
 
     //==============================================================================
@@ -573,7 +623,7 @@ namespace tonkori::notes
             }
         }
         // glide between edited and unedited neighbours over ~25 ms instead of jumping
-        const int ramp = juce::jmax (1, (int) std::round (0.025 * a.sampleRate / hop));
+        const int ramp = juce::jmax (1, (int) std::round (0.025 * a.sampleRate / a.hop));
         std::vector<float> s = p.shift;
         for (size_t f = 0; f < n; ++f)
             if (! owned[f])
@@ -626,27 +676,280 @@ namespace tonkori::notes
         double inverse (double u) const { return inverted().map (u); }
     };
 
-    inline TimeMap planTime (const std::vector<Note>& notes)
+    /** Where each note really sounds, from what was asked of it: the one answer, for the view and for the render.
+        Notes keep their order. An edge that was not moved stays where it is, and a moved one stops short of it (a note moved as a
+        whole stops at its full length). Two notes that touch share an edge: when one of them is moved the other's side of it comes
+        along, and the other is that much longer or shorter. The last note stops at the end of the audio, when `total` (seconds)
+        says where that is. (The render had limits of its own, which the view did not show: a note dragged across its neighbour was
+        drawn there and heard elsewhere, and of two neighbours that both moved one was not moved at all.) */
+    inline std::vector<std::pair<double, double>> placed (const std::vector<Note>& notes, double total = 0)
+    {
+        constexpr double touching = 0.005, shortest = 0.02, apart = 0.002, same = 1.0e-6;
+        const size_t n = notes.size();
+        std::vector<std::pair<double, double>> out;
+        out.reserve (n);
+        const auto startMoved = [] (const Note& x) { return x.newStart >= 0 && std::abs (x.newStart - x.start) > same; };
+        const auto endMoved = [] (const Note& x) { return x.newEnd >= 0 && std::abs (x.newEnd - x.end) > same; };
+        bool any = false;
+        for (auto& x : notes) { out.push_back ({ x.start, x.end }); any = any || startMoved (x) || endMoved (x); }
+        if (! any) return out;
+
+        // the edges in order: where each was and is asked to be, how far it stays from the one before, and whether it moves at all
+        struct Edge { double was, want, gap; bool fixed; };
+        std::vector<Edge> edges;
+        std::vector<std::pair<size_t, size_t>> of (n);
+        for (size_t i = 0; i < n; ++i)
+        {
+            const auto& x = notes[i];
+            if (i > 0 && x.start - notes[i - 1].end < touching)
+            {
+                auto& e = edges.back();
+                if (startMoved (x)) { e.want = e.was + (x.newStart - x.start); e.fixed = false; }
+            }
+            else edges.push_back ({ x.start, startMoved (x) ? x.newStart : x.start, juce::jmin (apart, i > 0 ? x.start - notes[i - 1].end : x.start), ! startMoved (x) });
+            of[i].first = edges.size() - 1;
+            const double own = i > 0 && of[i].first == of[i - 1].second ? x.start - notes[i - 1].end : 0.0;       // (after the edge it shares, by a hair)
+            edges.push_back ({ x.end, endMoved (x) ? x.newEnd : x.end, own + juce::jmin (shortest, x.end - x.start), ! endMoved (x) });
+            of[i].second = edges.size() - 1;
+        }
+        const auto m = edges.size();
+        std::vector<double> low (m), high (m), at (m);
+        for (size_t k = 0; k < m; ++k) low[k] = juce::jmax ((k > 0 ? low[k - 1] : 0.0) + edges[k].gap, edges[k].fixed ? edges[k].was : 0.0);
+        for (size_t k = m; k-- > 0;)
+        {
+            high[k] = k + 1 < m ? high[k + 1] - edges[k + 1].gap : total > 0 ? juce::jmax (total, edges[k].was) : 1.0e12;
+            if (edges[k].fixed) high[k] = juce::jmin (high[k], edges[k].was);
+        }
+        // a note moved as a whole keeps its length up to where it can go no further
+        for (size_t i = 0; i < n; ++i)
+        {
+            auto& s = edges[of[i].first];
+            auto& e = edges[of[i].second];
+            const double by = s.want - s.was;
+            if (s.fixed || e.fixed || std::abs ((e.want - e.was) - by) > same) continue;
+            const double goes = juce::jlimit (juce::jmin (0.0, low[of[i].first] - s.was), juce::jmax (0.0, high[of[i].second] - e.was), by);
+            s.want = s.was + goes;
+            e.want = e.was + goes;
+        }
+        for (size_t k = 0; k < m; ++k)
+            at[k] = juce::jlimit (juce::jmin (low[k], high[k]), high[k], juce::jmax (edges[k].want, (k > 0 ? at[k - 1] : 0.0) + edges[k].gap));
+        for (size_t i = 0; i < n; ++i)
+        {
+            const auto& s = edges[of[i].first];
+            const auto& e = edges[of[i].second];
+            const double sm = at[of[i].first] - s.was, em = at[of[i].second] - e.was;
+            if (std::abs (sm) > same) out[i].first = notes[i].start + sm;           // (one nobody moved is where it was, to the bit)
+            if (std::abs (em) > same) out[i].second = notes[i].end + em;
+        }
+        return out;
+    }
+
+    /** Whether a note is somewhere else than it was, or longer or shorter: it may be by its neighbour's move alone. */
+    inline bool isMoved (const Note& n, const std::pair<double, double>& to) { return to.first != n.start || to.second != n.end; }
+
+    inline TimeMap planTime (const std::vector<Note>& notes, double total = 0)
     {
         TimeMap m;
+        const auto to = placed (notes, total);
         for (size_t i = 0; i < notes.size(); ++i)
         {
             const auto& n = notes[i];
-            if (! n.timeEdited()) continue;
-            // the gap before the note absorbs the move: anchor at the previous note's end (or 50 ms before)
-            const double prevEnd = i > 0 ? notes[i - 1].end : juce::jmax (0.0, n.start - 0.05);
-            const double nextStart = i + 1 < notes.size() ? notes[i + 1].start : n.end + 0.05;
-            const double s = juce::jlimit (prevEnd + 0.005, nextStart - 0.01, n.editedStart());
-            const double e = juce::jlimit (s + 0.02, nextStart - 0.002, n.editedEnd());
-            m.anchors.push_back ({ prevEnd, i > 0 ? prevEnd : prevEnd });
-            m.anchors.push_back ({ n.start, s });
-            m.anchors.push_back ({ n.end, e });
-            m.anchors.push_back ({ nextStart, nextStart });
+            if (! isMoved (n, to[i])) continue;
+            // the gap before the note, and the one after it, take up the move: they are pinned at the neighbours, or 50 ms away
+            if (i == 0) m.anchors.push_back ({ juce::jmax (0.0, juce::jmin (n.start, to[i].first) - 0.05), juce::jmax (0.0, juce::jmin (n.start, to[i].first) - 0.05) });
+            else if (! isMoved (notes[i - 1], to[i - 1])) m.anchors.push_back ({ notes[i - 1].end, notes[i - 1].end });
+            m.anchors.push_back ({ n.start, to[i].first });
+            // a note made longer or shorter begins as it did: only what follows its attack is stretched
+            constexpr double attack = 0.04;
+            const double was = n.end - n.start, is = to[i].second - to[i].first;
+            if (std::abs (is - was) > 1.0e-6 && was > 3.0 * attack && is > 3.0 * attack) m.anchors.push_back ({ n.start + attack, to[i].first + attack });
+            m.anchors.push_back ({ n.end, to[i].second });
+            if (i + 1 == notes.size()) m.anchors.push_back ({ juce::jmax (n.end, to[i].second) + 0.05, juce::jmax (n.end, to[i].second) + 0.05 });
+            else if (! isMoved (notes[i + 1], to[i + 1])) m.anchors.push_back ({ notes[i + 1].start, notes[i + 1].start });
         }
         std::sort (m.anchors.begin(), m.anchors.end());
         m.anchors.erase (std::unique (m.anchors.begin(), m.anchors.end(), [] (auto& x, auto& y) { return std::abs (x.first - y.first) < 1e-9; }), m.anchors.end());
         m.prepare();
         return m;
+    }
+
+    /** A stretch of the clip with its notes in their new places (`to` is as long as it, and starts at sample `s0` of the clip).
+        What keeps its length is moved as it is, sample for sample: a note put somewhere else is the note that was sung. Only what
+        gets longer or shorter is stretched: the gaps the moves leave, and notes whose length was changed. (All of it went through
+        the stretcher, whose view is 85 ms wide: attacks were smeared, and heard up to 40 ms early.) False when stopped or when the
+        disk is full. */
+    inline bool moveNotes (const DiskAudio& source, juce::int64 s0, const std::vector<Note>& notes, const TimeMap& time, DiskAudio& to, const KeepGoing& keepGoing)
+    {
+        using juce::int64;
+        const double fs = source.getRate();
+        const int nch = source.getNumChannels(), fade = juce::jmax (1, (int) (0.010 * fs)), context = 3 * fade;
+        constexpr int piece = 16384;
+        const int64 len = to.getNumSamples();
+
+        // the pieces between the places that are pinned: what each was, and where it goes
+        struct Piece { int64 x0, x1, y0, y1; bool whole, note; };                    // whole: moved as it is. note: sounds to both its ends
+        std::vector<Piece> pieces;
+        {
+            std::vector<std::pair<int64, int64>> pins { { 0, 0 } };
+            for (auto& [x, y] : time.anchors)
+            {
+                const auto a = (int64) std::llround (x * fs) - s0, b = juce::jlimit (pins.back().second, len, (int64) std::llround (y * fs) - s0);
+                if (a > pins.back().first && a < len) pins.push_back ({ a, b });
+                else if (a == pins.back().first && a > 0) pins.back().second = b;
+            }
+            pins.push_back ({ len, len });
+            size_t n = 0;
+            for (size_t i = 0; i + 1 < pins.size(); ++i)
+            {
+                Piece p { pins[i].first, pins[i + 1].first, pins[i].second, pins[i + 1].second, false, false };
+                const double mid = (double) (s0 + (p.x0 + p.x1) / 2) / fs;
+                while (n < notes.size() && notes[n].end < mid) ++n;
+                p.note = n < notes.size() && notes[n].start <= mid;
+                p.whole = std::abs ((p.x1 - p.x0) - (p.y1 - p.y0)) <= 1;
+                if (p.whole && ! pieces.empty() && pieces.back().whole && std::abs ((p.y0 - p.x0) - (pieces.back().y0 - pieces.back().x0)) <= 1)
+                { pieces.back().x1 = p.x1; pieces.back().y1 = p.y1; pieces.back().note = pieces.back().note || p.note; }
+                else pieces.push_back (p);
+            }
+        }
+
+        // puts sound in its place; outside [a, z) it comes in and goes out over what is there already
+        juce::AudioBuffer<float> there (nch, piece);
+        auto lay = [&] (int64 at, const float* const* x, int n, int64 a, int64 z, int in, int away) -> bool
+        {
+            const auto first = juce::jmax ((int64) 0, at, a - in), last = juce::jmin (len, at + n, z + away);
+            for (auto y = first; y < last; y += piece)
+            {
+                const int count = (int) juce::jmin ((int64) piece, last - y);
+                if ((y < a || y + count > z) && ! to.read (y, count, there)) return false;
+                for (int c = 0; c < nch; ++c)
+                {
+                    auto* o = there.getWritePointer (c);
+                    const float* s = x[c] + (y - at);
+                    for (int i = 0; i < count; ++i)
+                    {
+                        const auto k = y + i;
+                        if (k >= a && k < z) { o[i] = s[i]; continue; }
+                        const double g = k < a ? (double) (k - (a - in) + 1) / (in + 1) : 1.0 - (double) (k - z + 1) / (away + 1);
+                        o[i] = (float) (o[i] + (0.5 - 0.5 * std::cos (juce::MathConstants<double>::pi * g)) * (s[i] - o[i]));
+                    }
+                }
+                if (! to.write (y, there, 0, count)) return false;
+            }
+            return true;
+        };
+        auto stopped = [&keepGoing] { return keepGoing && ! keepGoing(); };
+
+        // the sound of samples [x0, x1) of the stretch made to last `many`, with `more` on both sides as it was; handed on from -more on
+        auto stretch = [&] (int64 x0, int64 x1, int64 many, int more, const std::function<bool (int64, const float* const*, int)>& put) -> bool
+        {
+            using RB = RubberBand::RubberBandStretcher;
+            const auto in = x1 - x0 + 2 * more, all = many + 2 * more;
+            RB rb ((size_t) fs, (size_t) nch, RB::OptionEngineFiner | RB::OptionFormantPreserved | RB::OptionChannelsTogether);
+            rb.setExpectedInputDuration ((size_t) in);
+            rb.setTimeRatio ((double) all / (double) in);
+            if (more > 0) rb.setKeyFrameMap ({ { (size_t) more, (size_t) more }, { (size_t) (in - more), (size_t) (all - more) } });
+            Glide glide (source);
+            const auto from = s0 + x0 - more;
+            for (int64 at = 0; at < in; at += piece)
+            {
+                const int n = (int) juce::jmin ((int64) piece, in - at);
+                const auto* const* p = glide.at (from + at, n);
+                if (p == nullptr) return false;
+                rb.study (p, (size_t) n, at + n >= in);
+            }
+            juce::AudioBuffer<float> got (nch, piece);
+            std::vector<float*> w ((size_t) nch);
+            int64 pos = 0;
+            bool good = true;
+            auto drain = [&]
+            {
+                for (int av = (int) rb.available(); av > 0; av = (int) rb.available())
+                {
+                    const int k = juce::jmin (av, piece);
+                    for (int c = 0; c < nch; ++c) w[(size_t) c] = got.getWritePointer (c);
+                    rb.retrieve (w.data(), (size_t) k);
+                    if (const int keep = (int) juce::jmin ((int64) k, all - pos); keep > 0) good = good && put (pos - more, w.data(), keep);
+                    pos += k;
+                }
+            };
+            for (int64 fed = 0; fed < in;)
+            {
+                const int want = (int) juce::jlimit ((int64) 1, in - fed, (int64) std::max ((size_t) 256, rb.getSamplesRequired()));
+                const auto* const* p = glide.at (from + fed, want);
+                if (p == nullptr || ! good || stopped()) return false;
+                fed += want;
+                rb.process (p, (size_t) want, fed >= in);
+                drain();
+            }
+            for (int guard = 0; guard < 1000 && rb.available() >= 0; ++guard) { drain(); if (rb.available() == 0) juce::Thread::sleep (0); }
+            return good;
+        };
+
+        // how far a note reaches into a gap beside it: its breath before and after, 20 ms of it as it was and then a fade, both within
+        // half of the gap
+        auto into = [&] (const Piece& gap) -> std::pair<int, int>
+        {
+            const int room = (int) juce::jmin ((int64) context, juce::jmin (gap.x1 - gap.x0, gap.y1 - gap.y0) / 2), same = juce::jmin (2 * fade, 2 * room / 3);
+            return { same, juce::jmin (fade, room - same) };
+        };
+
+        // first the gaps, then the notes that changed their length, then what is as it was
+        for (int round = 0; round < 3; ++round)
+            for (size_t i = 0; i < pieces.size(); ++i)
+            {
+                const auto& p = pieces[i];
+                if ((p.whole ? 2 : p.note ? 1 : 0) != round || p.y1 <= p.y0) continue;
+                if (stopped()) return false;
+                const auto was = p.x1 - p.x0, is = p.y1 - p.y0;
+                if (round == 0)
+                {
+                    if (juce::jmin (was, is) >= 4 * fade)
+                    {
+                        // (without what the notes keep of it, and cut off there: with a note in view, the stretcher lets it be heard in the
+                        // gap already)
+                        const int l = i > 0 ? into (p).first : 0, r = i + 1 < pieces.size() ? into (p).first : 0;
+                        if (! stretch (p.x0 + l, p.x1 - r, is - l - r, 0, [&] (int64 at, const float* const* x, int n) { return lay (p.y0 + l + at, x, n, p.y0 + l, p.y1 - r, 0, 0); })) return false;
+                    }
+                    else
+                    {
+                        // too short to stretch, or to be stretched to: the note before dies away in it, the one after comes in
+                        Glide glide (source);
+                        const int part = (int) juce::jmin (was, (int64) fade);
+                        for (bool end : { false, true })
+                            if (const int n = (int) juce::jmin ((int64) part, is); n > 0)
+                            {
+                                const auto* const* x = glide.at (s0 + (end ? p.x1 - n : p.x0), n);
+                                if (x == nullptr) return false;
+                                const auto at = end ? p.y1 - n : p.y0;
+                                if (! (end ? lay (at, x, n, p.y1, p.y1, n, 0) : lay (at, x, n, p.y0, p.y0, 0, n))) return false;
+                            }
+                    }
+                    continue;
+                }
+                auto reach = [&] (bool before) -> std::pair<int, int>
+                {
+                    if (before ? i == 0 : i + 1 == pieces.size()) return { 0, 0 };
+                    const auto& o = pieces[before ? i - 1 : i + 1];
+                    return o.note ? std::pair<int, int> { 0, fade } : into (o);
+                };
+                const auto [ownIn, in] = reach (true);
+                const auto [ownAway, away] = reach (false);
+                const auto a = p.y0 - ownIn, z = p.y1 + ownAway;
+                if (round == 1)
+                {
+                    if (! stretch (p.x0, p.x1, is, context, [&] (int64 at, const float* const* x, int n) { return lay (p.y0 + at, x, n, a, z, in, away); })) return false;
+                    continue;
+                }
+                Glide glide (source);
+                for (int64 at = -(ownIn + in); at < is + ownAway + away; at += piece)
+                {
+                    if (stopped()) return false;
+                    const int n = (int) juce::jmin ((int64) piece, is + ownAway + away - at);
+                    const auto* const* x = glide.at (s0 + p.x0 + at, n);
+                    if (x == nullptr || ! lay (p.y0 + at, x, n, a, z, in, away)) return false;
+                }
+            }
+        return true;
     }
 
     inline double& pitchLeadRef() { static double v = 0; return v; }   // test hook: extra lead (s)
@@ -664,7 +967,8 @@ namespace tonkori::notes
         const int nch = source.getNumChannels();
         const auto total = source.getNumSamples();
         const auto pitch = planPitch (a, notes);
-        const auto time = planTime (notes);
+        const auto time = planTime (notes, (double) total / fs);
+        const auto to = placed (notes, (double) total / fs);
         const auto back = time.inverted();
 
         // islands of processing: around every note with pitch or time edits
@@ -673,12 +977,12 @@ namespace tonkori::notes
         for (size_t i = 0; i < notes.size(); ++i)
         {
             const auto& n = notes[i];
-            if (! n.pitchEdited() && ! n.timeEdited()) continue;
+            if (! n.pitchEdited() && ! isMoved (n, to[i])) continue;
             double s = n.start - pad, e = n.end + pad;
-            if (n.timeEdited())
+            if (isMoved (n, to[i]))
             {
-                s = juce::jmin (s, (i > 0 ? notes[i - 1].end : n.start - 0.05) - pad);
-                e = juce::jmax (e, (i + 1 < notes.size() ? notes[i + 1].start : n.end + 0.05) + pad);
+                s = juce::jmin (s, (i > 0 ? notes[i - 1].end : juce::jmin (n.start, to[i].first) - 0.05) - pad);
+                e = juce::jmax (e, (i + 1 < notes.size() ? notes[i + 1].start : juce::jmax (n.end, to[i].second) + 0.05) + pad);
             }
             s = juce::jmax (0.0, s); e = juce::jmin ((double) total / fs, e);
             if (! islands.empty() && s <= islands.back().second) islands.back().second = juce::jmax (islands.back().second, e);
@@ -697,7 +1001,7 @@ namespace tonkori::notes
             using RB = RubberBand::RubberBandStretcher;
             const auto len = s1 - s0;
 
-            // 1. timing: offline stretch with keyframes on the note boundaries (exact placement), into a working file of its own
+            // 1. timing, into a working file of its own
             std::shared_ptr<DiskAudio> warped;
             bool anyTime = false;
             for (auto& [x, y] : time.anchors) if (x > is && x < ie && std::abs (x - y) > 1e-6) anyTime = true;
@@ -705,48 +1009,7 @@ namespace tonkori::notes
             {
                 warped = DiskAudio::create (nch, len, fs, why);
                 if (warped == nullptr) return full();
-                RB off ((size_t) fs, (size_t) nch, RB::OptionEngineFiner | RB::OptionFormantPreserved | RB::OptionChannelsTogether);
-                off.setExpectedInputDuration ((size_t) len);
-                off.setTimeRatio (1.0);
-                std::map<size_t, size_t> keys;
-                for (auto& [x, y] : time.anchors)
-                    if (x > is && x < ie)
-                        keys[(size_t) juce::jlimit (0.0, (double) len, std::round ((x - is) * fs))] = (size_t) juce::jlimit (0.0, (double) len, std::round ((y - is) * fs));
-                off.setKeyFrameMap (keys);
-                Glide in (source);
-                for (juce::int64 at = 0; at < len; at += piece)
-                {
-                    const int n = (int) juce::jmin ((juce::int64) piece, len - at);
-                    const auto* const* p = in.at (s0 + at, n);
-                    if (p == nullptr) return full();
-                    off.study (p, (size_t) n, at + n >= len);
-                }
-                juce::int64 pos = 0;
-                bool written = true;
-                auto drain = [&]
-                {
-                    for (int av = (int) off.available(); av > 0; av = (int) off.available())
-                    {
-                        const int k = juce::jmin (av, piece);
-                        for (int c = 0; c < nch; ++c) outPtr[(size_t) c] = got.getWritePointer (c);
-                        off.retrieve (outPtr.data(), (size_t) k);
-                        if (const int keep = (int) juce::jmin ((juce::int64) k, len - pos); keep > 0) written = written && warped->write (pos, got, 0, keep);
-                        pos += k;
-                    }
-                };
-                // feed in the sizes the stretcher asks for, collecting output as it comes
-                for (juce::int64 fed = 0; fed < len;)
-                {
-                    const int want = (int) juce::jlimit ((juce::int64) 1, len - fed, (juce::int64) std::max ((size_t) 256, off.getSamplesRequired()));
-                    const auto* const* p = in.at (s0 + fed, want);
-                    if (p == nullptr || ! written) return full();
-                    if (stopped()) return {};
-                    fed += want;
-                    off.process (p, (size_t) want, fed >= len);
-                    drain();
-                }
-                for (int guard = 0; guard < 1000 && off.available() >= 0; ++guard) { drain(); if (off.available() == 0) juce::Thread::sleep (0); }
-                if (! written) return full();
+                if (! moveNotes (source, s0, notes, time, *warped, keepGoing)) return stopped() ? std::shared_ptr<const EditedAudio>() : full();
             }
             const DiskAudio& moved = warped != nullptr ? *warped : source;
             const auto m0 = warped != nullptr ? (juce::int64) 0 : s0;
@@ -768,6 +1031,7 @@ namespace tonkori::notes
                         float g = 1.0f;
                         if (i < fade) g = (float) i / fade;
                         else if (i >= len - fade) g = (float) (len - 1 - i) / fade;
+                        else continue;                                       // (what was moved as it is stays so, to the bit)
                         x[k] = o[k] + g * (x[k] - o[k]);
                     }
                 }
@@ -821,26 +1085,24 @@ namespace tonkori::notes
                 // most of its analysis window): look the pitch curve up that far back.
                 // Measured: a +/-40 cent vibrato cancels to under 2 cents with this lead.
                 const double lead = -(delay + 0.7 * pre) / fs - (fs > 60000.0 ? 0.010 : 0.0) + pitchLeadRef();
-                Glide in (moved);
-                for (juce::int64 p = 0; p < len; p += hop)
+                Glide in (moved), on (source);
+                // on past the end of the stretch, with the sound that follows it, until all of it has come out: the pitch is looked up as far
+                // back as what is still in the stretcher. (It was given silence there, all at the last pitch: what came after a note was
+                // moved with it for 60 ms.)
+                int blk = 0, passed = 0;
+                for (juce::int64 p = 0; placed < len && p < len + 4 * (juce::int64) (delay + pre) + 64 * hop; p += blk)
                 {
-                    if ((p / hop) % 64 == 0 && stopped()) return {};
-                    const int blk = (int) juce::jmin ((juce::int64) hop, len - p);
+                    if (++passed % 64 == 1 && stopped()) return {};
+                    blk = p < len ? (int) juce::jmin ((juce::int64) hop, len - p) : hop;
                     const double tw = is + ((double) p + 0.5 * blk) / fs + lead;      // time in the warped audio
                     const int f = a.frameAt (back.map (tw));                // where that came from
                     const double semis = f < (int) pitch.shift.size() ? pitch.shift[(size_t) f] : 0.0;
                     const double form = f < (int) pitch.formant.size() ? pitch.formant[(size_t) f] : 0.0;
                     rb.setPitchScale (std::pow (2.0, semis / 12.0));
                     rb.setFormantScale (form != 0.0 ? std::pow (2.0, form / 12.0) / std::pow (2.0, semis / 12.0) : 0.0);
-                    const auto* const* x = in.at (m0 + p, blk);
+                    const auto* const* x = p < len ? in.at (m0 + p, blk) : on.at (s0 + p, blk);
                     if (x == nullptr) return full();
                     rb.process (x, (size_t) blk, false);
-                    if (! pull()) return full();
-                }
-                for (int k = 0; k < 8 && placed < len; ++k)
-                {
-                    for (int c = 0; c < nch; ++c) inPtr[(size_t) c] = zeros.getReadPointer (c);
-                    rb.process (inPtr.data(), (size_t) zeros.getNumSamples(), k == 7);
                     if (! pull()) return full();
                 }
                 while (placed < len) { got.clear(); if (! splice (got, piece)) return full(); }
@@ -854,25 +1116,41 @@ namespace tonkori::notes
                 }
         }
 
-        // gains, with 5 ms ramps, applied at the notes' edited positions
+        // levels, at the notes' edited positions: one curve through all of them. It leaves and comes back to the source's level over
+        // 5 ms inside a note that stands alone; between two that touch it goes from the one's level to the other's. (Each note had a
+        // curve of its own: two neighbours turned down were at full level for a moment where they met.)
         const int ramp = (int) (0.005 * fs);
+        struct Level { juce::int64 a0, a1; float g, before; bool on; };
+        std::vector<Level> levels;
         for (auto& n : notes)
         {
-            if (std::abs (n.gainDb) < 1e-6) continue;
-            if (stopped()) return {};
-            const float g = juce::Decibels::decibelsToGain ((float) n.gainDb);
+            const bool set = std::abs (n.gainDb) >= 1e-6;
             const auto a0 = juce::jmax ((juce::int64) 0, (juce::int64) (time.map (n.start) * fs)), a1 = juce::jmin (total, (juce::int64) (time.map (n.end) * fs));
-            for (auto at = a0; at < a1; at += piece)
+            if (! set || a1 <= a0) continue;
+            Level l { a0, a1, juce::Decibels::decibelsToGain ((float) n.gainDb), 1.0f, false };
+            if (! levels.empty() && a0 - levels.back().a1 < ramp)
             {
-                const int count = (int) juce::jmin ((juce::int64) piece, a1 - at);
+                auto& b = levels.back();
+                b.on = true;                                    // goes on at its level up to this one
+                b.a1 = juce::jmax (b.a0, a0);
+                l.before = b.g;
+            }
+            levels.push_back (l);
+        }
+        for (auto& l : levels)
+        {
+            if (stopped()) return {};
+            for (auto at = l.a0; at < l.a1; at += piece)
+            {
+                const int count = (int) juce::jmin ((juce::int64) piece, l.a1 - at);
                 if (! out.read (at, count, got)) return full();
                 for (int q = 0; q < count; ++q)
                 {
                     const auto i = at + q;
-                    float w = 1.0f;
-                    if (i - a0 < ramp) w = (float) (i - a0) / ramp;
-                    if (a1 - 1 - i < ramp) w = juce::jmin (w, (float) (a1 - 1 - i) / ramp);
-                    const float k = 1.0f + (g - 1.0f) * w;
+                    float in = 1.0f, away = 1.0f;
+                    if (i - l.a0 < ramp) in = (float) (i - l.a0) / ramp;
+                    if (! l.on && l.a1 - 1 - i < ramp) away = (float) (l.a1 - 1 - i) / ramp;
+                    const float k = away < in ? 1.0f + (l.g - 1.0f) * away : l.before + (l.g - l.before) * in;
                     for (int c = 0; c < nch; ++c) got.setSample (c, q, got.getSample (c, q) * k);
                 }
                 if (! out.write (at, got, 0, count)) return full();
@@ -897,7 +1175,7 @@ namespace tonkori::notes
     inline std::unique_ptr<juce::XmlElement> toXml (const std::vector<Note>& notes, const Scale& scale)
     {
         auto x = std::make_unique<juce::XmlElement> ("TONKORINOTES");
-        x->setAttribute ("version", 1);
+        x->setAttribute ("version", 2);           // 2: frames of the same length in time at every rate
         x->setAttribute ("root", scale.root);
         x->setAttribute ("scale", scale.type);
         for (auto& n : notes)
@@ -916,9 +1194,22 @@ namespace tonkori::notes
         return x;
     }
 
-    inline std::vector<Note> fromXml (const juce::XmlElement& x, Scale& scale)
+    /** Which frames each note's times are in: for notes stored before the frames were spread at high rates (version 1). */
+    inline void placeFrames (std::vector<Note>& notes, const Analysis& a)
+    {
+        const int last = (int) a.frames.size() - 1;
+        const double half = 0.5 * a.hop / a.sampleRate;
+        for (auto& n : notes)
+        {
+            n.firstFrame = juce::jlimit (0, juce::jmax (0, last), a.frameAt (n.start + half));
+            n.lastFrame = juce::jlimit (n.firstFrame - 1, last, a.frameAt (n.end - half));
+        }
+    }
+
+    inline std::vector<Note> fromXml (const juce::XmlElement& x, Scale& scale, int* version = nullptr)
     {
         std::vector<Note> notes;
+        if (version != nullptr) *version = x.getIntAttribute ("version", 1);
         scale.root = x.getIntAttribute ("root", 0);
         scale.type = x.getIntAttribute ("scale", 0);
         for (auto* e : x.getChildWithTagNameIterator ("N"))

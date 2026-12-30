@@ -1,7 +1,6 @@
 /*  Tonkori Notes: a note-based pitch and timing editor for audio, as an ARA 2 plug-in (AU, VST3).
 
-    In an ARA host (Tonkori DAW, Pro Tools, Logic, Cubase, Studio One, Reaper, Pyramix) it opens on a
-    clip: every sung or played note appears as a blob on a piano roll; drag it up or down (pitch),
+    In an ARA host (Tonkori DAW is one) it opens on a clip: every sung or played note appears as a blob on a piano roll; drag it up or down (pitch),
     sideways (timing), by its edge (length); straighten drift and vibrato, shift formants, change its
     level, split and merge, snap to a scale, quantise time. Untouched audio plays back bit for bit.
 
@@ -13,7 +12,8 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "NotesCore.h"
-#include "notes/Poly.h"
+#include "notes/NotesWork.h"
+#include "notes/PolyEdits.h"
 #include "stems/Separator.h"
 #include "stems/StemFiles.h"
 #include "util/MemoryGuard.h"
@@ -34,6 +34,15 @@ namespace theme
 }
 
 //==============================================================================
+/** Every voice's notes: in the clip's layers (the stems) when they were found, else in the mix as one. Made once, then only read. */
+struct Voices
+{
+    std::vector<pl::Analysis> poly;                  // a layer each
+    StringArray names;
+    std::vector<std::shared_ptr<tonkori::DiskAudio>> layers;
+    bool inLayers = false;
+};
+
 /** Analysis of one audio source: done once, on a background thread, when the host lets us read it. What there is of audio (the
     source, its stems) lies in working files, however long the clip is: only the notes are held in memory. */
 struct SourceAnalysis
@@ -46,27 +55,43 @@ struct SourceAnalysis
     String why;                                      // why there is none, when there should be
     double sampleRate = 48000;
 
-    // polyphonic, on request: per layer (the stems when they were found, else the mix alone) its notes
-    std::atomic<bool> polyReady { false }, polyRunning { false };
-    std::atomic<float> polyProgress { 0.0f };
-    std::vector<pl::Analysis> poly;
-    StringArray layerNames;
-    std::vector<std::shared_ptr<tonkori::DiskAudio>> layers;
-    bool withLayers = false;
-};
+    /** Every voice, on request: [1] was asked for in layers, [0] in the mix as one (two clips of one recording may each want
+        the other). */
+    struct Asked { std::atomic<bool> running { false }; std::atomic<float> progress { 0.0f }; std::shared_ptr<const Voices> voices; };
+    std::array<Asked, 2> every;
 
-/** Background work: analysis and rendering. */
-struct Worker : public ThreadPool
-{
-    Worker() : ThreadPool (ThreadPoolOptions{}.withNumberOfThreads (2).withThreadName ("Tonkori Notes")) {}
+    std::shared_ptr<const Voices> getVoices (bool inLayers) const { const SpinLock::ScopedLockType sl (lock); return every[inLayers ? 1 : 0].voices; }
+    void setVoices (bool inLayers, std::shared_ptr<const Voices> v) { { const SpinLock::ScopedLockType sl (lock); std::swap (every[inLayers ? 1 : 0].voices, v); } }
 
-    /** For the job that asks: false once it is to stop (its clip closed, the plug-in going). */
-    static bool goingOn()
+    /** The source at another rate, made when first asked for. */
+    std::shared_ptr<const tonkori::DiskAudio> atRate (double rate, const tn::KeepGoing& goingOn, String& reason)
     {
-        auto* job = ThreadPoolJob::getCurrentThreadPoolJob();
-        return job == nullptr || ! job->shouldExit();
+        const int key = (int) std::lround (rate);
+        for (;;)
+        {
+            {
+                const ScopedLock sl (ratesLock);
+                auto& r = rates[key];
+                if (r.audio != nullptr) return r.audio;
+                if (! r.busy) { r.busy = true; break; }
+            }
+            if (! goingOn()) return {};
+            Thread::sleep (5);
+        }
+        auto made = tn::AtRate::whole (*audio, rate, goingOn, &reason);
+        const ScopedLock sl (ratesLock);
+        rates[key] = { made, false };
+        return made;
     }
+
+private:
+    struct Rate { std::shared_ptr<const tonkori::DiskAudio> audio; bool busy = false; };
+    mutable SpinLock lock;
+    CriticalSection ratesLock;
+    std::map<int, Rate> rates;
 };
+
+using Worker = tn::Worker;
 
 class NotesModification;
 
@@ -77,28 +102,33 @@ class NotesAudioSource final : public ARAAudioSource, private ARAAudioSource::Li
 public:
     NotesAudioSource (ARADocument* doc, ARA::ARAAudioSourceHostRef hostRef) : ARAAudioSource (doc, hostRef)
     {
+        me = this;
         addListener (this);
     }
 
     ~NotesAudioSource() override
     {
-        worker->removeAllJobs (true, 10000);
+        worker->stop (this);
         removeListener (this);
     }
 
-    std::shared_ptr<SourceAnalysis> getAnalysis() const { return analysis; }
-    bool isAnalysed() const { return analysis != nullptr && analysis->ready; }
+    /** Any thread. */
+    std::shared_ptr<SourceAnalysis> getAnalysis() const { const SpinLock::ScopedLockType sl (analysisLock); return analysis; }
+    bool isAnalysed() const { const auto a = getAnalysis(); return a != nullptr && a->ready; }
+    /** Whether there is no analysis and none to come. Any thread. */
+    bool hasGivenUp() const { return givenUp; }
 
-    /** Starts the analysis if it has not run; needs sample access. */
+    /** Starts the analysis if it has not run; needs sample access. Message thread. */
     void startAnalysis()
     {
-        if (analysis != nullptr || ! isSampleAccessEnabled()) return;
+        if (getAnalysis() != nullptr || ! isSampleAccessEnabled()) return;
         auto a = std::make_shared<SourceAnalysis>();
-        analysis = a;
+        givenUp = false;
+        setAnalysis (a);
         auto reader = std::make_shared<ARAAudioSourceReader> (this);
         WeakReference<NotesAudioSource> self (this);
         notifyAnalysisProgressStarted();
-        worker->addJob ([a, reader, self]
+        worker->add (this, [a, reader, self]
         {
             const auto n = jmax ((int64) 0, (int64) reader->lengthInSamples);
             const int nch = jmax (1, (int) reader->numChannels);
@@ -138,63 +168,57 @@ public:
     std::function<void()> onAnalysed;   // set by the modifications' owner (document controller)
     String problem;                     // why the source could not be analysed (the disk full), or empty; message thread
 
-    /** The polyphonic analysis (after the first): every note of every voice, in layers when `withLayers` (the
-        stems, when the stem models are on this Mac; else the mix is the one layer). */
-    void startPolyAnalysis (bool withLayers)
+    /** Finds every note of every voice (after the first analysis), in layers when `inLayers` (the stems, when the stem models are
+        on this Mac; else the mix is the one layer). Any thread. `again`: also when they were found, in the mix for want of the models. */
+    void findVoices (bool inLayers, bool again = false)
     {
-        auto a = analysis;
-        if (a == nullptr || ! a->ready || a->polyRunning) return;
-        if (a->polyReady && a->withLayers == withLayers) return;
-        a->polyRunning = true;
-        a->polyReady = false;
-        a->polyProgress = 0.0f;
-        WeakReference<NotesAudioSource> self (this);
-        worker->addJob ([a, withLayers, self]
+        namespace st = tonkori::stems;
+        auto a = getAnalysis();
+        if (a == nullptr || ! a->ready) return;
+        auto& asked = a->every[inLayers ? 1 : 0];
+        if (const auto v = a->getVoices (inLayers); v != nullptr && ! (again && inLayers && ! v->inLayers && st::modelsPresent (st::Quality::fast))) return;
+        if (asked.running.exchange (true)) return;
+        asked.progress = 0.0f;
+        worker->add (this, [a, inLayers, &asked, self = me]
         {
-            namespace st = tonkori::stems;
             // a source closed (or the plug-in unloaded) while this runs stops it at once: the pool's threads are ended after a
             // short wait when it goes, and a thread ended by force ends the host
-            const auto stopped = [&] { a->polyRunning = false; };
-            std::vector<std::shared_ptr<tonkori::DiskAudio>> layers;
-            StringArray names;
-            if (withLayers && st::modelsPresent (st::Quality::fast))
+            const auto stopped = [&] { asked.running = false; };
+            auto v = std::make_shared<Voices>();
+            if (inLayers && st::modelsPresent (st::Quality::fast))
             {
-                const auto r = separate (*a, layers);
+                const auto r = separate (*a, asked.progress, v->layers);
                 if (r.cancelled) { stopped(); return; }
-                if (r.error.isEmpty()) names = st::stemNames (st::Quality::fast);
-                else layers.clear();
+                if (r.error.isEmpty()) v->names = st::stemNames (st::Quality::fast);
+                else v->layers.clear();
             }
-            std::vector<pl::Analysis> poly;
-            if (layers.empty())
+            v->inLayers = ! v->layers.empty();
+            if (! v->inLayers)
             {
-                poly.emplace_back();
-                if (! pl::analyse (pl::monoOf (a->audio), a->sampleRate, poly.back(), Worker::goingOn)) { stopped(); return; }
-                names = { "Mix" };
+                v->poly.emplace_back();
+                if (! pl::analyse (pl::monoOf (a->audio), a->sampleRate, v->poly.back(), Worker::goingOn)) { stopped(); return; }
+                v->names = { "Mix" };
             }
             else
-                for (size_t l = 0; l < layers.size(); ++l)
+                for (size_t l = 0; l < v->layers.size(); ++l)
                 {
-                    a->polyProgress = 0.8f + 0.2f * (float) l / (float) layers.size();
+                    asked.progress = 0.8f + 0.2f * (float) l / (float) v->layers.size();
                     pl::Analysis an;
-                    if (! pl::analyse (pl::monoOf (layers[l]), a->sampleRate, an, Worker::goingOn)) { stopped(); return; }
+                    if (! pl::analyse (pl::monoOf (v->layers[l]), a->sampleRate, an, Worker::goingOn)) { stopped(); return; }
                     for (auto& n : an.notes) n.layer = (int) l;
-                    poly.push_back (std::move (an));
+                    v->poly.push_back (std::move (an));
                 }
-            a->poly = std::move (poly);
-            a->layers = std::move (layers);
-            a->layerNames = names;
-            a->withLayers = withLayers && ! a->layers.empty();
-            a->polyProgress = 1.0f;
-            a->polyReady = true;
-            a->polyRunning = false;
-            MessageManager::callAsync ([self, a] { if (self != nullptr && self->analysis == a) self->polyFinished(); });
+            a->setVoices (inLayers, v);
+            asked.progress = 1.0f;
+            asked.running = false;
+            MessageManager::callAsync ([self, a] { if (self != nullptr && self->getAnalysis() == a) self->voicesFound(); });
         });
     }
 
 private:
     /** The source's stems, each in a working file: as many chunks in the models at once as the Mac has room for beside the host
         (it was as many as it has cores, up to eight: up to 18 GB). */
-    static tonkori::stems::StreamResult separate (SourceAnalysis& a, std::vector<std::shared_ptr<tonkori::DiskAudio>>& layers)
+    static tonkori::stems::StreamResult separate (SourceAnalysis& a, std::atomic<float>& progress, std::vector<std::shared_ptr<tonkori::DiskAudio>>& layers)
     {
         namespace st = tonkori::stems;
         st::StreamResult failed;
@@ -216,8 +240,10 @@ private:
         const auto all = tonkori::memory::total()(), held = (int64) tonkori::perf::memoryBytes();
         const auto room = tonkori::memory::limitFor (all, held) - held - st::bytesPerModel - 1400LL * 1024 * 1024;
         job.threads = (int) jlimit ((int64) 1, (int64) jlimit (1, 8, SystemStats::getNumPhysicalCpus()), room / st::bytesPerWorker);
+        // cut the same way every time, however much room there was: the notes found in the layers are found again at the next opening
+        job.cutFor = 8;
         auto* mine = ThreadPoolJob::getCurrentThreadPoolJob();
-        job.progress = [&a, mine] (double p) { a.polyProgress = (float) (0.8 * p); return mine == nullptr || ! mine->shouldExit(); };
+        job.progress = [&progress, mine] (double p) { progress = (float) (0.8 * p); return mine == nullptr || ! mine->shouldExit(); };
         job.read = [&] (int64 start, int count, float* l, float* r)
         {
             in.setSize (jmax (2, a.audio->getNumChannels()), count, false, false, true);
@@ -241,19 +267,23 @@ private:
     }
 
     SharedResourcePointer<Worker> worker;
+    mutable SpinLock analysisLock;
     std::shared_ptr<SourceAnalysis> analysis;
+    std::atomic<bool> givenUp { false };
+    WeakReference<NotesAudioSource> me;                      // (set when all of this is made: what it leans on is the last member)
 
+    void setAnalysis (std::shared_ptr<SourceAnalysis> a) { const SpinLock::ScopedLockType sl (analysisLock); std::swap (analysis, a); }
     void analysisFinished (std::shared_ptr<SourceAnalysis> a);
-    void polyFinished();
+    void voicesFound();
 
     void didEnableAudioSourceSamplesAccess (ARAAudioSource*, bool enable) override
     {
         if (enable) startAnalysis();
-        else if (analysis != nullptr && ! analysis->ready)
+        else if (const auto a = getAnalysis(); a != nullptr && ! a->ready)
         {
             // access withdrawn mid-way: try again when it comes back
-            worker->removeAllJobs (true, 10000);
-            analysis.reset();
+            worker->stop (this);
+            setAnalysis ({});
         }
     }
 
@@ -268,18 +298,24 @@ public:
     NotesModification (ARAAudioSource* source, ARA::ARAAudioModificationHostRef hostRef, const NotesModification* clone)
         : ARAAudioModification (source, hostRef, clone)
     {
+        me = this;
         if (clone != nullptr)
         {
             const ScopedLock sl (clone->editLock);
             notes = clone->notes;
             scale = clone->scale;
             notesInitialised = clone->notesInitialised;
+            storedVersion = clone->storedVersion;
+            polyMode = clone->polyMode.load();
+            polyLayers = clone->polyLayers.load();
+            poly = clone->poly;
+            edited = clone->edited.load();
         }
         if (auto* s = getSource(); s->isAnalysed()) sourceAnalysed();
         else s->startAnalysis();
     }
 
-    ~NotesModification() override { worker->removeAllJobs (true, 10000); }
+    ~NotesModification() override { worker->stop (this); }
 
     NotesAudioSource* getSource() const { return getAudioSource<NotesAudioSource>(); }
     std::shared_ptr<SourceAnalysis> getAnalysis() const { return getSource()->getAnalysis(); }
@@ -289,119 +325,105 @@ public:
     bool notesInitialised = false;
     CriticalSection editLock;
 
-    // polyphonic mode: every voice's notes (each with its layer) and their edits; a level per layer
-    bool polyMode = false, polyLayers = false;
-    std::vector<pl::PolyNote> poly;
-    std::vector<float> layerGainDb;
-    bool polyInitialised = false;
-    struct PendingEdit { int layer, pitch; double start, shift; float gain; bool muted; std::array<float, pl::maxHarm> harm; };
-    std::vector<PendingEdit> pendingPoly;      // edits read from the session, matched to the notes once found
+    // every voice: the notes (each with its layer) and their edits; a level per layer
+    std::atomic<bool> polyMode { false }, polyLayers { false };
+    pl::PolyEdits getPoly() const { const ScopedLock sl (editLock); return poly; }
+    std::shared_ptr<const Voices> getVoices() const { const auto a = getAnalysis(); return a != nullptr ? a->getVoices (polyLayers) : nullptr; }
 
-    std::vector<pl::PolyNote> getPoly() const { const ScopedLock sl (editLock); return poly; }
-    std::vector<float> getLayerGains() const  { const ScopedLock sl (editLock); return layerGainDb; }
-
-    /** Mono (one voice, Tonkori Notes' own) or polyphonic (every note of every voice). */
+    /** One voice (drift, vibrato, formants, timing) or every note of every voice. */
     void setPolyMode (bool on, bool withLayers)
     {
-        { const ScopedLock sl (editLock); polyMode = on; polyLayers = withLayers; }
-        if (on)
-        {
-            auto a = getAnalysis();
-            if (a != nullptr && a->ready && (! a->polyReady || a->withLayers != withLayers)) getSource()->startPolyAnalysis (withLayers);
-            else if (a != nullptr && a->polyReady) polyAnalysed();
-        }
+        { const ScopedLock sl (editLock); polyMode = on; polyLayers = withLayers; noteEdits(); }
+        if (on) getSource()->findVoices (withLayers, true);
+        if (auto a = getAnalysis(); a != nullptr && a->ready) takeUp (a);
         scheduleRender();
         notifyHostSamplesChanged();
         if (onChange) onChange();
     }
 
-    void setPoly (std::vector<pl::PolyNote> n, std::vector<float> gains)
+    void setPoly (pl::PolyEdits e)
     {
-        { const ScopedLock sl (editLock); poly = std::move (n); layerGainDb = std::move (gains); }
+        { const ScopedLock sl (editLock); poly = std::move (e); noteEdits(); }
         scheduleRender();
         if (onChange) onChange();
     }
 
-    /** The polyphonic analysis finished (message thread): the notes, with any edits the session had for them. */
-    void polyAnalysed()
-    {
-        auto a = getAnalysis();
-        if (a == nullptr || ! a->polyReady) return;
-        {
-            const ScopedLock sl (editLock);
-            const bool sameLayers = polyInitialised && (int) layerGainDb.size() == a->layerNames.size();
-            if (! sameLayers)
-            {
-                poly.clear();
-                for (auto& an : a->poly) for (auto& n : an.notes) poly.push_back (n);
-                layerGainDb.assign ((size_t) a->layerNames.size(), 0.0f);
-                polyInitialised = true;
-            }
-            if (testMutePitch > 0)
-                for (auto& n : poly) if (n.pitch == testMutePitch) n.muted = true;
-            for (auto& e : pendingPoly)
-                for (auto& n : poly)
-                    if (n.layer == e.layer && n.pitch == e.pitch && std::abs (n.start - e.start) < 0.03)
-                    {
-                        n.shift = e.shift; n.gainDb = e.gain; n.muted = e.muted; n.harmDb = e.harm;
-                        break;
-                    }
-            pendingPoly.clear();
-        }
-        scheduleRender();
-        if (onChange) onChange();
-    }
     std::function<void()> onChange;          // message thread: editor refresh
 
-    /** What the edits make of the source (null while nothing is edited); read by the audio thread. One that was replaced is let go
-        of on the message thread, when the audio thread is done with it. */
-    std::shared_ptr<const tn::EditedAudio> getRendered() const
+    //==============================================================================
+    /** What the edits make of the source, at the rate it is to be played at. Any thread but the audio thread; whoever plays it
+        holds it, and it is kept up with the edits as long as he does. */
+    std::shared_ptr<tn::SoundOfEdits> soundAt (double rate)
     {
-        const SpinLock::ScopedLockType sl (renderedLock);
-        return rendered;
+        if (std::abs (getAudioSource()->getSampleRate() - rate) < 0.5) return sound;
+        std::shared_ptr<tn::SoundOfEdits> s;
+        {
+            const ScopedLock sl (soundsLock);
+            auto& w = elsewhere[(int) std::lround (rate)];
+            s = w.lock();
+            if (s != nullptr) return s;
+            w = s = std::make_shared<tn::SoundOfEdits>();
+        }
+        if (auto a = getAnalysis(); a != nullptr && a->ready) askElsewhere (a, s, rate);
+        return s;
     }
 
-    std::atomic<bool> rendering { false };
+    /** An export asks before it plays: true while this is not as it is to be heard (the edits of a session just opened want its
+        notes first, and the sound of an edit takes a moment). `progress` moves for as long as it gets on. Not the audio thread. */
+    bool isStillToCome (const tn::SoundOfEdits& s, double& progress)
+    {
+        const bool own = &s == sound.get();
+        if (! edited && own && ! s.behind()) return false;
+        const auto a = getAnalysis();
+        if (a == nullptr || a->failed) return a != nullptr || getSource()->hasGivenUp() ? false : (edited || ! own);
+        if (! a->ready) { progress = a->progress; return edited || ! own; }
+        if (takeUp (a) || ! s.wasAsked()) scheduleRender();
+        if (edited && polyMode && getVoices() == nullptr)
+        {
+            progress = 1.0 + a->every[polyLayers ? 1 : 0].progress;
+            return true;
+        }
+        progress = 2.0 + s.getBeats() + sound->getBeats();
+        return s.behind();
+    }
+
+    bool isRendering() const
+    {
+        if (sound->behind()) return true;
+        const ScopedLock sl (soundsLock);
+        for (auto& [rate, w] : elsewhere) if (const auto s = w.lock(); s != nullptr && s->behind()) return true;
+        return false;
+    }
+
+    /** Why the edits are not heard (the disk full), or empty. */
+    String getProblem() const
+    {
+        if (const auto p = sound->problem(); p.isNotEmpty()) return p;
+        const ScopedLock sl (soundsLock);
+        for (auto& [rate, w] : elsewhere) if (const auto s = w.lock(); s != nullptr && s->problem().isNotEmpty()) return s->problem();
+        return {};
+    }
 
     std::vector<tn::Note> getNotes() const { const ScopedLock sl (editLock); return notes; }
 
-    bool anyEdits() const
-    {
-        const ScopedLock sl (editLock);
-        if (polyMode)
-        {
-            for (auto& n : poly) if (n.edited()) return true;
-            for (auto g : layerGainDb) if (std::abs (g) > 1.0e-4f) return true;
-            return false;
-        }
-        for (auto& n : notes) if (n.edited()) return true;
-        return false;
-    }
+    bool anyEdits() const { return edited; }
 
     /** Replace the edits (message thread); re-renders in the background. */
     void setNotes (std::vector<tn::Note> n, bool notifyHost = true)
     {
-        { const ScopedLock sl (editLock); notes = std::move (n); }
+        { const ScopedLock sl (editLock); notes = std::move (n); noteEdits(); }
         scheduleRender();
         if (notifyHost) notifyHostNotesChanged();
         if (onChange) onChange();
     }
 
-    /** The source finished analysing (message thread). */
+    /** The source finished analysing, or every voice was found (message thread). */
     void sourceAnalysed()
     {
         auto a = getAnalysis();
         if (a == nullptr || ! a->ready) return;
-        bool wantPoly = false, layersToo = false;
-        {
-            const ScopedLock sl (editLock);
-            if (! notesInitialised) { notes = a->detected; notesInitialised = true; }
-            wantPoly = polyMode; layersToo = polyLayers;
-        }
-        // a session saved in polyphonic mode: find the notes again (the edits are matched to them)
-        if (wantPoly) getSource()->startPolyAnalysis (layersToo);
         testHook();
-        scheduleRender();
+        if (takeUp (a) || ! sound->wasAsked()) scheduleRender();
         if (onChange) onChange();
     }
 
@@ -409,85 +431,51 @@ public:
     void testHook()
     {
         const int pitch = SystemStats::getEnvironmentVariable ("TONKORI_NOTES_TEST_POLY_MUTE", "0").getIntValue();
-        if (pitch <= 0) return;
-        {
-            const ScopedLock sl (editLock);
-            polyMode = true;
-            pendingPoly.clear();
-        }
+        if (pitch <= 0 || testMutePitch == pitch) return;
+        const ScopedLock sl (editLock);
+        polyMode = true;
         testMutePitch = pitch;
-        getSource()->startPolyAnalysis (false);
     }
-    int testMutePitch = 0;
 
     void scheduleRender()
     {
         auto a = getAnalysis();
         if (a == nullptr || ! a->ready) return;
-        const auto n = getNotes();
-        bool polyNow;
-        std::vector<pl::PolyNote> pn;
-        std::vector<float> gains;
         {
             const ScopedLock sl (editLock);
-            polyNow = polyMode;
-            pn = poly;
-            gains = layerGainDb;
-        }
-        const int version = ++*renderVersion;
-        rendering = true;
-        WeakReference<NotesModification> self (this);
-        worker->addJob ([a, n, polyNow, pn, gains, version, self, latest = renderVersion]
-        {
-            // a later edit makes this one's work needless: it stops, and the later one's is what is heard
-            const auto goingOn = [&] { return *latest == version && Worker::goingOn(); };
-            if (! goingOn()) return;
-            std::shared_ptr<const tn::EditedAudio> out;
-            String why;
-            if (polyNow)
-            {
-                if (a->polyReady) out = renderPoly (*a, pn, gains, goingOn, why);
-            }
-            else
-            {
-                bool anyEdit = false;
-                for (auto& x : n) anyEdit = anyEdit || x.edited();
-                if (anyEdit) out = tn::render (a->audio, a->analysis, n, goingOn, &why);
-            }
-            if (! goingOn()) return;
-            MessageManager::callAsync ([self, out, version, why]
-            {
-                if (self == nullptr || version != self->renderVersion->load()) return;
-                if (out != nullptr) self->prepareToPlay (*out);
-                self->problem = why;
-                auto old = out;
+            if (polyMode)
+                sound->ask ([a, v = taken.voices, n = poly.notes, g = poly.gains] (const tn::KeepGoing& goingOn, String& why)
                 {
-                    const SpinLock::ScopedLockType sl (self->renderedLock);
-                    std::swap (old, self->rendered);
-                }
-                self->replaced.push_back (std::move (old));
-                self->letGoOfReplaced();
-                self->rendering = false;
-                self->notifyHostSamplesChanged();
-                if (self->onChange) self->onChange();
-            });
-        });
+                    return v != nullptr ? renderPoly (*a, *v, n, g, goingOn, why) : nullptr;
+                });
+            else
+                sound->ask ([a, n = notes] (const tn::KeepGoing& goingOn, String& why)
+                {
+                    bool any = false;
+                    for (auto& x : n) any = any || x.edited();
+                    return any ? tn::render (a->audio, a->analysis, n, goingOn, &why) : nullptr;
+                });
+        }
+        make (sound);
+        std::vector<std::pair<double, std::shared_ptr<tn::SoundOfEdits>>> others;
+        {
+            const ScopedLock sl (soundsLock);
+            for (auto it = elsewhere.begin(); it != elsewhere.end();)
+            {
+                if (auto s = it->second.lock()) { others.push_back ({ (double) it->first, s }); ++it; }
+                else it = elsewhere.erase (it);
+            }
+        }
+        for (auto& [rate, s] : others) askElsewhere (a, s, rate);
     }
-
-    /** Why the edits are not heard (the disk full), or empty. Message thread. */
-    String problem;
-
-    /** Where the audio thread last played this (samples of the source): a new version of it is read in there first. */
-    std::atomic<int64> lastPlayed { 0 };
-    void prepareToPlay (const tn::EditedAudio& e) const { e.ready (lastPlayed.load()); }
 
     /** The polyphonic edits played: the source, plus what each edited layer's notes change (only where they
         sound: elsewhere the source bit for bit), plus each layer's level change. Null when nothing is edited, when it was
         stopped, or, with `why`, when the disk is full. */
-    static std::shared_ptr<const tn::EditedAudio> renderPoly (const SourceAnalysis& a, const std::vector<pl::PolyNote>& notes, const std::vector<float>& gains,
+    static std::shared_ptr<const tn::EditedAudio> renderPoly (const SourceAnalysis& a, const Voices& v, const std::vector<pl::PolyNote>& notes, const std::vector<float>& gains,
                                                               const tn::KeepGoing& keepGoing, String& why)
     {
-        const int layers = jmax (1, (int) a.poly.size());
+        const int layers = jmax (1, (int) v.poly.size());
         std::vector<bool> edited ((size_t) layers, false);
         for (auto& x : notes) if (x.edited() && x.layer < layers) edited[(size_t) x.layer] = true;
         bool any = false;
@@ -507,10 +495,11 @@ public:
             if (! edited[(size_t) l] && ! level) continue;
             const float gg = g <= -99.0f ? 0.0f : Decibels::decibelsToGain (g);
             pl::Analysis an;
-            an.fs = a.poly[(size_t) l].fs;
-            an.frames = a.poly[(size_t) l].frames;
+            an.fs = v.poly[(size_t) l].fs;
+            an.size = v.poly[(size_t) l].size;
+            an.frames = v.poly[(size_t) l].frames;
             for (auto& x : notes) if (x.layer == l) an.notes.push_back (x);
-            if (a.layers.empty())
+            if (v.layers.empty())
             {
                 // the mix is the layer: the edits act on it directly
                 if (! pl::render (an, chans, len, ownDisk (a.audio), [&] (int64 start, AudioBuffer<float>& b, int n) { return out.write (start, b, 0, n); }, keepGoing))
@@ -528,7 +517,7 @@ public:
             }
             // the layer as edited takes the stem's place in the sound: over all of it when its level changed, else where its
             // edited notes sound
-            const auto stem = a.layers[(size_t) l];
+            const auto stem = v.layers[(size_t) l];
             const int stemChans = stem->getNumChannels();
             tn::Editing layer (stem, &why);
             if (! layer.ok()) return {};
@@ -562,26 +551,11 @@ public:
     {
         const ScopedLock sl (editLock);
         auto x = tn::toXml (notes, scale);
+        if (storedVersion < 2 && taken.source == nullptr) x->setAttribute ("version", storedVersion);     // as it was read: its notes have not been placed yet
         x->setAttribute ("initialised", notesInitialised);
-        x->setAttribute ("poly", polyMode);
-        x->setAttribute ("polyLayers", polyLayers);
-        if (! poly.empty())
-        {
-            auto* pe = x->createNewChildElement ("PolyEdits");
-            for (auto& n : poly)
-            {
-                if (! n.edited()) continue;
-                auto* e = pe->createNewChildElement ("E");
-                e->setAttribute ("layer", n.layer); e->setAttribute ("pitch", n.pitch); e->setAttribute ("start", n.start);
-                e->setAttribute ("shift", n.shift); e->setAttribute ("gain", (double) n.gainDb); e->setAttribute ("muted", n.muted);
-                StringArray h;
-                for (auto v : n.harmDb) h.add (String (v, 2));
-                e->setAttribute ("harm", h.joinIntoString (","));
-            }
-            StringArray g;
-            for (auto v : layerGainDb) g.add (String (v, 2));
-            pe->setAttribute ("layerGains", g.joinIntoString (","));
-        }
+        x->setAttribute ("poly", polyMode.load());
+        x->setAttribute ("polyLayers", polyLayers.load());
+        if (poly.any()) x->addChildElement (poly.toXml().release());
         return x->toString (XmlElement::TextFormat().singleLine());
     }
 
@@ -590,39 +564,102 @@ public:
         if (auto x = parseXML (s))
         {
             const ScopedLock sl (editLock);
-            notes = tn::fromXml (*x, scale);
+            notes = tn::fromXml (*x, scale, &storedVersion);
             notesInitialised = x->getBoolAttribute ("initialised", ! notes.empty());
             polyMode = x->getBoolAttribute ("poly", false);
             polyLayers = x->getBoolAttribute ("polyLayers", false);
-            pendingPoly.clear();
-            if (auto* pe = x->getChildByName ("PolyEdits"))
-            {
-                for (auto* e : pe->getChildWithTagNameIterator ("E"))
-                {
-                    PendingEdit p { e->getIntAttribute ("layer"), e->getIntAttribute ("pitch"), e->getDoubleAttribute ("start"),
-                                    e->getDoubleAttribute ("shift"), (float) e->getDoubleAttribute ("gain"), e->getBoolAttribute ("muted"), {} };
-                    auto h = StringArray::fromTokens (e->getStringAttribute ("harm"), ",", "");
-                    for (int i = 0; i < jmin (pl::maxHarm, h.size()); ++i) p.harm[(size_t) i] = h[i].getFloatValue();
-                    pendingPoly.push_back (p);
-                }
-                layerGainDb.clear();
-                for (auto& v : StringArray::fromTokens (pe->getStringAttribute ("layerGains"), ",", "")) layerGainDb.push_back (v.getFloatValue());
-            }
+            poly = {};
+            if (auto* pe = x->getChildByName ("PolyEdits")) poly.fromXml (*pe, polyLayers);
+            taken = {};
+            noteEdits();
         }
-        if (auto* src = getSource(); src != nullptr && src->isAnalysed() && polyMode) src->startPolyAnalysis (polyLayers);
-        scheduleRender();
+        if (auto a = getAnalysis(); a != nullptr && a->ready) { takeUp (a); scheduleRender(); }
     }
 
 private:
     SharedResourcePointer<Worker> worker;
-    mutable SpinLock renderedLock;
-    std::shared_ptr<const tn::EditedAudio> rendered;
-    std::vector<std::shared_ptr<const tn::EditedAudio>> replaced;
-    std::shared_ptr<std::atomic<int>> renderVersion = std::make_shared<std::atomic<int>> (0);
+    WeakReference<NotesModification> me;                     // (as the source's)
+    pl::PolyEdits poly;
+    std::atomic<bool> edited { false };
+    int storedVersion = 2, testMutePitch = 0;
+    struct { std::shared_ptr<const SourceAnalysis> source; std::shared_ptr<const Voices> voices; } taken;     // what the notes and edits have been placed in
 
-    void letGoOfReplaced()
+    std::shared_ptr<tn::SoundOfEdits> sound = std::make_shared<tn::SoundOfEdits>();                     // at the source's rate
+    mutable CriticalSection soundsLock;
+    std::map<int, std::weak_ptr<tn::SoundOfEdits>> elsewhere;                                          // at other rates, while they are played
+
+    /** With the edits' lock held. */
+    void noteEdits()
     {
-        replaced.erase (std::remove_if (replaced.begin(), replaced.end(), [] (auto& r) { return r == nullptr || r.use_count() == 1; }), replaced.end());
+        bool any = false;
+        if (polyMode) any = poly.any();
+        else for (auto& n : notes) if (n.edited()) { any = true; break; }
+        edited = any;
+    }
+
+    /** Places the notes and edits there are in what was found. True when that changed what is to be heard. Any thread but the audio
+        thread: an export does this itself, for it may be holding up the message thread. */
+    bool takeUp (const std::shared_ptr<SourceAnalysis>& found)
+    {
+        const auto& a = *found;
+        const ScopedLock sl (editLock);
+        bool news = false;
+        if (taken.source != found)
+        {
+            if (! notesInitialised) { notes = a.detected; notesInitialised = true; }
+            else
+            {
+                // stored with frames of another length, or for a recording that has got shorter
+                bool wrong = storedVersion < 2 && a.analysis.hop != tn::hop;
+                for (auto& n : notes) wrong = wrong || n.lastFrame >= (int) a.analysis.frames.size();
+                if (wrong) tn::placeFrames (notes, a.analysis);
+            }
+            storedVersion = 2;
+            taken.source = found;
+            taken.voices = {};
+            news = true;
+        }
+        if (polyMode)
+        {
+            if (const auto v = a.getVoices (polyLayers); v == nullptr) getSource()->findVoices (polyLayers);
+            else if (v != taken.voices)
+            {
+                poly.found (v->poly, v->inLayers);
+                if (testMutePitch > 0) for (auto& n : poly.notes) if (n.pitch == testMutePitch) n.muted = true;
+                taken.voices = v;
+                news = true;
+            }
+        }
+        noteEdits();
+        return news;
+    }
+
+    void make (std::shared_ptr<tn::SoundOfEdits> s)
+    {
+        worker->add (this, [s, self = me]
+        {
+            if (s->make (Worker::goingOn)) MessageManager::callAsync ([self] { if (self != nullptr) self->soundThere(); });
+        });
+    }
+
+    void soundThere()
+    {
+        sound->tidy();
+        notifyHostSamplesChanged();
+        if (onChange) onChange();
+    }
+
+    /** The same at the rate it is played at: from the edits' sound at the source's own. */
+    void askElsewhere (std::shared_ptr<SourceAnalysis> a, std::shared_ptr<tn::SoundOfEdits> s, double rate)
+    {
+        s->ask ([a, own = sound, rate] (const tn::KeepGoing& goingOn, String& why) -> std::shared_ptr<const tn::EditedAudio>
+        {
+            while (own->behind())
+                if (! own->make (goingOn)) { if (! goingOn()) return {}; Thread::sleep (2); }
+            const auto source = a->atRate (rate, goingOn, why);
+            return source != nullptr ? tn::AtRate::edited (own->get().get(), source, goingOn, &why) : nullptr;
+        });
+        make (s);
     }
 
     void notifyHostNotesChanged()
@@ -642,19 +679,20 @@ private:
     JUCE_DECLARE_WEAK_REFERENCEABLE (NotesModification)
 };
 
-void NotesAudioSource::polyFinished()
+void NotesAudioSource::voicesFound()
 {
-    for (auto* m : getAudioModifications<NotesModification>()) m->polyAnalysed();
+    for (auto* m : getAudioModifications<NotesModification>()) m->sourceAnalysed();
 }
 
 void NotesAudioSource::analysisFinished (std::shared_ptr<SourceAnalysis> a)
 {
-    if (a != analysis) return;   // superseded
+    if (a != getAnalysis()) return;   // superseded
     notifyAnalysisProgressCompleted();
     if (! a->ready)
     {
         problem = a->why;
-        analysis.reset();
+        givenUp = true;
+        setAnalysis ({});
         for (auto* m : getAudioModifications<NotesModification>()) if (m->onChange) m->onChange();
         return;
     }
@@ -677,9 +715,11 @@ public:
                                                     double timeOffset, Range<double> keep, const ARA::ARAContentTimeRange* range)
     {
         std::vector<ARA::ARAContentNote> out;
-        for (auto& n : in)
+        const auto at = tn::placed (in, (double) an.numSamples / an.sampleRate);
+        for (size_t i = 0; i < in.size(); ++i)
         {
-            const double s = useEdits ? n.editedStart() : n.start, e = useEdits ? n.editedEnd() : n.end;
+            const auto& n = in[i];
+            const double s = useEdits ? at[i].first : n.start, e = useEdits ? at[i].second : n.end;
             if (e <= keep.getStart() || s >= keep.getEnd()) continue;
             const double pitch = useEdits ? n.editedCentre() : n.centre;
             ARA::ARAContentNote c {};
@@ -715,7 +755,8 @@ struct ProcessingLock
     virtual ScopedTryReadLock getProcessingLock() = 0;
 };
 
-/** Plays the regions: the rendered (edited) audio when there is any, else the source itself, bit for bit. */
+/** Plays the regions: the rendered (edited) audio when there is any, else the source itself, bit for bit. A source at another rate
+    than the one that is played at is played from a copy of it at that rate, edits and all. */
 class NotesPlaybackRenderer final : public ARAPlaybackRenderer
 {
 public:
@@ -728,11 +769,16 @@ public:
         maxSamples = maxBlock;
         temp.setSize (channels, maxBlock);
         buffered = nonRealtime == AlwaysNonRealtime::no;
+        gaveUp = false;
         readers.clear();
+        sounds.clear();
         for (auto* region : getPlaybackRegions())
         {
-            if (const auto rendered = region->getAudioModification<NotesModification>()->getRendered()) rendered->ready (region->getStartInAudioModificationSamples());
-            auto* source = region->getAudioModification()->getAudioSource();
+            auto* mod = region->getAudioModification<NotesModification>();
+            auto& sound = sounds[mod];
+            if (sound == nullptr) sound = mod->soundAt (rate);
+            if (const auto rendered = sound->get()) rendered->ready (samplesAt (region->getStartInAudioModificationTime()));
+            auto* source = mod->getAudioSource();
             if (readers.count (source)) continue;
             Reader entry;
             entry.direct = std::make_unique<ARAAudioSourceReader> (source);
@@ -743,38 +789,94 @@ public:
         }
     }
 
-    void releaseResources() override { readers.clear(); }
+    void releaseResources() override { readers.clear(); sounds.clear(); }
 
     bool processBlock (AudioBuffer<float>& buffer, AudioProcessor::Realtime realtime, const AudioPlayHead::PositionInfo& pos) noexcept override
     {
-        const auto l = lock.getProcessingLock();
-        buffer.clear();
-        if (! l.isLocked() || ! pos.getIsPlaying()) return true;
-
         const auto t0 = pos.getTimeInSamples().orFallback (0);
         const int n = buffer.getNumSamples();
         const auto block = Range<int64>::withStartAndLength (t0, n);
-        bool ok = true;
+        const bool offline = realtime == AudioProcessor::Realtime::no;
+        if (offline && pos.getIsPlaying()) waitFor (block);
+        // (an export waits while the host is editing the document; what plays in time skips the block)
+        for (int tries = 0;; ++tries)
+        {
+            const auto l = lock.getProcessingLock();
+            if (l.isLocked()) return pos.getIsPlaying() ? play (buffer, block, realtime) : (buffer.clear(), true);
+            if (! offline || tries >= 5000) { buffer.clear(); return true; }
+            Thread::sleep (2);
+        }
+    }
 
+    using ARAPlaybackRenderer::processBlock;
+
+private:
+    struct Reader
+    {
+        std::unique_ptr<ARAAudioSourceReader> direct;
+        std::unique_ptr<BufferingAudioReader> buffering;
+    };
+
+    int64 samplesAt (double seconds) const { return (int64) std::llround (seconds * sampleRate); }
+
+    /** An export: comes back when everything that sounds in the block is as it is to be heard. It gives up when nothing gets on for
+        a minute (the disk gone), and then for good: what there is is played, and the note editor says what is wrong. */
+    void waitFor (Range<int64> block)
+    {
+        double last = -1.0;
+        auto moved = Time::getMillisecondCounterHiRes();
+        while (! gaveUp)
+        {
+            double progress = 0.0;
+            bool more = false;
+            {
+                const auto l = lock.getProcessingLock();
+                more = ! l.isLocked();
+                if (! more)
+                    for (auto* region : getPlaybackRegions())
+                    {
+                        if (block.getIntersectionWith (region->getSampleRange (sampleRate, ARAPlaybackRegion::IncludeHeadAndTail::no)).isEmpty()) continue;
+                        auto* mod = region->getAudioModification<NotesModification>();
+                        const auto it = sounds.find (mod);
+                        double p = 0.0;
+                        if (it == sounds.end() || ! mod->isStillToCome (*it->second, p)) continue;
+                        more = true;
+                        progress += p;
+                    }
+            }
+            if (! more) return;
+            const auto now = Time::getMillisecondCounterHiRes();
+            if (progress != last) { last = progress; moved = now; }
+            if (now - moved > 60000.0) gaveUp = true;
+            Thread::sleep (5);
+        }
+    }
+
+    bool play (AudioBuffer<float>& buffer, Range<int64> block, AudioProcessor::Realtime realtime) noexcept
+    {
+        buffer.clear();
+        bool ok = true;
         for (auto* region : getPlaybackRegions())
         {
             const auto playRange = region->getSampleRange (sampleRate, ARAPlaybackRegion::IncludeHeadAndTail::no);
             auto r = block.getIntersectionWith (playRange);
             if (r.isEmpty()) continue;
-            const Range<int64> modRange { region->getStartInAudioModificationSamples(), region->getEndInAudioModificationSamples() };
+            // (in samples at the rate it is played at: the source's own, or the copy's)
+            const Range<int64> modRange { samplesAt (region->getStartInAudioModificationTime()), samplesAt (region->getEndInAudioModificationTime()) };
             const auto offset = modRange.getStart() - playRange.getStart();
             r = r.getIntersectionWith (modRange.movedToStartAt (playRange.getStart()));
             if (r.isEmpty()) continue;
 
             auto* mod = region->getAudioModification<NotesModification>();
             auto* source = mod->getAudioSource();
-            const int startInBuffer = (int) (r.getStart() - t0);
+            const int startInBuffer = (int) (r.getStart() - block.getStart());
             const auto startInSource = r.getStart() + offset;
             const int len = (int) r.getLength();
 
-            if (std::abs (source->getSampleRate() - sampleRate) > 0.5) { ok = false; continue; }
-
-            if (const auto rendered = mod->getRendered())
+            const auto its = sounds.find (mod);
+            if (its == sounds.end()) { ok = false; continue; }
+            its->second->lastPlayed.store ((double) startInSource / sampleRate, std::memory_order_relaxed);
+            if (const auto rendered = its->second->get())
             {
                 for (int c = 0; c < numChannels; ++c)
                 {
@@ -782,9 +884,9 @@ public:
                     rendered->add (buffer.getWritePointer (c, startInBuffer), sc, startInSource, len);
                 }
                 rendered->playing (startInSource);
-                mod->lastPlayed.store (startInSource, std::memory_order_relaxed);
                 continue;
             }
+            if (std::abs (source->getSampleRate() - sampleRate) > 0.5) { ok = false; continue; }     // its copy is not there yet
 
             auto it = readers.find (source);
             if (it == readers.end()) { ok = false; continue; }
@@ -804,21 +906,13 @@ public:
         return ok;
     }
 
-    using ARAPlaybackRenderer::processBlock;
-
-private:
-    struct Reader
-    {
-        std::unique_ptr<ARAAudioSourceReader> direct;
-        std::unique_ptr<BufferingAudioReader> buffering;
-    };
-
     ProcessingLock& lock;
     SharedResourcePointer<SharedReadThread> readThread;
     std::map<ARAAudioSource*, Reader> readers;
+    std::map<NotesModification*, std::shared_ptr<tn::SoundOfEdits>> sounds;
     double sampleRate = 48000;
     int numChannels = 2, maxSamples = 512;
-    bool buffered = true;
+    bool buffered = true, gaveUp = false;
     AudioBuffer<float> temp;
 };
 
@@ -969,8 +1063,10 @@ public:
                                    | RB::OptionPitchHighConsistency | RB::OptionChannelsTogether);
         rb->setMaxProcessSize ((size_t) jmax (1, maxBlock));
         pitch = std::make_unique<tn::FramePitch> (rate);
-        history.assign ((size_t) tn::window, 0.0f);
-        frame.assign ((size_t) tn::window, 0.0f);
+        window = pitch->size();
+        hop = tn::hop * tn::spread (rate);
+        history.assign ((size_t) window, 0.0f);
+        frame.assign ((size_t) window, 0.0f);
         histPos = 0; sinceAnalysis = 0;
         currentShift = targetShift = 0;
         slack = jmax (256, maxBlock);
@@ -1006,11 +1102,11 @@ public:
             float v = 0;
             for (int c = 0; c < bch; ++c) v += b.getSample (c, i);
             history[(size_t) histPos] = v / (float) jmax (1, bch);
-            histPos = (histPos + 1) % tn::window;
-            if (++sinceAnalysis >= tn::hop)
+            histPos = (histPos + 1) % window;
+            if (++sinceAnalysis >= hop)
             {
                 sinceAnalysis = 0;
-                for (int k = 0; k < tn::window; ++k) frame[(size_t) k] = history[(size_t) ((histPos + k) % tn::window)];
+                for (int k = 0; k < window; ++k) frame[(size_t) k] = history[(size_t) ((histPos + k) % window)];
                 float level, midi, conf;
                 pitch->analyse (frame.data(), level, midi, conf);
                 targetShift = midi > 0 ? (float) ((scale.snap (midi) - midi) * amount) : targetShift * 0.5f;
@@ -1056,7 +1152,7 @@ private:
     std::unique_ptr<RubberBand::RubberBandStretcher> rb;
     std::unique_ptr<tn::FramePitch> pitch;
     double fs = 48000;
-    int nch = 2, latency = 0, histPos = 0, sinceAnalysis = 0, slack = 512;
+    int nch = 2, latency = 0, histPos = 0, sinceAnalysis = 0, slack = 512, window = tn::window, hop = tn::hop;
     std::vector<float> history, frame;
     float targetShift = 0, currentShift = 0;
     std::array<std::vector<float>, 2> fifo;
@@ -1187,6 +1283,7 @@ public:
         if (mod != nullptr)
         {
             mod->onChange = [this] { repaint(); };
+            mod->getSource()->startAnalysis();          // (looked for in vain before, the disk full: once more)
             fitPitchRange();
         }
         repaint();
@@ -1211,18 +1308,52 @@ public:
     {
         if (mod == nullptr) return;
         auto n = mod->getNotes();
-        undoStack.push_back (n);
+        undoStack.push_back ({ n, selection });
         redoStack.clear();
         f (n);
         mod->setNotes (std::move (n));
         lastAction = name;
     }
 
-    void undo() { if (mod == nullptr || undoStack.empty()) return; redoStack.push_back (mod->getNotes()); mod->setNotes (undoStack.back()); undoStack.pop_back(); }
-    void redo() { if (mod == nullptr || redoStack.empty()) return; undoStack.push_back (mod->getNotes()); mod->setNotes (redoStack.back()); redoStack.pop_back(); }
+    void undo() { step (undoStack, redoStack); }
+    void redo() { step (redoStack, undoStack); }
+
+    /** Splits note i where it is drawn at `shown` seconds. The selection stays on its notes. */
+    void split (int i, double shown)
+    {
+        if (mod == nullptr) return;
+        auto a = mod->getAnalysis();
+        const auto n = mod->getNotes();
+        if (a == nullptr || i < 0 || i >= (int) n.size()) return;
+        const auto [s, e] = shownAt (n)[(size_t) i];
+        const auto& x = n[(size_t) i];
+        const double t = x.start + (shown - s) * (x.end - x.start) / jmax (1.0e-6, e - s);
+        if (auto tried = n; ! tn::splitNote (tried, a->analysis, (size_t) i, t)) return;
+        apply ("Split", [a, i, t] (auto& v) { tn::splitNote (v, a->analysis, (size_t) i, t); });
+        tn::followSplit (selection, i);
+        if (onSelectionChanged) onSelectionChanged();
+    }
+
+    /** Merges note i with the next one. */
+    void merge (int i)
+    {
+        if (mod == nullptr || i < 0 || i + 1 >= (int) mod->getNotes().size()) return;
+        auto a = mod->getAnalysis();
+        apply ("Merge", [a, i] (auto& v) { tn::mergeWithNext (v, a->analysis, (size_t) i); });
+        tn::followMerge (selection, i);
+        if (onSelectionChanged) onSelectionChanged();
+    }
+
+    /** Correct pitch, leaving alone the notes that are right already. */
+    void correct (const std::vector<int>& which, double centre, double drift)
+    {
+        if (mod == nullptr) return;
+        auto a = mod->getAnalysis();
+        apply ("Correct pitch", [this, a, which, centre, drift] (auto& v) { tn::correctPitch (v, mod->scale, centre, drift, which, a != nullptr ? &a->analysis : nullptr); });
+    }
 
     //==============================================================================
-    void paintOverChildren (Graphics& g) override { if (mod != nullptr) paintProblem (g, getLocalBounds(), mod->problem); }
+    void paintOverChildren (Graphics& g) override { if (mod != nullptr) paintProblem (g, getLocalBounds(), mod->getProblem()); }
 
     void paint (Graphics& g) override
     {
@@ -1288,30 +1419,32 @@ public:
 
         // notes
         const auto notes = mod->getNotes();
+        const auto at = shownAt (notes);
         const auto& an = a->analysis;
         std::vector<float> drift, modc;
         for (int i = 0; i < (int) notes.size(); ++i)
         {
             const auto& n = notes[(size_t) i];
             const bool sel = selection.count (i) > 0;
-            const float x0 = timeToX (n.editedStart()), x1 = timeToX (n.editedEnd());
+            const auto [from, to] = at[(size_t) i];
+            const float x0 = timeToX (from), x1 = timeToX (to);
             if (x1 < keyWidth || x0 > getWidth()) continue;
             const float yc = pitchToY (n.editedCentre());
             const float rowH = pitchToY (0) - pitchToY (1);
             // blob: height follows the level
             Path blob;
             const int f0 = n.firstFrame, f1 = n.lastFrame;
-            const double stretch = (n.editedEnd() - n.editedStart()) / jmax (1e-6, n.end - n.start);
+            const double stretch = (to - from) / jmax (1e-6, n.end - n.start);
             blob.startNewSubPath (x0, yc);
             for (int f = f0; f <= f1; ++f)
             {
-                const double t = n.editedStart() + (an.frameTime (f) - n.start) * stretch;
+                const double t = from + (an.frameTime (f) - n.start) * stretch;
                 const float lv = jlimit (0.15f, 1.0f, (an.frames[(size_t) f].levelDb + 60.0f) / 50.0f);
                 blob.lineTo (timeToX (t), yc - lv * rowH * 0.5f);
             }
             for (int f = f1; f >= f0; --f)
             {
-                const double t = n.editedStart() + (an.frameTime (f) - n.start) * stretch;
+                const double t = from + (an.frameTime (f) - n.start) * stretch;
                 const float lv = jlimit (0.15f, 1.0f, (an.frames[(size_t) f].levelDb + 60.0f) / 50.0f);
                 blob.lineTo (timeToX (t), yc + lv * rowH * 0.5f);
             }
@@ -1331,7 +1464,7 @@ public:
                 if (an.frames[(size_t) f].midi <= 0) { started = false; continue; }
                 const auto k = (size_t) (f - f0);
                 const double p = n.editedCentre() + n.driftAmount * drift[k] + n.modulationAmount * modc[k];
-                const double t = n.editedStart() + (an.frameTime (f) - n.start) * stretch;
+                const double t = from + (an.frameTime (f) - n.start) * stretch;
                 if (! started) { curve.startNewSubPath (timeToX (t), pitchToY (p)); started = true; }
                 else curve.lineTo (timeToX (t), pitchToY (p));
             }
@@ -1365,7 +1498,7 @@ public:
             g.setColour (theme::playhead);
             g.drawVerticalLine ((int) timeToX (t), 0.0f, (float) getHeight());
         }
-        if (mod->rendering)
+        if (mod->isRendering())
         {
             g.setColour (theme::dim);
             g.setFont (theme::font (11.0f));
@@ -1382,6 +1515,7 @@ public:
         dragNote = hit;
         dragStart = e.position;
         dragStartNotes = mod->getNotes();
+        dragStartAt = shownAt (dragStartNotes);
         dragEdge = 0;
         if (e.mods.isPopupMenu()) { showContextMenu (hit); return; }
         if (hit < 0)
@@ -1397,14 +1531,12 @@ public:
             if (selection.count (hit)) selection.erase (hit); else selection.insert (hit);
         }
         else if (! selection.count (hit)) { selection.clear(); selection.insert (hit); }
-        const auto& n = dragStartNotes[(size_t) hit];
-        if (std::abs (e.position.x - timeToX (n.editedEnd())) < 6) dragEdge = 2;
-        else if (std::abs (e.position.x - timeToX (n.editedStart())) < 6) dragEdge = 1;
+        const auto [from, to] = dragStartAt[(size_t) hit];
+        if (std::abs (e.position.x - timeToX (to)) < 6) dragEdge = 2;
+        else if (std::abs (e.position.x - timeToX (from)) < 6) dragEdge = 1;
         if (tool == Tool::split)
         {
-            const double t = xToTime (e.position.x);
-            auto a = mod->getAnalysis();
-            apply ("Split", [a, hit, t] (auto& v) { tn::splitNote (v, a->analysis, (size_t) hit, t); });
+            split (hit, xToTime (e.position.x));
             dragNote = -1;
         }
         if (onSelectionChanged) onSelectionChanged();
@@ -1419,10 +1551,12 @@ public:
             marquee = Rectangle<float> (marqueeStart, e.position);
             selection.clear();
             const auto notes = mod->getNotes();
+            const auto at = shownAt (notes);
             for (int i = 0; i < (int) notes.size(); ++i)
             {
                 const auto& n = notes[(size_t) i];
-                Rectangle<float> r (timeToX (n.editedStart()), pitchToY (n.editedCentre() + 0.5), timeToX (n.editedEnd()) - timeToX (n.editedStart()),
+                const auto [from, to] = at[(size_t) i];
+                Rectangle<float> r (timeToX (from), pitchToY (n.editedCentre() + 0.5), timeToX (to) - timeToX (from),
                                     pitchToY (n.editedCentre() - 0.5) - pitchToY (n.editedCentre() + 0.5));
                 if (r.intersects (marquee)) selection.insert (i);
             }
@@ -1436,12 +1570,14 @@ public:
         const double dp = -dy / rowHeight();
         for (int i : selection)
         {
+            if (i >= (int) n.size()) continue;
             auto& x = n[(size_t) i];
+            const auto [from, to] = dragStartAt[(size_t) i];                // it is moved from where it sounds
             switch (tool)
             {
                 case Tool::pitchTime:
-                    if (dragEdge == 2)      { x.newStart = x.editedStart(); x.newEnd = jmax (x.editedStart() + 0.03, x.editedEnd() + dt); }
-                    else if (dragEdge == 1) { x.newEnd = x.editedEnd(); x.newStart = jmin (x.editedEnd() - 0.03, x.editedStart() + dt); }
+                    if (dragEdge == 2)      { x.newStart = from; x.newEnd = jmax (from + 0.03, to + dt); }
+                    else if (dragEdge == 1) { x.newEnd = to; x.newStart = jmax (0.0, jmin (to - 0.03, from + dt)); }
                     else
                     {
                         // vertical: pitch (semitone or scale steps; Opt = free cents); horizontal: timing (Shift locks pitch)
@@ -1453,9 +1589,8 @@ public:
                         }
                         if (std::abs (dx) > 4 && ! e.mods.isCommandDown())
                         {
-                            const double len = x.editedEnd() - x.editedStart();
-                            x.newStart = jmax (0.0, x.editedStart() + dt);
-                            x.newEnd = x.newStart + len;
+                            x.newStart = jmax (0.0, from + dt);
+                            x.newEnd = x.newStart + (to - from);
                         }
                     }
                     break;
@@ -1476,8 +1611,16 @@ public:
         marquee = {};
         if (mod != nullptr && dragNote >= 0 && ! dragPreview.empty())
         {
-            undoStack.push_back (dragStartNotes);
+            undoStack.push_back ({ dragStartNotes, selection });
             redoStack.clear();
+            // what is kept is where they came to be, not where the mouse went
+            const auto at = shownAt (dragPreview);
+            for (int i : selection)
+                if (i < (int) dragPreview.size() && dragPreview[(size_t) i].timeEdited())
+                {
+                    dragPreview[(size_t) i].newStart = at[(size_t) i].first;
+                    dragPreview[(size_t) i].newEnd = at[(size_t) i].second;
+                }
             mod->setNotes (dragPreview);
         }
         dragPreview.clear();
@@ -1490,9 +1633,7 @@ public:
         if (mod == nullptr) return;
         const int hit = noteAt (e.position);
         if (hit < 0) return;
-        const double t = xToTime (e.position.x);
-        auto a = mod->getAnalysis();
-        apply ("Split", [a, hit, t] (auto& v) { tn::splitNote (v, a->analysis, (size_t) hit, t); });
+        split (hit, xToTime (e.position.x));
     }
 
     void mouseWheelMove (const MouseEvent& e, const MouseWheelDetails& w) override
@@ -1542,10 +1683,7 @@ public:
         }
         if (k == KeyPress ('m') && sel.size() >= 1)
         {
-            auto a = mod->getAnalysis();
-            const int first = sel.front();
-            apply ("Merge", [a, first] (auto& v) { tn::mergeWithNext (v, a->analysis, (size_t) first); });
-            selection.clear();
+            merge (sel.front());
             return true;
         }
         return false;
@@ -1558,16 +1696,16 @@ public:
         auto a = mod->getAnalysis();
         PopupMenu m;
         m.addSectionHeader (selection.empty() ? "All notes" : String ((int) selection.size()) + " note(s)");
-        m.addItem ("Correct pitch to the scale", [this, sel] { apply ("Correct", [this, sel] (auto& v) { tn::correctPitch (v, mod->scale, 1.0, 0.5, sel); }); });
+        m.addItem ("Correct pitch to the scale", [this, sel] { correct (sel, 1.0, 0.5); });
         m.addItem ("Straighten drift", [this, sel] { apply ("Straighten", [sel] (auto& v) { for (int i : sel) v[(size_t) i].driftAmount = 0; }); });
         m.addItem ("Remove vibrato", [this, sel] { apply ("Vibrato", [sel] (auto& v) { for (int i : sel) v[(size_t) i].modulationAmount = 0; }); });
         m.addItem ("Up an octave", [this, sel] { apply ("Octave", [sel] (auto& v) { for (int i : sel) v[(size_t) i].pitchOffset += 12; }); });
         m.addItem ("Down an octave", [this, sel] { apply ("Octave", [sel] (auto& v) { for (int i : sel) v[(size_t) i].pitchOffset -= 12; }); });
         m.addSeparator();
         if (hit >= 0)
-            m.addItem ("Merge with next note", [this, hit, a] { apply ("Merge", [a, hit] (auto& v) { tn::mergeWithNext (v, a->analysis, (size_t) hit); }); selection.clear(); });
+            m.addItem ("Merge with next note", [this, hit] { merge (hit); });
         m.addItem ("Reset edits", [this, sel] { apply ("Reset", [sel] (auto& v) { for (int i : sel) v[(size_t) i].resetEdits(); }); });
-        m.addItem ("Detect notes again (discards edits)", [this, a] { apply ("Detect", [a] (auto& v) { v = a->detected; }); });
+        m.addItem ("Detect notes again (discards edits)", [this, a] { apply ("Detect", [a] (auto& v) { v = a->detected; }); selection.clear(); });
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
@@ -1577,7 +1715,8 @@ public:
         const auto n = mod->getNotes();
         if (n.empty()) { lowPitch = 48; highPitch = 72; return; }
         double lo = 127, hi = 0, end = 0;
-        for (auto& x : n) { lo = jmin (lo, x.editedCentre()); hi = jmax (hi, x.editedCentre()); end = jmax (end, x.editedEnd()); }
+        for (auto& x : n) { lo = jmin (lo, x.editedCentre()); hi = jmax (hi, x.editedCentre()); end = jmax (end, x.end); }
+        for (auto& [from, to] : shownAt (n)) end = jmax (end, to);
         lowPitch = lo - 4; highPitch = hi + 4;
         viewStart = 0; viewLength = jmax (2.0, end + 0.5);
     }
@@ -1587,8 +1726,10 @@ private:
     WeakReference<NotesModification> mod;
     ARAPlaybackRegion* region = nullptr;
     std::set<int> selection;
-    std::vector<std::vector<tn::Note>> undoStack, redoStack;
+    using Step = std::pair<std::vector<tn::Note>, std::set<int>>;          // the notes, and which were selected
+    std::vector<Step> undoStack, redoStack;
     std::vector<tn::Note> dragStartNotes, dragPreview;
+    std::vector<std::pair<double, double>> dragStartAt;
     String lastAction;
     int dragNote = -1, dragEdge = 0;
     Point<float> dragStart, marqueeStart;
@@ -1596,7 +1737,25 @@ private:
     static constexpr int keyWidth = 44;
     double viewStart = 0, viewLength = 10, lowPitch = 48, highPitch = 72;
 
-    void timerCallback() override { if (proc.playing || (mod != nullptr && (mod->rendering || (mod->getAnalysis() == nullptr || ! mod->getAnalysis()->ready)))) repaint(); }
+    void step (std::vector<Step>& from, std::vector<Step>& to)
+    {
+        if (mod == nullptr || from.empty()) return;
+        to.push_back ({ mod->getNotes(), selection });
+        auto s = std::move (from.back());
+        from.pop_back();
+        selection = std::move (s.second);
+        mod->setNotes (std::move (s.first));
+        if (onSelectionChanged) onSelectionChanged();
+    }
+
+    /** Where each note sounds: where it is drawn, and where the mouse finds it. */
+    std::vector<std::pair<double, double>> shownAt (const std::vector<tn::Note>& n) const
+    {
+        const auto a = mod != nullptr ? mod->getAnalysis() : nullptr;
+        return tn::placed (n, a != nullptr && a->ready ? (double) a->analysis.numSamples / a->analysis.sampleRate : 0.0);
+    }
+
+    void timerCallback() override { if (proc.playing || (mod != nullptr && (mod->isRendering() || (mod->getAnalysis() == nullptr || ! mod->getAnalysis()->ready)))) repaint(); }
 
     double pxPerSecond() const   { return (getWidth() - keyWidth) / viewLength; }
     float rowHeight() const      { return (float) getHeight() / (float) (highPitch - lowPitch); }
@@ -1613,10 +1772,11 @@ private:
     {
         if (mod == nullptr) return -1;
         const auto n = mod->getNotes();
+        const auto at = shownAt (n);
         for (int i = (int) n.size() - 1; i >= 0; --i)
         {
             const auto& x = n[(size_t) i];
-            const float x0 = timeToX (x.editedStart()), x1 = timeToX (x.editedEnd());
+            const float x0 = timeToX (at[(size_t) i].first), x1 = timeToX (at[(size_t) i].second);
             const float y0 = pitchToY (x.editedCentre() + 0.6), y1 = pitchToY (x.editedCentre() - 0.6);
             if (p.x >= x0 - 3 && p.x <= x1 + 3 && p.y >= y0 && p.y <= y1) return i;
         }
@@ -1626,8 +1786,7 @@ private:
 
 //==============================================================================
 /** The polyphonic view: every note of every voice (in the stems' layers when found), each movable, mutable and
-    recolourable inside the sound it sits in; its harmonics drawn above it. An original design, after the idea
-    RipX and Melodyne DNA made known. */
+    recolourable inside the sound it sits in; its harmonics drawn above it. */
 namespace layerColours
 {
     inline Colour forName (const String& n)
@@ -1776,13 +1935,13 @@ public:
         panel.onEdit = [this] (std::array<float, pl::maxHarm> h, float gain, bool final)
         {
             if (mod == nullptr || selection.size() != 1) return;
-            auto n = mod->getPoly();
+            auto p = mod->getPoly();
             const int i = *selection.begin();
-            if (i >= (int) n.size()) return;
+            if (i >= (int) p.notes.size()) return;
             if (! editing) { pushUndo(); editing = true; }
-            n[(size_t) i].harmDb = h;
-            n[(size_t) i].gainDb = gain;
-            mod->setPoly (std::move (n), mod->getLayerGains());
+            p.notes[(size_t) i].harmDb = h;
+            p.notes[(size_t) i].gainDb = gain;
+            mod->setPoly (std::move (p));
             if (final) editing = false;
         };
         addChildComponent (panel);
@@ -1801,21 +1960,19 @@ public:
     bool showHarmonics = true;
     std::function<void (const String&)> onStatus;
 
-    void undo() { if (mod == nullptr || undoStack.empty()) return; redoStack.push_back ({ mod->getPoly(), mod->getLayerGains() }); auto s = undoStack.back(); undoStack.pop_back(); mod->setPoly (s.first, s.second); updatePanel(); }
-    void redo() { if (mod == nullptr || redoStack.empty()) return; undoStack.push_back ({ mod->getPoly(), mod->getLayerGains() }); auto s = redoStack.back(); redoStack.pop_back(); mod->setPoly (s.first, s.second); updatePanel(); }
+    void undo() { step (undoStack, redoStack); }
+    void redo() { step (redoStack, undoStack); }
     void resetAll()
     {
         if (mod == nullptr) return;
         pushUndo();
-        auto n = mod->getPoly();
-        for (auto& x : n) { x.shift = 0; x.gainDb = 0; x.harmDb = {}; x.muted = false; }
-        auto g = mod->getLayerGains();
-        std::fill (g.begin(), g.end(), 0.0f);
-        mod->setPoly (std::move (n), std::move (g));
+        auto p = mod->getPoly();
+        p.reset();
+        mod->setPoly (std::move (p));
         updatePanel();
     }
 
-    void paintOverChildren (Graphics& g) override { if (mod != nullptr) paintProblem (g, getLocalBounds(), mod->problem); }
+    void paintOverChildren (Graphics& g) override { if (mod != nullptr) paintProblem (g, getLocalBounds(), mod->getProblem()); }
 
     void paint (Graphics& g) override
     {
@@ -1827,19 +1984,22 @@ public:
             g.drawFittedText ("Select a clip edited with Tonkori Notes in your DAW.", getLocalBounds().reduced (20), Justification::centred, 2);
             return;
         }
-        auto a = mod->getAnalysis();
-        if (a == nullptr || ! a->polyReady)
+        const auto a = mod->getAnalysis();
+        const auto v = mod->getVoices();
+        if (a == nullptr || v == nullptr)
         {
             g.setColour (theme::dim);
             g.setFont (theme::font (15.0f));
-            const float p = a != nullptr ? a->polyProgress.load() : 0.0f;
-            g.drawFittedText (String (a != nullptr && a->polyRunning && p < 0.8f && mod->polyLayers ? "Separating the layers (stems)... " : "Finding every note... ")
+            const auto* asked = a != nullptr ? &a->every[mod->polyLayers ? 1 : 0] : nullptr;
+            const float p = asked != nullptr ? asked->progress.load() : 0.0f;
+            g.drawFittedText (String (asked != nullptr && asked->running && p < 0.8f && mod->polyLayers ? "Separating the layers (stems)... " : "Finding every note... ")
                               + String ((int) (p * 100.0f)) + " %", getLocalBounds(), Justification::centred, 1);
             return;
         }
         if (! fitted) fit();
-        const auto notes = mod->getPoly();
-        const auto gains = mod->getLayerGains();
+        const auto edits = mod->getPoly();
+        const auto& notes = edits.notes;
+        const auto& gains = edits.gains;
         const auto area = noteArea();
 
         // rows and keys
@@ -1887,7 +2047,7 @@ public:
             if (x1 < area.getX() || x0 > area.getRight()) continue;
             const bool sel = selection.count (i) > 0;
             const double shown = n.pitch + n.shift + (sel && dragging ? dragShift : 0.0);
-            const auto col = layerColours::forName (n.layer < a->layerNames.size() ? a->layerNames[n.layer] : String());
+            const auto col = layerColours::forName (n.layer < v->names.size() ? v->names[n.layer] : String());
             const float level = (float) jlimit (0.0, 1.0, 1.0 + (n.meanLevelDb() - loudest) / 48.0);
             const bool layerMuted = n.layer < (int) gains.size() && gains[(size_t) n.layer] <= -99.0f;
             if ((showHarmonics || sel) && ! n.muted)
@@ -1924,7 +2084,7 @@ public:
                 if (r.getHeight() > 6 && n.f0.size() > 1)
                 {
                     Path p;
-                    const auto& an = a->poly[(size_t) jmin ((int) a->poly.size() - 1, n.layer)];
+                    const auto& an = v->poly[(size_t) jmin ((int) v->poly.size() - 1, n.layer)];
                     for (size_t f = 0; f < n.f0.size(); ++f)
                     {
                         const float x = timeToX (an.frameTime (n.firstFrame + (int) f));
@@ -1959,10 +2119,10 @@ public:
         // the layers: a chip each (click: show / hide; the M: mute it in the clip)
         g.setColour (theme::panel);
         g.fillRect (layerRow());
-        for (int l = 0; l < a->layerNames.size(); ++l)
+        for (int l = 0; l < v->names.size(); ++l)
         {
             const auto chip = chipBounds (l);
-            const auto col = layerColours::forName (a->layerNames[l]);
+            const auto col = layerColours::forName (v->names[l]);
             const bool off = l < (int) hidden.size() && hidden[(size_t) l];
             const bool muted = l < (int) gains.size() && gains[(size_t) l] <= -99.0f;
             g.setColour (off ? theme::bg : col.withAlpha (0.22f));
@@ -1973,18 +2133,18 @@ public:
             g.setFont (theme::font (12.0f));
             int count = 0;
             for (auto& n : notes) count += n.layer == l;
-            g.drawText (a->layerNames[l] + "  " + String (count), chip.withTrimmedLeft (22.0f).withTrimmedRight (22.0f), Justification::centredLeft);
+            g.drawText (v->names[l] + "  " + String (count), chip.withTrimmedLeft (22.0f).withTrimmedRight (22.0f), Justification::centredLeft);
             const auto m = muteBounds (l);
             g.setColour (muted ? theme::playhead : theme::faint);
             g.drawRoundedRectangle (m, 2.0f, 1.0f);
             g.drawText ("M", m, Justification::centred);
         }
-        if (! a->withLayers && mod->polyLayers)
+        if (! v->inLayers && mod->polyLayers)
         {
             g.setColour (theme::faint);
             g.setFont (theme::font (11.0f));
             g.drawText ("No stem models on this Mac: in Tonkori DAW, Separate Stems fetches them once. Showing the mix as one layer.",
-                        layerRow().withTrimmedLeft ((int) chipBounds (a->layerNames.size()).getX()).reduced (6, 0), Justification::centredLeft);
+                        layerRow().withTrimmedLeft ((int) chipBounds (v->names.size()).getX()).reduced (6, 0), Justification::centredLeft);
         }
     }
 
@@ -1997,19 +2157,19 @@ public:
     void mouseDown (const MouseEvent& e) override
     {
         grabKeyboardFocus();
-        auto a = mod != nullptr ? mod->getAnalysis() : nullptr;
-        if (a == nullptr || ! a->polyReady) return;
+        const auto v = mod != nullptr ? mod->getVoices() : nullptr;
+        if (v == nullptr) return;
         if (layerRow().toFloat().contains (e.position))
         {
-            for (int l = 0; l < a->layerNames.size(); ++l)
+            for (int l = 0; l < v->names.size(); ++l)
             {
                 if (muteBounds (l).contains (e.position))
                 {
                     pushUndo();
-                    auto gains = mod->getLayerGains();
-                    if ((int) gains.size() <= l) gains.resize ((size_t) l + 1, 0.0f);
-                    gains[(size_t) l] = gains[(size_t) l] <= -99.0f ? 0.0f : -100.0f;
-                    mod->setPoly (mod->getPoly(), gains);
+                    auto p = mod->getPoly();
+                    if ((int) p.gains.size() <= l) p.gains.resize ((size_t) l + 1, 0.0f);
+                    p.gains[(size_t) l] = p.gains[(size_t) l] <= -99.0f ? 0.0f : -100.0f;
+                    mod->setPoly (std::move (p));
                     return;
                 }
                 if (chipBounds (l).contains (e.position))
@@ -2054,7 +2214,7 @@ public:
         if (marqueeStart.x >= 0)
         {
             marquee = Rectangle<float> (marqueeStart, e.position);
-            auto n = mod->getPoly();
+            const auto n = mod->getPoly().notes;
             selection.clear();
             for (int i = 0; i < (int) n.size(); ++i)
             {
@@ -2073,9 +2233,9 @@ public:
         if (dragging && std::abs (dragShift) > 0.001 && mod != nullptr)
         {
             pushUndo();
-            auto n = mod->getPoly();
-            for (int i : selection) if (i < (int) n.size()) n[(size_t) i].shift += dragShift;
-            mod->setPoly (std::move (n), mod->getLayerGains());
+            auto p = mod->getPoly();
+            for (int i : selection) if (i < (int) p.notes.size()) p.notes[(size_t) i].shift += dragShift;
+            mod->setPoly (std::move (p));
         }
         dragging = false;
         dragShift = 0.0;
@@ -2090,9 +2250,10 @@ public:
         const int i = noteAt (e.position);
         if (i < 0 || mod == nullptr) return;
         pushUndo();
-        auto n = mod->getPoly();
-        n[(size_t) i].shift = 0; n[(size_t) i].gainDb = 0; n[(size_t) i].harmDb = {}; n[(size_t) i].muted = false;
-        mod->setPoly (std::move (n), mod->getLayerGains());
+        auto p = mod->getPoly();
+        auto& x = p.notes[(size_t) i];
+        x.shift = 0; x.gainDb = 0; x.harmDb = {}; x.muted = false;
+        mod->setPoly (std::move (p));
         updatePanel();
     }
 
@@ -2127,7 +2288,7 @@ public:
         if (mods.isCommandDown() && (k.getKeyCode() == 'A' || k.getKeyCode() == 'a'))
         {
             selection.clear();
-            const auto n = mod->getPoly();
+            const auto n = mod->getPoly().notes;
             for (int i = 0; i < (int) n.size(); ++i) if (! (n[(size_t) i].layer < (int) hidden.size() && hidden[(size_t) n[(size_t) i].layer])) selection.insert (i);
             updatePanel(); repaint();
             return true;
@@ -2136,20 +2297,20 @@ public:
         if (k.getKeyCode() == KeyPress::deleteKey || k.getKeyCode() == KeyPress::backspaceKey)
         {
             pushUndo();
-            auto n = mod->getPoly();
+            auto p = mod->getPoly();
             bool allMuted = true;
-            for (int i : selection) allMuted = allMuted && n[(size_t) i].muted;
-            for (int i : selection) n[(size_t) i].muted = ! allMuted;
-            mod->setPoly (std::move (n), mod->getLayerGains());
+            for (int i : selection) if (i < (int) p.notes.size()) allMuted = allMuted && p.notes[(size_t) i].muted;
+            for (int i : selection) if (i < (int) p.notes.size()) p.notes[(size_t) i].muted = ! allMuted;
+            mod->setPoly (std::move (p));
             return true;
         }
         if (k.getKeyCode() == KeyPress::upKey || k.getKeyCode() == KeyPress::downKey)
         {
             pushUndo();
-            auto n = mod->getPoly();
+            auto p = mod->getPoly();
             const double d = (k.getKeyCode() == KeyPress::upKey ? 1.0 : -1.0) * (mods.isShiftDown() ? 12.0 : 1.0);
-            for (int i : selection) n[(size_t) i].shift += d;
-            mod->setPoly (std::move (n), mod->getLayerGains());
+            for (int i : selection) if (i < (int) p.notes.size()) p.notes[(size_t) i].shift += d;
+            mod->setPoly (std::move (p));
             updatePanel();
             return true;
         }
@@ -2163,7 +2324,7 @@ private:
     HarmonicPanel panel;
     std::set<int> selection;
     std::vector<bool> hidden;
-    std::vector<std::pair<std::vector<pl::PolyNote>, std::vector<float>>> undoStack, redoStack;
+    std::vector<pl::PolyEdits> undoStack, redoStack;
     bool dragging = false, editing = false, fitted = false;
     double dragShift = 0.0;
     Point<float> dragStart, marqueeStart { -1.0f, -1.0f };
@@ -2174,37 +2335,49 @@ private:
     void pushUndo()
     {
         if (mod == nullptr) return;
-        undoStack.push_back ({ mod->getPoly(), mod->getLayerGains() });
+        undoStack.push_back (mod->getPoly());
         if (undoStack.size() > 200) undoStack.erase (undoStack.begin());
         redoStack.clear();
     }
 
+    void step (std::vector<pl::PolyEdits>& from, std::vector<pl::PolyEdits>& to)
+    {
+        if (mod == nullptr || from.empty()) return;
+        to.push_back (mod->getPoly());
+        auto p = std::move (from.back());
+        from.pop_back();
+        mod->setPoly (std::move (p));
+        updatePanel();
+    }
+
     void updatePanel()
     {
-        auto a = mod != nullptr ? mod->getAnalysis() : nullptr;
-        const bool one = mod != nullptr && a != nullptr && a->polyReady && selection.size() == 1;
+        const auto v = mod != nullptr ? mod->getVoices() : nullptr;
+        const bool one = v != nullptr && selection.size() == 1;
         panel.setVisible (one);
         if (one)
         {
-            const auto n = mod->getPoly();
+            const auto n = mod->getPoly().notes;
             const int i = *selection.begin();
             if (i < (int) n.size())
-                panel.show (n[(size_t) i], n[(size_t) i].layer < a->layerNames.size() ? a->layerNames[n[(size_t) i].layer] : String());
+                panel.show (n[(size_t) i], n[(size_t) i].layer < v->names.size() ? v->names[n[(size_t) i].layer] : String());
         }
-        if (onStatus && mod != nullptr && a != nullptr && a->polyReady)
+        if (onStatus && v != nullptr)
         {
-            const auto n = mod->getPoly();
+            const auto p = mod->getPoly();
+            const auto& n = p.notes;
             int edited = 0;
             for (auto& x : n) edited += x.edited();
-            onStatus (String ((int) n.size()) + " notes in " + String (a->layerNames.size()) + (a->layerNames.size() == 1 ? " layer" : " layers")
-                      + (edited > 0 ? ", " + String (edited) + " edited" : String()) + (selection.empty() ? String() : ", " + String ((int) selection.size()) + " selected"));
+            onStatus (String ((int) n.size()) + " notes in " + String (v->names.size()) + (v->names.size() == 1 ? " layer" : " layers")
+                      + (edited > 0 ? ", " + String (edited) + " edited" : String()) + (selection.empty() ? String() : ", " + String ((int) selection.size()) + " selected")
+                      + (p.unheard() > 0 ? ".  " + String (p.unheard()) + (p.unheard() == 1 ? " edit waits" : " edits wait") + " for notes not found here (kept with the session)" : String()));
         }
     }
 
     void fit()
     {
         auto a = mod->getAnalysis();
-        const auto n = mod->getPoly();
+        const auto n = mod->getPoly().notes;
         if (n.empty() || a == nullptr) return;
         int lo = 127, hi = 0;
         for (auto& x : n) { lo = jmin (lo, x.pitch); hi = jmax (hi, x.pitch); }
@@ -2217,12 +2390,19 @@ private:
 
     void timerCallback() override
     {
-        auto a = mod != nullptr ? mod->getAnalysis() : nullptr;
-        if (a != nullptr && (a->polyRunning || mod->rendering)) repaint();
-        if (a != nullptr && a->polyReady && ! wasReady) { fitted = false; updatePanel(); repaint(); }
-        wasReady = a != nullptr && a->polyReady;
+        const auto a = mod != nullptr ? mod->getAnalysis() : nullptr;
+        const auto v = mod != nullptr ? mod->getVoices() : nullptr;
+        if (a != nullptr && (a->every[mod->polyLayers ? 1 : 0].running || mod->isRendering())) repaint();
+        if (v == shown) return;
+        // other notes than before: what was selected, and the steps back, were of those
+        shown = v;
+        selection.clear();
+        undoStack.clear(); redoStack.clear();
+        fitted = false;
+        updatePanel();
+        repaint();
     }
-    bool wasReady = false;
+    std::shared_ptr<const Voices> shown;
 
     Rectangle<int> layerRow() const        { return getLocalBounds().removeFromTop (layerRowHeight); }
     Rectangle<int> noteArea() const
@@ -2246,7 +2426,7 @@ private:
     int noteAt (Point<float> p) const
     {
         if (mod == nullptr) return -1;
-        const auto n = mod->getPoly();
+        const auto n = mod->getPoly().notes;
         for (int i = (int) n.size() - 1; i >= 0; --i)
         {
             const auto& x = n[(size_t) i];
@@ -2319,12 +2499,7 @@ public:
             snap.onClick = [this] { view.snapToScale = snap.getToggleState(); };
             correct.onClick = [this]
             {
-                if (auto* m = view.getTarget())
-                {
-                    const auto sel = view.selectedOrAll();
-                    const double c = centreAmt.getValue() / 100.0, d = driftAmt.getValue() / 100.0;
-                    view.apply ("Correct pitch", [m, sel, c, d] (auto& v) { tn::correctPitch (v, m->scale, c, d, sel); });
-                }
+                view.correct (view.selectedOrAll(), centreAmt.getValue() / 100.0, driftAmt.getValue() / 100.0);
             };
             quantise.onClick = [this]
             {

@@ -78,6 +78,8 @@ namespace tonkori::src
         /** Output samples for a given number of input samples (rounded up). */
         juce::int64 outputLength (juce::int64 inputLength) const { return (inputLength * L + M - 1) / M; }
         juce::int64 outputsSoFar() const { return nextOut; }
+        /** An output sample is made of the input this many samples each way, no more. */
+        int reach() const { return half; }
 
         /** Feeds input and appends whatever output is ready to `out` (one vector per channel). */
         void process (const float* const* in, int n, std::vector<std::vector<float>>& out)

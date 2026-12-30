@@ -729,6 +729,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "StretchLongTests.inc"           // Detect Tempo, Warp and Time and Pitch on clips of any length (group 242)
 #include "ScoreSpeedTests.inc"            // the score of a long clip: laid out when it changes, drawn where it is in sight (group 259)
 #include "WholeFilesTests.inc"            // the reference strip, Notes, MXF, spot mics, ambisonics and ADM on files of any length (group 243)
+#include "NotesFaultsTests.inc"           // the note editor made right: exports wait, any rate, notes where they are drawn, edits kept (group 261)
 #include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 #include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
@@ -1101,6 +1102,11 @@ int main (int argc, char* argv[])
                 polytest::tests();
                 polyaratest::tests (engine, dir);
                 stemcanceltest::tests();
+            }
+            if (all || only.contains ("261"))
+            {
+                std::cout << "[261] The note editor: an export waits for the edits, any sample rate, notes sound where they are drawn, one level curve, each note in its own channels, edits kept" << std::endl;
+                notesfaults::tests (engine, dir);
             }
             if (all || only.contains ("67"))
             {

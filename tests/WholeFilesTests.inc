@@ -564,12 +564,33 @@ namespace wholefilestest
                 for (int at = 0; at < played.getNumSamples(); at += 512)                    // as the audio thread adds it up
                     for (int ch = 0; ch < played.getNumChannels(); ++ch) e->add (played.getWritePointer (ch, at), ch, at, juce::jmin (512, played.getNumSamples() - at));
                 const auto then = build81::render (src, fs, a, n);
-                if (off (out, then) != 0 || off (played, then) > 0) bad.add (juce::String (c.what) + (two ? ", stereo: " : ": ") + juce::String (off (out, then)) + " samples, " + juce::String (off (played, then)) + " played");
+                int unlike = 0;                                                              // (numbers under 1e-30 are nothing on the audio thread, and may be 1e-39 in the file)
+                for (int ch = 0; ch < out.getNumChannels(); ++ch) for (int i = 0; i < out.getNumSamples(); ++i) unlike += std::abs (played.getSample (ch, i) - out.getSample (ch, i)) > 1.0e-30f;
+                if (unlike != 0) bad.add (juce::String (c.what) + (two ? ", stereo: " : ": ") + juce::String (unlike) + " samples played are not the ones read");
+                const bool levelsOnly = std::none_of (n.begin(), n.end(), [] (const tn::Note& x) { return x.pitchEdited() || x.timeEdited(); });
+                if (levelsOnly && off (out, then) != 0) bad.add (juce::String (c.what) + (two ? ", stereo: " : ": ") + juce::String (off (out, then)) + " samples");
+                // what is moved is made another way since then (group 261): the middle of every note is as high and as loud as it was
+                const auto now81 = tn::trackPitch (then.getReadPointer (0), then.getNumSamples(), fs), nowIs = tn::trackPitch (out.getReadPointer (0), out.getNumSamples(), fs);
+                const auto places = tn::placed (n, src.getNumSamples() / fs);
+                for (size_t i = 0; i < n.size(); ++i)
+                {
+                    const double mid = 0.5 * (places[i].first + places[i].second);
+                    const auto middle = [mid] (const tn::Analysis& x)
+                    {
+                        std::vector<float> v;
+                        double level = 0; int many = 0;
+                        for (int f = x.frameAt (mid - 0.12); f <= x.frameAt (mid + 0.12); ++f) { if (x.frames[(size_t) f].midi > 0) v.push_back (x.frames[(size_t) f].midi); level += x.frames[(size_t) f].levelDb; ++many; }
+                        std::sort (v.begin(), v.end());
+                        return std::pair<double, double> { v.empty() ? 0.0 : (double) v[v.size() / 2], level / juce::jmax (1, many) };
+                    };
+                    const auto [p0, l0] = middle (now81); const auto [p1, l1] = middle (nowIs);
+                    if (std::abs (p1 - p0) > 0.08 || std::abs (l1 - l0) > 1.0) bad.add (juce::String (c.what) + (two ? ", stereo" : "") + ": note " + juce::String ((int) i + 1) + " at " + juce::String (p1, 2) + ", " + juce::String (l1, 1) + " dB; it was at " + juce::String (p0, 2) + ", " + juce::String (l0, 1) + " dB");
+                }
                 juce::int64 changed = 0;
                 for (auto& r : e->where()) changed += r.getLength();
                 if (changed < src.getNumSamples()) ++untouched;
             }
-        check (bad.isEmpty(), "Tonkori Notes, one voice: six kinds of edit, mono and stereo, sound as in Build 81 to the last bit, read and played" + (bad.isEmpty() ? juce::String() : " (not " + bad.joinIntoString ("; ") + ")"));
+        check (bad.isEmpty(), "Tonkori Notes, one voice: six kinds of edit, mono and stereo: what is played is what is read, to the last bit; levels are Build 81's to the last bit, and every note is as high and as loud as it was there" + (bad.isEmpty() ? juce::String() : " (not " + bad.joinIntoString ("; ") + ")"));
         check (untouched >= 10, "And only the stretches an edit changes are kept: the rest is played from the source");
 
         // every voice
@@ -578,8 +599,9 @@ namespace wholefilestest
         for (auto& [start, end, midi] : std::vector<std::tuple<double, double, double>> { { 0.2, 1.6, 60 }, { 0.2, 1.6, 64 }, { 0.25, 1.6, 67 }, { 2.4, 3.6, 57 }, { 2.4, 3.9, 60 }, { 3.0, 3.9, 65 }, { 5.0, 5.7, 62 } })
         {
             const auto one = notetest::voice (fs, { Synth { start, end, midi, 0, 5, 0 } }, 6.0);
-            chords.addFrom (0, 0, one, 0, 0, chords.getNumSamples(), 0.6f);
-            chords.addFrom (1, 0, one, 0, 0, chords.getNumSamples(), 0.4f);
+            // as loud on both sides: what was the same then is the same now (a note louder on one side is changed there by what it is there, group 261)
+            chords.addFrom (0, 0, one, 0, 0, chords.getNumSamples(), 0.5f);
+            chords.addFrom (1, 0, one, 0, 0, chords.getNumSamples(), 0.5f);
         }
         const auto disk = tn::onDisk (chords, fs);
         pl::Analysis now;
