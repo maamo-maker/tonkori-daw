@@ -1503,6 +1503,11 @@ int main (int argc, char* argv[])
                 std::cout << "[233] Stretched and launched audio keeps its time" << std::endl;
                 stretchtimetest::tests (engine, dir);
             }
+            if (all || only.contains ("260"))
+            {
+                std::cout << "[260] Control surfaces: the knobs on the sends and on a plug-in's parameters, the jog wheel with scrub and shuttle, the clock; Mackie Control, its Extender and HUI" << std::endl;
+                surfaceknobs::tests (engine, dir);
+            }
             if (all || only.contains ("234"))
             {
                 std::cout << "[234] Shared projects: stems delivered, each in its maker's name" << std::endl;
@@ -1662,11 +1667,6 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[244] Nomos: a wave's shape played as a melody on its samples, four sequencers, MIDI in, memory keys and padlocks; the tongues told apart, each composer's method kept; in the engine" << std::endl;
                 nomostest::tests (engine, dir);
-            }
-            if (all || only.contains ("260"))
-            {
-                std::cout << "[260] Control surfaces: the knobs on the sends and on a plug-in's parameters, the jog wheel with scrub and shuttle, the clock; Mackie Control, its Extender and HUI" << std::endl;
-                surfaceknobs::tests (engine, dir);
             }
             if (all || only.contains ("245"))
             {
