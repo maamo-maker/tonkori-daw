@@ -114,6 +114,12 @@ namespace tonkori::fx
                     const auto pt = juce::Point<float> (xFor (f), yFor (db));
                     if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
                 }
+                if (spectral::inSpectra())
+                {
+                    auto fill = p; const float foot = r.getBottom() - 14.0f;
+                    fill.lineTo (r.getRight(), foot); fill.lineTo (r.getX(), foot); fill.closeSubPath();
+                    g.setGradientFill (spectral::along (r.getX(), r.getRight(), [rate] (double u) { return u * rate * 0.5; }, col::bg.darker (0.15f), 0.4f)); g.fillPath (fill);
+                }
                 g.setColour (col::warn);
                 g.strokePath (p, juce::PathStrokeType (1.8f));
                 g.setColour (col::text);

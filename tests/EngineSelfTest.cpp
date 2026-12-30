@@ -716,8 +716,9 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "EphemerisTests.inc"             // Ephemeris: planets, the note tool (group 164)
 #include "NomosTests.inc"                 // Nomos: a wave read as a melody, spoken in a musician's language (group 244)
 #include "YeniseiTests.inc"               // Yenisei: the throat singer, and the same mouth for any sound (group 245)
-#include "SpectralPictureTests.inc"       // the Spectral Editor's window shows the sound (group 249)
 #include "EveryPluginTests.inc"           // every plug-in looked at and listened to (groups 250 and 251)
+#include "SpectralPictureTests.inc"       // the Spectral Editor's window shows the sound (group 249)
+#include "FrequencyColourTests.inc"       // the colours of what is sounding, everywhere sound is shown (group 252)
 #include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
 #include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
@@ -1673,6 +1674,7 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[249] The Spectral Editor's window: a picture of the sound, for every kind of clip" << std::endl;
                 spectralpicturetest::tests (engine, dir);
+                spectralpicturetest::colourTests (engine, dir);
             }
             if (all || only.contains ("250"))
             {
@@ -1685,6 +1687,11 @@ int main (int argc, char* argv[])
                 std::cout << "[251] Every plug-in: Bypass passes the sound through, and every control changes something" << std::endl;
                 everyplugintest::bypassTests();
                 everyplugintest::deadControlTests();
+            }
+            if (all || only.contains ("252"))
+            {
+                std::cout << "[252] Frequency colours: in every plug-in's spectrum and history, the goniometers, the meter bridge" << std::endl;
+                frequencycolourtest::tests (engine, dir);
             }
             if (all || only.contains ("166"))
             {

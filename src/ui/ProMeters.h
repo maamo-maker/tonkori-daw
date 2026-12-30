@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "Motion.h"
 #include "Theme.h"
+#include "FrequencyColour.h"
 #include "Material.h"
 #include "../engine/Meters.h"
 
@@ -533,12 +534,13 @@ namespace tonkori::ui
             const float v = core ? core->correlation.load() : 0.0f;
             if (core != nullptr)
             {
-                // the trace is the light in this window: pale while the two sides agree, vermilion when they oppose
+                // the trace is the light in this window: in the colour of what is sounding while the two sides agree (pale, with the
+                // spectra's colours switched off), vermilion when they oppose
                 const int w = core->scopeWrite.load (std::memory_order_acquire);
                 const int n = 1024;
                 g.saveState();
                 g.reduceClipRegion (r.reduced (3.0f).toNearestInt());
-                g.setColour ((v < -0.1f ? colours::record : bridge::light()).withAlpha (0.62f));
+                g.setColour ((v < -0.1f ? colours::record : heard (bridge::glass(), bridge::light())).withAlpha (0.62f));
                 for (int i = 0; i < n; ++i)
                 {
                     const int idx = (w - n + i + tm::MeterCore::scopeSize) & (tm::MeterCore::scopeSize - 1);
@@ -594,7 +596,7 @@ namespace tonkori::ui
             {
                 const int w = core->scopeWrite.load (std::memory_order_acquire);
                 const int n = 1024;
-                g.setColour (colours::play.withAlpha (0.55f));
+                g.setColour (heard (colours::bg, colours::play).withAlpha (0.55f));
                 for (int i = 0; i < n; ++i)
                 {
                     const int idx = (w - n + i + tm::MeterCore::scopeSize) & (tm::MeterCore::scopeSize - 1);
@@ -620,6 +622,20 @@ namespace tonkori::ui
 
     private:
         std::shared_ptr<tm::MeterCore> core;
+        spectral::Ear ear;
+
+        /** The colour of what is sounding, as it reads on this ground; the plain one in silence, or with the colours switched off. */
+        juce::Colour heard (juce::Colour ground, juce::Colour plain)
+        {
+            if (core == nullptr || ! spectral::inSpectra()) return plain;
+            const int w = core->scopeWrite.load (std::memory_order_acquire);
+            const double region = ear.hear (core->preparedRate.load(), [&] (int i)
+            {
+                const auto k = (size_t) ((w - spectral::Measurer::size + i + tm::MeterCore::scopeSize) & (tm::MeterCore::scopeSize - 1));
+                return 0.5f * (core->scopeL[k].load (std::memory_order_relaxed) + core->scopeR[k].load (std::memory_order_relaxed));
+            });
+            return region < 0.0 ? plain : spectral::regionOn (region, ground);
+        }
     };
 
     //==============================================================================
@@ -677,6 +693,8 @@ namespace tonkori::ui
             }
             // 31 columns of lamps: lit to the band's level, the peak held as one bright lamp above
             const auto lit = bridge::light().withMultipliedAlpha (0.80f);
+            const bool hues = spectral::inSpectra();                        // each third of an octave in the colour of its pitch
+            auto pitch3 = [] (int b) { return 1000.0 * std::pow (2.0, (b - 17) / 3.0); };
             const float pitch = 3.0f;
             for (int b = 0; b < numBands; ++b)
             {
@@ -684,12 +702,12 @@ namespace tonkori::ui
                 const float top = y (level[(size_t) b]);
                 if (top < plot.getBottom() - 1.0f)
                 {
-                    g.setColour (lit);
+                    g.setColour (hues ? spectral::pitchOn (pitch3 (b), bridge::glass()).withAlpha (0.85f) : lit);
                     g.fillRect (x, top, w, plot.getBottom() - top);
                 }
                 if (hold[(size_t) b] > -79.0f)
                 {
-                    g.setColour (bridge::light());
+                    g.setColour (hues ? spectral::pitchOn (pitch3 (b), bridge::glass(), 6.0f) : bridge::light());
                     g.fillRect (x, y (hold[(size_t) b]) - 1.0f, w, 2.0f);
                 }
             }
@@ -716,7 +734,7 @@ namespace tonkori::ui
             for (int b = 0; b < numBands; ++b)
             {
                 auto bar = juce::Rectangle<float> (plot.getX() + b * bw + 1.0f, y (level[(size_t) b]), bw - 2.0f, plot.getBottom() - y (level[(size_t) b]));
-                g.setColour (colours::accent.withAlpha (0.75f));
+                g.setColour (spectral::inSpectra() ? spectral::pitchOn (1000.0 * std::pow (2.0, (b - 17) / 3.0), colours::bg).withAlpha (0.85f) : colours::accent.withAlpha (0.75f));
                 g.fillRect (bar);
                 g.setColour (colours::text);
                 g.fillRect (bar.getX(), y (hold[(size_t) b]), bar.getWidth(), 1.0f);

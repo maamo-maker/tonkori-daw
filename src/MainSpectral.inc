@@ -31,6 +31,8 @@ void MainComponent::showSpectralEditor (te::AudioClipBase* clicked)
         h.playhead = [this] { return edit != nullptr ? edit->getTransport().getPosition().inSeconds() : 0.0; };
         h.locate = [this] (double s) { locateLive (te::TimePosition::fromSeconds (juce::jmax (0.0, s))); };
         h.timeText = [this] (double s) { return view != nullptr ? view->format (te::TimePosition::fromSeconds (juce::jmax (0.0, s))) : juce::String (s, 3) + " s"; };
+        h.inColours = [this] { return props().getBoolValue ("tkSpectralColours", true); };
+        h.keepColours = [this] (bool on) { props().setValue ("tkSpectralColours", on); };
         spectralWindow = std::make_unique<ToolWindow> ("Spectral Editor", new tonkori::ui::SpectralEditorPanel (h), true, commandManager.getKeyMappings());
         // over the session, on the screen it is on
         if (auto* top = getTopLevelComponent()) spectralWindow->centreAroundComponent (top, spectralWindow->getWidth(), spectralWindow->getHeight());

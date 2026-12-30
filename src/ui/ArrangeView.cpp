@@ -3458,6 +3458,7 @@ public:
 private:
     ViewState& vs;
     ArrangeView& owner;
+    std::map<te::EditItemID, std::pair<std::shared_ptr<tonkori::ui::spectral::Analysis>, double>> lastColours;                // a stretched clip's, and how long the file they are of is
     std::map<te::EditItemID, tonkori::ui::thumbhold::Holder<te::SmartThumbnail>> thumbs;      // the last ready waveform held through a trim (ThumbHold.h)
 
     enum class Zone { none, body, range, trimStart, trimEnd, fadeIn, fadeOut, split, gainLine, gainPoint, xfade, video, envLine, envPoint };
@@ -4000,11 +4001,33 @@ private:
         auto rect = juce::Rectangle<int> (left, (int) area.getY() + 1, right - left, (int) area.getHeight() - 2);
         g.setColour (base.brighter (0.35f).withAlpha (0.92f * alpha));
 
-        // Frequency colours: narrow strips, each in the colour of the audio under it.
-        if (vs.waveMode != spectral::Mode::trackColour && vs.spectralCache != nullptr
-             && ! c.usesTimeStretchedProxy() && ! c.getIsReversed())
-            if (auto an = vs.spectralCache->get (c.getOriginalFile()); an != nullptr && an->complete)
+        // Frequency colours: narrow strips, each in the colour of the audio under it. A stretched or a reversed clip is drawn from the
+        // file made for it, and coloured from that one too (until 30 Dec such clips stayed in the track's colour); while a new one is
+        // looked at, the colours of the last are drawn at their places in it.
+        if (vs.waveMode != spectral::Mode::trackColour && vs.spectralCache != nullptr)
+        {
+            const bool made = c.usesTimeStretchedProxy() || c.getIsReversed();
+            auto an = vs.spectralCache->get (made ? picked.file : c.getOriginalFile(), made);
+            double asLast = 1.0;
+            if (made)
             {
+                auto& last = lastColours[c.itemID];
+                const double length = thumb->getTotalLength();
+                if (an != nullptr && an->complete) last = { an, length };
+                else if (last.first != nullptr && length > 0.0) { an = last.first; asLast = last.second / length; }
+            }
+            else lastColours.erase (c.itemID);
+
+            if (an != nullptr && an->complete)
+            {
+                // (each region's colour as it reads on this clip's own ground: on a pale one, darker)
+                const auto ground = colours::lane.overlaidWith (base.withAlpha (0.28f));
+                std::array<juce::Colour, 57> inks;
+                if (vs.waveMode == spectral::Mode::comparisonics) for (size_t i = 0; i < inks.size(); ++i) inks[i] = spectral::regionOn ((double) i / 8.0, ground, 2.2f);
+                auto inkOf = [&] (const spectral::Segment& s)
+                {
+                    return vs.waveMode == spectral::Mode::comparisonics && s.level >= 30 ? inks[(size_t) juce::jlimit (0, 56, juce::roundToInt (spectral::spectralPosition (s) * 8.0))] : spectral::colourFor (s, vs.waveMode);
+                };
                 const int strip = 3;
                 const auto srcLen = sourceRange.getLength().inSeconds();
                 for (int x = rect.getX(); x < rect.getRight(); x += strip)
@@ -4012,14 +4035,15 @@ private:
                     const int w = juce::jmin (strip, rect.getRight() - x);
                     const double u0 = (double) (x - rect.getX()) / rect.getWidth(), u1 = (double) (x + w - rect.getX()) / rect.getWidth();
                     const auto s0 = sourceRange.getStart().inSeconds() + u0 * srcLen, s1 = sourceRange.getStart().inSeconds() + u1 * srcLen;
-                    const auto* seg = an->at (0.5 * (s0 + s1));
-                    g.setColour ((seg ? spectral::colourFor (*seg, vs.waveMode) : base.brighter (0.35f)).withAlpha (0.95f * alpha));
+                    const auto* seg = an->at (0.5 * (s0 + s1) * asLast);
+                    g.setColour ((seg ? inkOf (*seg) : base.brighter (0.35f)).withAlpha (0.95f * alpha));
                     const te::TimeRange sub { te::TimePosition::fromSeconds (s0), te::TimePosition::fromSeconds (s1) };
                     auto col = juce::Rectangle<int> (x, rect.getY(), w, rect.getHeight());
                     drawChannels (g, *thumb, shown, col, sub, gain);
                 }
                 return;
             }
+        }
 
         drawChannels (g, *thumb, shown, rect, sourceRange, gain);
     }

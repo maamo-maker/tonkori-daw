@@ -283,9 +283,10 @@ namespace tonkori::fx
                 }
                 sp.lineTo (r.getRight(), r.getBottom());
                 sp.closeSubPath();
-                g.setColour (col::textDim.withAlpha (0.12f));
-                g.fillPath (sp);
+                const auto hues = spectral::octaves (r.getX(), r.getRight(), 20.0, topFreq(), col::bg.darker (0.15f), 0.5f);
+                spectral::fillUnder (g, sp, hues, col::textDim.withAlpha (0.12f));
             }
+            spectral::key (g, r.withTop (r.getBottom() - 2.5f).reduced (4.0f, 0.0f), spectral::octaves (r.getX(), r.getRight(), 20.0, topFreq(), col::bg.darker (0.15f), 1.0f));
 
             const double rate = proc.getSampleRate() > 0 ? proc.getSampleRate() : 48000.0;
             std::vector<BandValues> vals;
