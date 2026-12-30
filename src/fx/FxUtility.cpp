@@ -94,7 +94,7 @@ namespace tonkori::fx
                 {
                     g.setColour (col::line.withAlpha (0.4f));
                     g.drawVerticalLine (juce::roundToInt (xFor (f)), r.getY(), r.getBottom() - 14);
-                    if ((int) f % 4000 == 0) { g.setColour (col::textFaint); g.drawText (tonkori::numbers::upTo (f / 1000.0, 1) + "k", juce::Rectangle<float> (xFor (f) - 12, r.getBottom() - 13, 24, 11), juce::Justification::centred); }
+                    if ((int) f % 4000 == 0) { g.setColour (col::textFaint); g.drawText (tonkori::numbers::upTo (f / 1000.0, 1) + "k", juce::Rectangle<float> (juce::jlimit (r.getX() + 3.0f, r.getRight() - 27.0f, xFor (f) - 12.0f), r.getBottom() - 13, 24, 11), juce::Justification::centred); }
                 }
                 g.setColour (col::textFaint);
                 g.drawText ("flat TPDF", juce::Rectangle<float> (r.getX() + 6, yFor (flatDb) - 13, 80, 11), juce::Justification::left);

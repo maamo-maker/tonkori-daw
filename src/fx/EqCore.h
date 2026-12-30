@@ -261,8 +261,6 @@ namespace tonkori::fx
                 const float x = xForFreq (f);
                 g.setColour (col::line.withAlpha (0.6f));
                 g.drawVerticalLine (juce::roundToInt (x), r.getY(), r.getBottom());
-                g.setColour (col::textFaint);
-                g.drawText (f >= 1000 ? tonkori::numbers::upTo (f / 1000.0, 1) + "k" : tonkori::numbers::upTo (f, 1), juce::Rectangle<float> (x + 2, r.getBottom() - 13, 30, 12), juce::Justification::centredLeft);
             }
             const float step = dbRange > 12.0f ? 6.0f : 3.0f;
             for (float db = -dbRange; db <= dbRange + 0.01f; db += step)
@@ -270,8 +268,6 @@ namespace tonkori::fx
                 const float y = yForDb (db);
                 g.setColour (std::abs (db) < 0.01f ? col::lineStrong : col::line.withAlpha (0.5f));
                 g.drawHorizontalLine (juce::roundToInt (y), r.getX(), r.getRight());
-                g.setColour (col::textFaint);
-                g.drawText ((db > 0 ? "+" : "") + tonkori::numbers::upTo (db, 1), juce::Rectangle<float> (r.getRight() - 30, y - 7, 27, 12), juce::Justification::centredRight);
             }
 
             // spectrum
@@ -320,14 +316,31 @@ namespace tonkori::fx
             g.setColour (col::text);
             g.strokePath (tot, juce::PathStrokeType (2.0f));
 
+            // the scales' words, over the curves: decibels down the left, where no band's node begins, pitches along the foot
+            {
+                g.setFont (mono (9.5f));
+                const auto ground = col::bg.darker (0.15f);
+                for (float db = -dbRange; db <= dbRange + 0.01f; db += step)
+                    if (const float y = yForDb (db); y > r.getY() + 7.0f && y < r.getBottom() - 21.0f)
+                        plated (g, (db > 0 ? "+" : "") + tonkori::numbers::upTo (db, 1), { r.getX() + 4.0f, y - 6.0f, 27.0f, 12.0f }, juce::Justification::centredRight, col::textFaint, ground);
+                for (double f : { 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0 })
+                {
+                    const float x = xForFreq (f);
+                    const bool last = x + 26.0f > r.getRight();                 // the last one stands on its line's other side
+                    plated (g, f >= 1000 ? tonkori::numbers::upTo (f / 1000.0, 1) + "k" : tonkori::numbers::upTo (f, 1), { last ? x - 34.0f : x + 4.0f, r.getBottom() - 14.0f, 30.0f, 12.0f },
+                            last ? juce::Justification::centredRight : juce::Justification::centredLeft, col::textFaint, ground);
+                }
+            }
+
             // nodes
             for (size_t b = 0; b < vals.size(); ++b)
             {
                 auto pt = nodePos (vals[b]);
                 const float rad = (int) b == selected ? 7.0f : 6.0f;
-                g.setColour (vals[b].on ? specs[b].colour : col::textFaint);
+                const auto body = vals[b].on ? specs[b].colour : col::textFaint;
+                g.setColour (body);
                 g.fillEllipse (pt.x - rad, pt.y - rad, rad * 2, rad * 2);
-                g.setColour (col::bg);
+                g.setColour (col::onFill (body));
                 g.setFont (font (9.0f, true));
                 g.drawText (juce::String ((int) b + 1), juce::Rectangle<float> (pt.x - rad, pt.y - rad, rad * 2, rad * 2), juce::Justification::centred);
             }

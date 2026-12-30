@@ -31,6 +31,7 @@ namespace tonkori::fx
             static Info info()
             {
                 Info i { "note.ephemeris", "Ephemeris", "Instruments", "Tonkori original", "Planets circle; a note sounds each time one crosses a line" };
+                i.hasInOut = false;             // notes have no level in or out, and the audio passes untouched (as Nomos)
                 i.kind = Info::Kind::noteTool;
                 i.width = faceWidth; i.height = faceHeight;
                 return i;
