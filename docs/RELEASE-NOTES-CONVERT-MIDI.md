@@ -2,7 +2,25 @@
 
 The owner, 30 Dec: "The convert to harmony rarely produces anything noteworthy. Work on all 3. Melody, Harmony and drums. Make it much better than it is at present."
 
-@@TABLE@@
+| What was converted | Recordings | Before | Now |
+| --- | --- | --- | --- |
+| **Harmony:** piano | 4 | 0.39 | **0.88** |
+| guitar, chords | 3 | 0.38 | **0.85** |
+| classical ensembles and solo works | 5 | 0.31 | **0.88** |
+| strings and winds together | 3 | 0.13 | **0.80** |
+| a whole band with drums | 7 | 0.27 | **0.65** |
+| instruments it had never heard | 9 | 0.41 | **0.86** |
+| **Drums:** a kit alone | 23 | 0.56 | **0.87** |
+| the same kits inside the finished song | 23 | 0.37 | **0.74** |
+| electronic and sampled kits | 24 | 0.50 | **0.74** |
+| **Melody:** winds and strings, alone | 13 | 0.88 | **0.93** |
+| guitar solos | 3 | 0.85 | **0.94** |
+| saxophone | 2 | 0.90 | 0.90 |
+| singers | 9 | 0.59 | **0.65** |
+| instruments it had never heard | 4 | 0.54 | **0.83** |
+| **Melody:** the lead of a whole song | 11 | 0.26 | **0.53** |
+
+1 is perfect. The lead of a whole song is still the weakest: where something leads, the right pitch is written 46% of the time (7% before). Separate Stems first, then Melody on the stem, gives a cleaner line. Singers gained the least, and saxophone alone nothing: it was good already.
 
 ## Built
 
@@ -15,7 +33,7 @@ The owner, 30 Dec: "The convert to harmony rarely produces anything noteworthy. 
 | **Melody** out of a band | On a mix, the notes of the voice or instrument in front. It decides by itself whether a clip is one voice or many | 248 |
 | **Melody** of one voice | A slide between two notes is two notes, not four. A note sung again on the same pitch is a new note. A singer's own tuning is followed | 248, 23 |
 
-It listens with two small networks made for Tonkori, @@SIZE@@ inside the app. Nothing is downloaded, nothing leaves the Mac, and it works with Unplugged on. Separate Stems' MIDI and Tonkori Notes' every-voice mode use the same ones.
+It listens with two small networks made for Tonkori, 0.8 MB inside the app. Nothing is downloaded, nothing leaves the Mac, and it works with Unplugged on. Separate Stems' MIDI and Tonkori Notes' every-voice mode use the same ones.
 
 ## Fixed
 
@@ -25,9 +43,14 @@ It listens with two small networks made for Tonkori, @@SIZE@@ inside the app. No
 
 ## How it was measured
 
-Real recordings with their notes written down, none of them used in training, and the instruments of two whole sample libraries, also kept out. A note counts when its pitch is right and it starts within 50 ms (100 ms for singers, whose written starts are at the consonant, and for one set whose notes were laid under the recording afterwards). 1 is perfect: every note, and none too many. The rules were tuned on one half of the recordings; the numbers are from the other.
+Recordings with their notes written down, none of them used in training, and the instruments of two whole sample libraries, also kept out. A note counts when its pitch is right and it starts within 50 ms (100 ms for singers, whose written starts are at the consonant, and for one set whose notes were laid under the recording afterwards). 1 is perfect: every note, and none too many. The rules were tuned on one half of the recordings; the numbers are from the other.
 
-@@SETS@@
+- Harmony: MAESTRO (piano), GuitarSet's sixth player, MusicNet's test recordings, URMP, and Slakh2100's test songs, which are whole bands played by sampled instruments, not live recordings.
+- Drums: MDB Drums, alone and in the song. The rules were tuned three times, each on two thirds of the songs, and measured on the third left out. The electronic and sampled kits are E-GMD's test performances: the playing was kept out of the training, the kits were not.
+- Melody: URMP's single parts, Filosax, GuitarSet's sixth player, GTSinger; for the lead of a song, MedleyDB's melody notes for MDB Drums' songs. There the score is the share of the time that is right, not of the notes.
+- Never heard: Salamander Grand Piano and MuseScore General, playing written music.
+
+Some of these are free for research and not for anything else. They were used to measure, never to train, and nothing of them is in the app or in this repository, except the two sample libraries' own renderings in tests/midi.
 
 How the networks were trained, and on what, is in tools/midi-training; `.github/workflows/midi-training.yml` repeats it.
 
