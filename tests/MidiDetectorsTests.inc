@@ -221,6 +221,50 @@ namespace mididetectors
             check (forward && last > 0.95 && asked >= 5, "Convert to MIDI: its progress only goes forward, to the end");
         }
 
+        // --- a key is let go before it is struck again ---
+        // In MIDI a note's end is only "this key up": one that came after the next start would cut that next note short.
+        {
+            const auto over = [] (const std::vector<a2m::Event>& e, bool line)
+            {
+                int n = 0;
+                for (size_t i = 0; i < e.size(); ++i)
+                    for (size_t j = 0; j < e.size(); ++j)
+                        if (i != j && (line || e[i].pitch == e[j].pitch) && (e[i].start < e[j].start || (e[i].start == e[j].start && i < j)) && e[i].end > e[j].start - 0.0005) ++n;
+                return n;
+            };
+            // C4 held and struck again just after E4: the two are one chord, so the second C4 moves back to it
+            const auto put = [] (a2m::Heard& h, int f, int key, a2m::Heard::What w, double v)
+            {
+                h.v[((size_t) f * a2m::Heard::keys + (size_t) (key - a2m::Heard::lowest)) * a2m::Heard::whats + (size_t) w] = (std::uint8_t) std::lround (255.0 * v);
+            };
+            a2m::Heard h;
+            h.frames = 100;
+            h.v.assign ((size_t) h.frames * a2m::Heard::keys * a2m::Heard::whats, 0);
+            const auto strike = [&] (int f, int key, double before, double after) { put (h, f - 1, key, a2m::Heard::starts, before); put (h, f, key, a2m::Heard::starts, 0.95); put (h, f + 1, key, a2m::Heard::starts, after); };
+            for (int f = 10; f < 90; ++f) put (h, f, 60, a2m::Heard::sounds, 0.95);
+            for (int f = 50; f < 90; ++f) put (h, f, 64, a2m::Heard::sounds, 0.95);
+            strike (10, 60, 0.4, 0.4);
+            strike (50, 60, 0.2, 0.7);
+            strike (50, 64, 0.6, 0.4);
+            std::vector<a2m::Event> chord;
+            a2m::notesOf (h, chord);
+            check (chord.size() == 3 && over (chord, false) == 0, "Convert to MIDI: a key struck again as part of a chord is let go first");
+
+            // a roll on the snare, a stroke every 50 ms
+            std::vector<std::uint8_t> roll ((size_t) 100 * a2m::nets::Drums::answers, 0);
+            for (int f = 5; f < 95; f += 5) { roll[(size_t) f * a2m::nets::Drums::answers + a2m::snare] = 240; roll[(size_t) f * a2m::nets::Drums::answers + a2m::snare + a2m::drumKinds] = 90; }
+            std::vector<a2m::Event> strokes;
+            a2m::drumsOf (roll, nullptr, strokes);
+            check (strokes.size() == 18 && over (strokes, false) == 0, "Convert to MIDI (drums): in a roll, each stroke is let go before the next (" + juce::String ((int) strokes.size()) + " strokes)");
+
+            int harmony = 0, drums = 0;
+            for (auto* r : { &piano, &strings, &band }) harmony += over (a2m::harmony (r->data(), r->size(), r->fs), false);
+            for (auto* r : { &kit, &band }) drums += over (a2m::drums (r->data(), r->size(), r->fs), false);
+            const int line = over (a2m::melody (band.data(), band.size(), band.fs), true);
+            std::cout << "        notes that run into the next on their key: harmony " << harmony << ", drums " << drums << "; notes of the lead that run into the next: " << line << std::endl;
+            check (harmony == 0 && drums == 0 && line == 0, "Convert to MIDI: on every recording, no note runs into the next one on its key, and a lead is one note at a time");
+        }
+
         // --- how long it takes ---
         {
             const auto t0 = juce::Time::getMillisecondCounterHiRes();

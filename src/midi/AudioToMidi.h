@@ -169,7 +169,7 @@ namespace tonkori::a2m
         float start = 0.31f;            // a start at least this likely begins a note
         float weakStart = 0.42f;        // or one this likely, where the key then sounds for sure (a pad, a bow)
         float again = 0.46f;            // what it takes to strike a key that is still sounding
-        float held = 0.16f;              // and how much more, where it has not faded at all and no end was heard
+        float held = 0.16f;             // and how much more, where it has not faded at all and no end was heard
         float above = 0.035f;            // how much surer an octave, a twelfth or two octaves over a note struck with it must be
         float sure = 0.22f;             // sounding for sure
         float on = 0.62f;               // still sounding
@@ -177,6 +177,24 @@ namespace tonkori::a2m
         double shortest = 0.045, forgive = 0.03;          // seconds
         int lowKey = 0, highKey = Heard::keys - 1;
     };
+
+    /** Lets each key go before it is struck again (or, in a line, each note before the next): a MIDI note's end is only "this
+        key up", and one that came after the next start would cut that next note short. The notes are in order of start. */
+    inline void letGo (std::vector<Event>& notes, bool line = false)
+    {
+        std::array<int, 128> last;
+        last.fill (-1);
+        for (size_t i = 0; i < notes.size(); ++i)
+        {
+            auto& before = last[(size_t) (line ? 0 : juce::jlimit (0, 127, notes[i].pitch))];
+            if (before >= 0)
+            {
+                auto& b = notes[(size_t) before];
+                b.end = juce::jmin (b.end, juce::jmax (b.start, notes[i].start - 0.002));
+            }
+            before = (int) i;
+        }
+    }
 
     /** Puts notes in order, and gives those struck together one start: what parts them by less than `within` seconds is how
         closely a start can be heard, not how it was played. */
@@ -193,6 +211,7 @@ namespace tonkori::a2m
             for (; i < j; ++i) notes[i].start = juce::jmin (at, notes[i].end - 0.01);
         }
         std::sort (notes.begin(), notes.end(), inOrder);
+        letGo (notes);
     }
 
     /** The notes of what was heard: each start that is sure enough, held for as long as its key goes on sounding. */
@@ -552,6 +571,8 @@ namespace tonkori::a2m
             }
             f = e;
         }
+        std::sort (out.begin(), out.end(), [] (const Event& p, const Event& q) { return p.start < q.start; });
+        letGo (out, true);
         return true;
     }
 
@@ -680,6 +701,7 @@ namespace tonkori::a2m
             out.push_back (e);
         }
         std::sort (out.begin(), out.end(), [] (const Event& p, const Event& q) { return p.start != q.start ? p.start < q.start : p.pitch < q.pitch; });
+        letGo (out);
     }
 
     inline bool hearDrums (const tn::MonoSource& x, double fs, std::vector<std::uint8_t>& kept, const Going& heard = {}, const nets::Drums& net = nets::Drums::shared())
