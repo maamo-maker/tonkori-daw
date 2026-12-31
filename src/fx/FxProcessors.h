@@ -6,6 +6,7 @@
 
 namespace tonkori::fx::milnesium { struct State; }
 namespace tonkori::fx::pallium { struct State; }
+namespace tonkori::fx::sepia { struct State; }
 namespace tonkori::fx::mesonych { struct State; }
 
 namespace tonkori::fx
@@ -64,6 +65,9 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makePallium();        Info palliumInfo();     // a vampire squid: the sound turned inside out, and the lights it leaves
     /** What Pallium is doing now (false: not a Pallium). For the self-test. */
     bool palliumStateForTest (Processor&, pallium::State&);
+    std::unique_ptr<Processor> makeSepia();          Info sepiaInfo();       // a cuttlefish: the sound hides behind the other tracks, or shows where they leave room
+    /** What Sepia is doing now (false: not a Sepia). For the self-test. */
+    bool sepiaStateForTest (Processor&, sepia::State&);
     std::unique_ptr<Processor> makeDeEsser();        Info deEsserInfo();
     std::unique_ptr<Processor> makeDynamicEq();      Info dynamicEqInfo();
 
