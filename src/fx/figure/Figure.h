@@ -63,6 +63,10 @@ namespace tonkori::fx::figure
         }
         /** A body that is only light: it casts no shadow, and its glow is set for every picture. */
         int light_() { const int b = scene.add (of::matt ({ 0.01f, 0.01f, 0.01f }), 0, true); scene[b].casts = false; return b; }
+        /** Light in the air: a beam, whose glow is set for every picture. */
+        int beam_ (float edge = 1.5f, float fade = 0.0f) { const int b = scene.add (of::air (edge, fade), 0, true); scene[b].casts = false; return b; }
+        /** An open cone of it from one point to another. */
+        void shine (int body, V3 a, V3 b, float r0, float r1, V3 glow, int round = 28) { auto& q = scene[body]; q.shape.clear(); q.glow = glow; q.shown = glow.x + glow.y + glow.z > 0.004f; if (! q.shown) return; Maker m (q.shape); m.at (Maker::along (a, b - a)); m.turned ({ { r0, 0 }, { r1, length (b - a) } }, round, 0); m.x = {}; }
         /** A strip of steel standing on its edge along a line: two faces and two edges. */
         template <typename Line> static void strip (Maker& m, int n, Line&& line, V3 up, float thick, float tall)
         {

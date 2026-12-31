@@ -2,6 +2,7 @@
 
 #include "FiguresDynamics.h"
 #include "FiguresEq.h"
+#include "FiguresStrips.h"
 
 namespace tonkori::fx::figure
 {
@@ -22,6 +23,11 @@ namespace tonkori::fx::figure
         if (id == "eq.passive") return std::make_unique<CoilsAndPlates>();
         if (id == "eq.dynamic") return std::make_unique<Flames>();
         if (id == "eq.match") return std::make_unique<Copier>();
+        if (id == "strip.channel") return std::make_unique<LightBench>();
+        if (id == "strip.desk") return std::make_unique<Module>();
+        if (id == "strip.deskEq") return std::make_unique<Rheostats>();
+        if (id == "strip.deskDyn") return std::make_unique<GoldCans>();
+        if (id == "strip.bus") return std::make_unique<Manifold>();
         return {};
     }
 }

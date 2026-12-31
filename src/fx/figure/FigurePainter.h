@@ -192,10 +192,20 @@ namespace tonkori::fx::figure
                     else if (onFloor[i]) { const V3 d = ray (px, py); if (d.y < 0) where[i] = moveMap.on (cam.eye + d * ((s.floor - cam.eye.y) / d.y)); }
                 }
             }
+            // (sixteen turns of the same ten looks, one for each place in a square of four by four, and then each such square's mean: soft, and without grain)
+            veil.assign (frame.size(), 2.0f); Box vb { w, h, 0, 0 };
+            if (shadows) for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+            {
+                const auto i = (size_t) (y * w + x); if (byKey[i].y <= 0.0f) continue; const V3& q = where[i]; if (q.x <= bx0 || q.x >= bx1 || q.y <= by0 || q.y >= by1) continue;
+                static constexpr float turns[16] { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }; veil[i] = moveMap.softAt (q, (turns[(size_t) ((y & 3) * 4 + (x & 3))] + 0.5f) / 16.0f); vb = { std::min (vb.x0, x), std::min (vb.y0, y), std::max (vb.x1, x + 1), std::max (vb.y1, y + 1) };
+            }
+            const float near_ = 5.0f; auto soft = [&] (int x, int y, size_t i)
+            {
+                const float mid = veil[i]; const V3& q = where[i]; float sum = 0, n = 0; for (int b = std::max (vb.y0, y - 2); b < std::min (vb.y1, y + 2); ++b) for (int a = std::max (vb.x0, x - 2); a < std::min (vb.x1, x + 2); ++a) { const auto j = (size_t) (b * w + a); const float o = veil[j]; if (o > 1.5f) continue; const V3& r = where[j]; if (std::abs (r.x - q.x) + std::abs (r.y - q.y) > near_ || std::abs (r.z - q.z) > 0.12f) continue; sum += o; ++n; } return n > 0 ? sum / n : mid;
+            };
             for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
             {
-                const auto i = (size_t) (y * w + x); float lit = 1.0f; const V3 k = byKey[i];
-                if (shadows && k.y > 0.0f) { const V3& q = where[i]; if (q.x > bx0 && q.x < bx1 && q.y > by0 && q.y < by1) lit = moveMap.softAt (q, hash (x, y, 5)); }
+                const auto i = (size_t) (y * w + x); float lit = 1.0f; const V3 k = byKey[i]; if (veil[i] <= 1.0f) lit = soft (x, y, i);
                 V3 c = (rest[i] + k * lit) * one; for (int j = 0; j < lamps; ++j) c = c + body[i] * lampLight[j] * (glowOn[i][(size_t) j] * one * one); frame[i] = c; parts[i] = stillPart[i];
             }
             if (scene->hasFloor && scene->gloss > 0.01f && shadows) mirrorMoving();
@@ -401,6 +411,7 @@ namespace tonkori::fx::figure
                 {
                     const auto* id = &idsG[(size_t) (((y - b.y0) * bw + x - b.x0) * 4)]; std::uint32_t use = none; int n = 0; for (int k = 0; k < 4; ++k) if (id[k] != none) { ++n; use = id[k]; } if (n == 0) continue;
                     At q = point (glass, use, (float) x + 0.5f, (float) y + 0.5f); const Body& g = *glass.t[use].body; const auto& s = g.stuff; const bool away = dot (q.n, q.toEye) < 0; const V3 nn = away ? -q.n : q.n; const float nv = std::max (0.02f, dot (nn, q.toEye)), edge = 1.0f - nv;
+                    if (s.clear > 1.5f) { if (side == 0) continue; const V3 c = g.glow * (std::pow (nv, s.rough) * (1.0f - s.depth * clamp01 (q.v)) * 0.25f * (float) n); if (keep) panes[1].push_back ({ (std::uint32_t) (y * w + x), (std::uint32_t) (y * w + x), { 1, 1, 1 }, c * (4.0f / (float) n), 0.25f * (float) n, 0 }); else { auto& t = frame[(size_t) (y * w + x)]; t = t + c; } continue; }
                     const float bend = (side == 1 ? 0.055f : 0.0f) * (float) h * edge * edge; const int bx = std::min (b.x1 - 1, std::max (b.x0, (int) ((float) x + 0.5f - dot (nn, cam.right) * bend))), by = std::min (b.y1 - 1, std::max (b.y0, (int) ((float) y + 0.5f + dot (nn, cam.upward) * bend)));
                     V3 base = s.base, across; float rough = s.rough, spread = 0; if (s.grain == Grain::scale) { V3 b0 = base; finish (s, q, base, rough, across, spread); if (base.x != b0.x && side == 1) { auto& f = frame[(size_t) (y * w + x)]; if (keep) panes[(size_t) side].push_back ({ (std::uint32_t) (y * w + x), (std::uint32_t) (y * w + x), {}, base, 0.25f * (float) n, 0 }); else f = mix (f, base, 0.25f * (float) n); continue; } }
                     const float f5 = std::pow (1.0f - nv, 5.0f), f = (0.04f + 0.80f * f5) * (side == 0 ? 0.55f : 1.0f); const V3 d = nn * (2 * nv) - q.toEye; float lamp = 0; const V3 m = room.at (d, rough, lamp); const float thick = 1.0f + 1.6f * edge * edge * edge; const V3 tint { std::pow (s.base.x, thick), std::pow (s.base.y, thick), std::pow (s.base.z, thick) };
@@ -410,7 +421,7 @@ namespace tonkori::fx::figure
             }
         }
         struct Pane { std::uint32_t at, from; V3 lets, adds; float cover; std::uint8_t part; };
-        std::array<std::vector<Pane>, 2> panes; std::vector<V3> taken; bool panesMade = false;
+        std::array<std::vector<Pane>, 2> panes; std::vector<V3> taken; std::vector<float> veil; bool panesMade = false;
         /** Glass that stands still: what it lets by, and what it mirrors, are known. */
         void stillPanes()
         {

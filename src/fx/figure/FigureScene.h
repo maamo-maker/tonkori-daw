@@ -59,6 +59,8 @@ namespace tonkori::fx::figure
         inline Stuff leather (V3 c)                { Stuff s; s.base = c; s.rough = 0.55f; s.grain = Grain::leather; s.depth = 0.6f; return s; }
         inline Stuff wire (V3 c)                   { Stuff s; s.base = c; s.metal = 1; s.rough = 0.26f; s.grain = Grain::wound; s.count = 40; s.depth = 1.0f; return s; }
         inline Stuff matt (V3 c, float rough = 0.7f) { Stuff s; s.base = c; s.rough = rough; return s; }
+        /** Light that hangs in the air, a beam or a glow: nothing but its body's glow, brighter where more of it is looked through. How sharp its edge is, and how much it fades towards v = 1. */
+        inline Stuff air (float edge = 1.5f, float fade = 0.0f) { Stuff s; s.clear = 2; s.rough = edge; s.depth = fade; return s; }
         /** An engraved scale: so many divisions along u, longer at every fifth and tenth. */
         inline Stuff scale (Stuff on, V3 ink, float divisions) { on.grain = Grain::scale; on.count = divisions; on.second = ink; return on; }
     }
