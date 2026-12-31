@@ -458,6 +458,8 @@ private:
     // Dialogs: answer file choosers, press alert buttons, wait for progress, close the rest
     struct Answer { juce::File file; bool cancel = false; };
     std::deque<Answer> answers;
+    double fileSince = 0.0;           // when the file dialog was sent to its folder
+    juce::String gaveUp;              // a dialog the robot cancelled because it would not take its file: said with the step that fails
     juce::Component* modalSeen = nullptr;
     double modalSince = 0;
     int fileStage = 0;
@@ -619,17 +621,23 @@ private:
                 log ("  file dialog '" + top->getName() + "': " + currentAnswer.file.getFullPathName());
                 browser->setRoot (currentAnswer.file.getParentDirectory());
                 browser->setFileName (currentAnswer.file.getFileName());
+                fileSince = now();
                 return true;
             }
+            // (its patience runs from here: leaving the folder it opened in waits until that one is read, and the person's own folder,
+            // where the first OMF is looked for, takes a Mac seconds. It ran from the dialog's opening, and a file that had just become
+            // ready was cancelled: "Import OMF: tracks 9, expected 18", 31 Dec, twice)
+            const double waited = now() - fileSince;
             if (! browser->isSaveMode())
             {
                 if (auto* list = findChild<juce::FileListComponent> (top)) list->setSelectedFile (currentAnswer.file);
                 browser->setFileName (currentAnswer.file.getFileName());
             }
             const bool ready = browser->isSaveMode() || browser->getSelectedFile (0) == currentAnswer.file;
-            if (age > 6000)
+            if (waited > 20000)
             {
-                log ("  file dialog '" + top->getName() + "' didn't accept " + currentAnswer.file.getFullPathName() + ", cancelling");
+                gaveUp = "the file dialog '" + top->getName() + "' didn't accept " + currentAnswer.file.getFileName() + " in 20 s, and was cancelled";
+                log ("  " + gaveUp);
                 if (! press (top, [] (const juce::String& s) { return s == "Cancel"; })) top->exitModalState (0);
             }
             else if (ready && age > 400)
@@ -637,9 +645,10 @@ private:
                 if (! press (top, [] (const juce::String& s) { return s == "Open" || s == "Save" || s == "OK" || s == "Choose"; }))
                     press (top, [] (const juce::String& s) { return s != "Cancel" && ! s.containsIgnoreCase ("folder"); });
             }
-            else if (age > 4000)
+            else if (waited > 15000)
             {
-                log ("  file dialog: could not select " + currentAnswer.file.getFullPathName() + ", cancelling");
+                gaveUp = "the file dialog '" + top->getName() + "' did not show " + currentAnswer.file.getFileName() + " in 15 s, and was cancelled";
+                log ("  " + gaveUp);
                 press (top, [] (const juce::String& s) { return s == "Cancel"; });
             }
             return true;
@@ -1340,7 +1349,6 @@ private:
                if (out.getChildFile ("FM OMF Media").exists()) return juce::String ("media left beside an embedded OMF");
                return juce::String();
            }, 8000);
-        // (its media are unpacked on a thread: one slow Mac in twenty-odd runs was not done in six seconds)
         SP ("Import OMF (the one just exported, embedded media)", [this]
            {
                tracksBefore = tracks().size();
@@ -2757,7 +2765,8 @@ private:
                *made = mc.menusMade - before;
                report.add ("        the menus were made " + juce::String (*made) + " times; the longest turn of the message loop " + juce::String (longest, 0) + " ms");
            },
-           [made] { return *made <= 24 ? juce::String() : "the menus were made " + juce::String (*made) + " times"; }, 600);
+           [this, made] { return *made <= 2 * mc.getMenuBarNames().size() ? juce::String()          // (twice: a busy Mac may stop for longer than the quiet that is waited for)
+                                   : "the menus were made " + juce::String (*made) + " times"; }, 600);
         SP ("New Session for the benchmark (the stress session closed: one big session in memory at a time)",
             [this] { answer (sessions().getChildFile ("Benchmark Robot")); invoke (Cmd::newSet); },
             [this] { return current().getFileName().startsWith ("Benchmark Robot") ? juce::String() : "the session open is " + current().getFileName(); },
@@ -7998,6 +8007,7 @@ private:
             stepStarted = true;
             stepAt = now();
             answers.clear();
+            gaveUp.clear();
             s.act();
             quietSince = now();
             return;
@@ -8005,7 +8015,7 @@ private:
         if (now() - stepAt < s.waitMs || now() - quietSince < 300) return;
         const auto problem = s.check ? s.check() : juce::String();
         if (problem.isNotEmpty() && now() - stepAt < s.waitMs + s.patienceMs) return;      // not yet: try again
-        const auto line = (problem.isEmpty() ? "PASS  " : "FAIL  ") + s.name + (problem.isEmpty() ? juce::String() : ": " + problem);
+        const auto line = (problem.isEmpty() ? "PASS  " : "FAIL  ") + s.name + (problem.isEmpty() ? juce::String() : ": " + problem + (gaveUp.isEmpty() ? juce::String() : " (" + gaveUp + ")"));
         log (line);
         report.add (line);
         if (problem.isEmpty()) ++passes; else ++failures;
