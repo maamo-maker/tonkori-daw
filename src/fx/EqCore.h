@@ -177,7 +177,7 @@ namespace tonkori::fx
         /** The same, of the values as they stand (the window's figure). */
         double responseNow (double hz, double rate) const
         {
-            double m = 1.0; for (auto& b : bands) if (const auto v = b.params.read(); v.on) m *= dsp::designBand (v.shape, v.freq, v.q, v.gain, v.slope, rate).magnitude (hz, rate);
+            double m = 1.0; for (auto& b : bands) if (const auto v = b.refs.read(); v.on) m *= dsp::designBand (v.shape, v.freq, v.q, v.gain, v.slope, rate).magnitude (hz, rate);
             return dsp::gainToDb (m);
         }
         /** Response (dB) of the parameter values at a frequency (for displays). */
