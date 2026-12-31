@@ -34,7 +34,7 @@ namespace tonkori::fx::figure
         /** Puts every moving part where it is now. True while anything still moves. */
         virtual void move (const Live&) = 0;
         /** A part that is a control: dragged up, the control goes up (or down, for sense -1). */
-        struct Handle { int part; const char* param; const char* name; float sense = 1.0f; };
+        struct Handle { int part; const char* param; const char* name; float sense = 1.0f; const char* across = nullptr; };       // across: the control that goes with the hand sideways, if any
         std::vector<Handle> handles;
         Scene scene; const char* says = "";
         /** What it was last drawn with: when nothing of it has changed, nothing is drawn. */
@@ -49,6 +49,18 @@ namespace tonkori::fx::figure
         static Xf turnX (float a) { return Xf::about ({}, { 1, 0, 0 }, a); } static Xf turnY (float a) { return Xf::about ({}, { 0, 1, 0 }, a); } static Xf turnZ (float a) { return Xf::about ({}, { 0, 0, 1 }, a); }
         /** From one point to another, for a rod made from (0,0,0) along y with length 1. */
         static Xf reachTo (V3 a, V3 b) { Xf f = Maker::along (a, b - a); f.cy = f.cy * length (b - a); return f; }
+        /** The colour of a pitch, from blue for the lowest to white for air, as everywhere in the app; from 0 (20 Hz) to 1 (20 kHz). */
+        static V3 tone (float place)
+        {
+            static const V3 c[8] { hue (0x3a5cff), hue (0xc048e0), hue (0xe8383c), hue (0xff8a24), hue (0xf2dc3a), hue (0x4ed268), hue (0x42d4e6), hue (0xeef0ff) }; const float x = clamp01 (place) * 7.0f; const int i = std::min (6, (int) x); return mix (c[i], c[i + 1], x - (float) i);
+        }
+        static V3 amber() { return hue (0xffb35c); }
+        /** A plain base: a slab with a smaller one on it, and a screw in each corner. */
+        void base (Stuff s, float half, float deep, float x = 0)
+        {
+            { auto m = scene.still (s); m.block ({ x, 0.07f, 0 }, { half, 0.07f, deep }, 0.03f); m.block ({ x, 0.165f, 0 }, { half - 0.12f, 0.03f, deep - 0.11f }, 0.018f); }
+            auto m = scene.still (of::steel()); for (float a : { -1.0f, 1.0f }) for (float b : { -1.0f, 1.0f }) screw (m, { x + a * (half - 0.28f), 0.195f, b * (deep - 0.24f) }, { 0, 1, 0 }, 0.05f);
+        }
         /** A hexagon-headed screw standing on a face. */
         static void screw (Maker& m, V3 at, V3 up, float r) { m.at (Maker::along (at, up)); m.cut ([r] (float a) { const float k = std::fmod (a, pi / 3) - pi / 6; return r * 0.88f / std::cos (k); }, 0, 0, r * 0.75f, 48, r * 0.12f); m.disc (r * 1.25f, 0, r * 0.16f, 30, r * 0.05f); m.x = {}; }
     };

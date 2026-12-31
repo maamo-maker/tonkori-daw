@@ -8,6 +8,13 @@ namespace tonkori::fx::figure
     inline std::unique_ptr<Figure> figureFor (const std::string& id)
     {
         if (id == "dyn.compressor") return std::make_unique<Governor>();
+        if (id == "dyn.dynamics") return std::make_unique<Wicket>();
+        if (id == "dyn.limiter") return std::make_unique<Dam>();
+        if (id == "dyn.bridge") return std::make_unique<DiodeBridge>();
+        if (id == "dyn.valve") return std::make_unique<Valves>();
+        if (id == "dyn.opto") return std::make_unique<LightCell>();
+        if (id == "dyn.transient") return std::make_unique<Coronet>();
+        if (id == "dyn.deesser") return std::make_unique<Louvre>();
         return {};
     }
 }

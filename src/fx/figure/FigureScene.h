@@ -134,6 +134,13 @@ namespace tonkori::fx::figure
         Maker& disc (float r, float y0, float y1, int round = 72, float edge = 0.02f) { return turned ({ { 0, y0 }, { r, y0 }, { r, y1 }, { 0, y1 } }, round, edge); }
         Maker& ringed (float inner, float outer, float y0, float y1, int round = 72, float edge = 0.02f) { return turned ({ { inner, y1 }, { inner, y0 }, { outer, y0 }, { outer, y1 }, { inner, y1 } }, round, edge); }
         Maker& ball (V3 c, float r, int round = 40) { const auto keep = x; x = x * moved (c); std::vector<P2> p; const int n = round / 2; for (int i = 0; i <= n; ++i) { const float a = pi * ((float) i / (float) n - 0.5f); p.push_back ({ r * std::max (0.0f, std::cos (a)), r * std::sin (a) }); } turned (p, round, 0.0f); x = keep; return *this; }
+        /** A ball stretched along each axis. */
+        Maker& egg (V3 c, V3 r, int round = 40) { return sheet (round, round / 2, [&] (float u, float v, Vtx& q) { const float a = u * 2 * pi, b = (v - 0.5f) * pi; const V3 d { std::cos (b) * std::cos (a), std::sin (b), std::cos (b) * std::sin (a) }; q.p = c + d * r; q.n = unit (V3 { d.x / r.x, d.y / r.y, d.z / r.z }); }, true); }
+        /** A wire through points, rounded at its bends. */
+        Maker& wire (const std::vector<V3>& p, float r, int round = 10)
+        {
+            const int n = (int) p.size() - 1; return bent (n * 14, round, [&] (float t) { const float f = t * (float) n; const int i = std::min (n - 1, (int) f); const float a = f - (float) i; auto at = [&] (int k) { return p[(size_t) std::max (0, std::min (n, k))]; }; const V3 p0 = at (i - 1), p1 = at (i), p2 = at (i + 1), p3 = at (i + 2); return (p1 * 2 + (p2 - p0) * a + (p0 * 2 - p1 * 5 + p2 * 4 - p3) * (a * a) + (p1 * 3 - p0 - p2 * 3 + p3) * (a * a * a)) * 0.5f; }, [&] (float) { return r; });
+        }
         Maker& rod (V3 a, V3 b, float r, int round = 24, float edge = 0.012f) { const auto keep = x; x = x * along (a, b - a); disc (r, 0, length (b - a), round, std::min (edge, r * 0.4f)); x = keep; return *this; }
         Maker& taper (V3 a, V3 b, float r0, float r1, int round = 24) { const auto keep = x; x = x * along (a, b - a); const float l = length (b - a); turned ({ { 0, 0 }, { r0, 0 }, { r1, l }, { 0, l } }, round, std::min (0.012f, 0.4f * std::min (r0, r1))); x = keep; return *this; }
 
