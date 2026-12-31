@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "Theme.h"
+#include "FrequencyColour.h"
 #include "../hw/TotalMixBridge.h"
 #include "../hw/RoomCorrection.h"
 #include "../engine/ClockWatch.h"
@@ -59,6 +60,7 @@ namespace tonkori::ui
                 g.setColour (colours::textFaint);
                 g.drawText (juce::String ((int) d), (int) r.getX() + 2, (int) y (d) - 12, 30, 12, juce::Justification::left);
             }
+            spectral::key (g, r.withTop (r.getBottom() - 2.5f).reduced (4.0f, 0.0f), spectral::octaves (r.getX(), r.getRight(), lo, hi, colours::bg, 1.0f));
             float legendY = r.getY() + 4;
             for (auto& c : curves)
             {

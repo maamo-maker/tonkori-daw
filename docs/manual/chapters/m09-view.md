@@ -110,11 +110,39 @@ Waveforms in the colour of their track.
 
 ### {{View > Waveform Colours > Frequency colours (Comparisonics, as Samplitude)}}
 
-The colour follows the sound's frequency content. Low sounds are at the red end and high sounds at the blue. A breath, a hum and an S look different at a glance.
+Each moment has the colour of the region of pitch that carries it. A breath, a hum and an S look different at a glance. Tonkori starts out this way.
+
+| Colour | Region | For instance |
+|---|---|---|
+| Blue | Under 60 Hz | The floor of a kick, an organ's pedal |
+| Magenta | 60 to 150 Hz | Bass |
+| Red | 150 to 400 Hz | The body of a guitar, a low voice |
+| Orange | 400 Hz to 1 kHz | Vowels |
+| Yellow | 1 to 2.5 kHz | A snare's crack, consonants |
+| Green | 2.5 to 6 kHz | Presence, the pick |
+| Cyan | 6 to 12 kHz | S, cymbals |
+| White | Over 12 kHz | Air |
+
+One region runs into the next. A stretched or reversed clip has its colours too, a second or so after it is made. A take keeps to red while it records.
 
 ### {{View > Waveform Colours > Pitch colours (WaveColor, as Sequoia)}}
 
-The colour follows the pitch: the same note has the same colour in every octave. Unpitched sound is grey. For finding where a singer changes note.
+Low is red, the middle is green, high is blue. A clear tone is vivid, and noise is grey. For telling notes from breath and hiss.
+
+### {{View > Waveform Colours > Frequency colours in spectra, meters and plug-ins}}
+
+Ticked, everything else that shows sound has the frequency colours too:
+
+- the spectra and curves of the equalizers, the channel strips, Match EQ, Lapidary, Redither and Reverb
+- the bands of Imager, Exciter and Multiband Dynamics
+- the level history in Dynamics and the strips, each moment in the colour of what sounded then
+- the impulse response in Space, where you can see the highs die first
+- the overtones in Yenisei and Yenisei Mouth
+- the trace of the goniometers, and the spectrum in the Meter Bridge
+
+A thin line of the colours along the foot of a pitch scale is the key. Without the tick, all of these go back to the scheme's own ink. The Spectral Editor has its own **Colours** button.
+
+Some colours mean something else and stay: a meter's warning zones, the temperature in Kelvin, the harmony of the strings in Parhelion.
 
 ## Meter Scale
 

@@ -458,7 +458,7 @@ namespace tonkori::fx
                     g.setColour (db == 0 ? col::lineStrong : col::line);
                     g.drawEllipse (juce::Rectangle<float> (2 * rr, 2 * rr).withCentre (c), 1.0f);
                     g.setColour (col::textFaint);
-                    g.drawText (juce::String (db), juce::Rectangle<float> (c.x + 3.0f, c.y - rr - 1.0f, 30.0f, 12.0f), juce::Justification::topLeft);
+                    g.drawText (juce::String (db), juce::Rectangle<float> (c.x + (db == 0 ? 10.0f : 3.0f), c.y - rr + (db == 0 ? 4.0f : -1.0f), 30.0f, 12.0f), juce::Justification::topLeft);     // (0 clear of the sound's mark)
                 }
                 for (int deg = 0; deg < 360; deg += 30)
                 {
@@ -468,7 +468,7 @@ namespace tonkori::fx
                 }
                 g.setColour (col::textDim);
                 g.setFont (tonkori::ui::font (11.0f));
-                g.drawText ("0" + juce::String::fromUTF8 ("\xc2\xb0"), juce::Rectangle<float> (c.x - 20, c.y - R - 16, 40, 13), juce::Justification::centred);
+                g.drawText ("0" + juce::String::fromUTF8 ("\xc2\xb0"), juce::Rectangle<float> (c.x + 9, c.y - R - 15, 40, 13), juce::Justification::centredLeft);      // (beside the sound's own mark, which stood on it)
                 g.drawText ("90" + juce::String::fromUTF8 ("\xc2\xb0"), juce::Rectangle<float> (c.x + R + 3, c.y - 7, 30, 13), juce::Justification::centredLeft);
                 g.drawText ("180" + juce::String::fromUTF8 ("\xc2\xb0"), juce::Rectangle<float> (c.x - 20, c.y + R + 3, 40, 13), juce::Justification::centred);
 
@@ -608,6 +608,13 @@ namespace tonkori::fx
                     juce::PathStrokeType (1.0f).createDashedStroke (dashed, inv, dashes, 2);
                     g.setColour (col::textFaint);
                     g.fillPath (dashed);
+                }
+                if (spectral::inSpectra())
+                {
+                    // what is lifted and what is taken away, in the colours of the pitches
+                    auto fill = now; const float end = fill.getCurrentPosition().x;
+                    fill.lineTo (end, yOf (0.0)); fill.lineTo (xOf (mc::gridFrequency (0)), yOf (0.0)); fill.closeSubPath();
+                    g.setGradientFill (spectral::octaves (plot.getX(), plot.getRight(), 20.0, 20000.0, col::lane, 0.45f)); g.fillPath (fill);
                 }
                 g.setColour (col::text);
                 g.strokePath (now, juce::PathStrokeType (1.8f));

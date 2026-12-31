@@ -2,6 +2,7 @@
 #include "ui/ContextMenu.h"
 #include "Theme.h"
 #include "FadeEditor.h"
+#include "NoteFigures.h"
 #include "PluginMenu.h"
 #include "Material.h"
 #include "../model/Stretch.h"
@@ -73,6 +74,71 @@ namespace
             label.setBounds (r.removeFromLeft (labelW));
             c.setBounds (r);
         }
+    };
+
+    //==============================================================================
+    /** The notes that are chosen in the note editor. */
+    class NotePanel : public juce::Component
+    {
+    public:
+        explicit NotePanel (ViewState& v) : vs (v)
+        {
+            using F = NoteFigures::Figure;
+            title = makeLabel (owned, *this, "NOTE", true);
+            const std::tuple<F, const char*, const char*, const char*> all[]
+            {
+                { F::pitch, "Pitch", "inspector.note.pitch", "A name, a name and cents (A3 +12), or a number: C4 is 60" }, { F::vibrato, "Vibrato", "inspector.note.vibrato", "How deep, against what was sung: 0 to 200 %, under 0 turned over" },
+                { F::drift, "Drift", "inspector.note.drift", "Its slow wander, against what was sung" }, { F::formant, "Formant", "inspector.note.formant", "The colour of the voice, in semitones" },
+                { F::level, "Level", "inspector.note.level", "In dB, or 'mute'" }, { F::hiss, "Its S", "inspector.note.hiss", "Its s, sh and f against the tone, in dB" },
+                { F::start, "Start", "inspector.note.start", "Where it begins (drag it, or the arrow keys)" }, { F::length, "Length", "inspector.note.length", "In milliseconds" },
+                { F::fadeIn, "Fade In", "inspector.note.fadein", "In milliseconds" }, { F::fadeOut, "Fade Out", "inspector.note.fadeout", "In milliseconds" },
+                { F::slide, "Slide", "inspector.note.slide", "How long it takes to go over into the next note it touches, in milliseconds; anything else: as sung" }
+            };
+            for (auto& [f, name, id, tip] : all)
+            {
+                Row r { f, makeLabel (owned, *this, name), makeField (owned, *this), {} };
+                r.field->setComponentID (id);
+                r.field->setTooltip (tip);
+                r.field->setReadOnly (f == F::start);
+                rows.push_back (r);
+            }
+            for (auto& r : rows)
+                r.field->onCommit = [this, &r] (const juce::String& text)
+                {
+                    if (text == r.shown) return;
+                    if (auto* n = figures()) { r.shown = {}; if (! n->setFigure (r.figure, text)) seen = 0; }
+                    refresh();
+                };
+            refresh();
+        }
+
+        void refresh()
+        {
+            auto* n = figures();
+            if (n == nullptr || (seen != 0 && seen == n->figuresVersion())) return;
+            seen = n->figuresVersion();
+            const int many = n->figuresCount();
+            title->setText (many == 1 ? juce::String ("NOTE") : juce::String (many) + " NOTES", juce::dontSendNotification);
+            for (auto& r : rows)
+                if (! r.field->hasKeyboardFocus (true)) { r.shown = n->figure (r.figure); r.field->setText (r.shown, false); }
+        }
+
+        void resized() override
+        {
+            Form f { getLocalBounds().reduced (12, 10) };
+            title->setBounds (f.row (18));
+            for (size_t i = 0; i < rows.size(); ++i) { if (i == 4 || i == 6 || i == 8) f.space (8); f.labelled (*rows[i].label, *rows[i].field); }
+        }
+        int idealHeight() const { return 400; }
+
+    private:
+        NoteFigures* figures() const { return vs.noteFigures ? vs.noteFigures() : nullptr; }
+        struct Row { NoteFigures::Figure figure; juce::Label* label; Field* field; juce::String shown; };
+        ViewState& vs;
+        juce::OwnedArray<juce::Component> owned;
+        juce::Label* title = nullptr;
+        std::vector<Row> rows;
+        juce::uint32 seen = 0;
     };
 
     //==============================================================================
@@ -697,6 +763,7 @@ void Inspector::resized()
         if (auto* c = dynamic_cast<ClipPanel*> (content.get())) h = c->idealHeight();
         if (auto* t = dynamic_cast<TrackPanel*> (content.get())) h = t->idealHeight();
         if (auto* s = dynamic_cast<SessionPanel*> (content.get())) h = s->idealHeight();
+        if (auto* n = dynamic_cast<NotePanel*> (content.get())) h = n->idealHeight();
         content->setSize (viewport.getMaximumVisibleWidth(), juce::jmax (h, viewport.getHeight()));
     }
 }
@@ -721,11 +788,14 @@ void Inspector::rebuild (bool force)
         ids.add (tracks.getFirst()->itemID);
     }
 
+    if (auto* n = vs.noteFigures ? vs.noteFigures() : nullptr; n != nullptr && n->figuresCount() > 0) newMode = Mode::notes;
+
     if (! force && newMode == mode && ids == shownIDs)
     {
         if (auto* c = dynamic_cast<ClipPanel*> (content.get())) c->refresh();
         if (auto* t = dynamic_cast<TrackPanel*> (content.get())) t->refresh();
         if (auto* s = dynamic_cast<SessionPanel*> (content.get())) s->refresh();
+        if (auto* n = dynamic_cast<NotePanel*> (content.get())) n->refresh();
         return;
     }
 
@@ -733,7 +803,9 @@ void Inspector::rebuild (bool force)
     shownIDs = ids;
     viewport.setViewedComponent (nullptr, false);
 
-    if (mode == Mode::clip)
+    if (mode == Mode::notes)
+        content = std::make_unique<NotePanel> (vs);
+    else if (mode == Mode::clip)
     {
         auto cp = std::make_unique<ClipPanel> (vs);
         cp->onHeightChange = [this] { resized(); };

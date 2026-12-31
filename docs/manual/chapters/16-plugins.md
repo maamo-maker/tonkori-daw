@@ -84,7 +84,7 @@ Every Tonkori processor has the same strip along its top.
 | Control | What it does |
 |---|---|
 | Bypass | Stays in circuit, so its delay is kept |
-| In and Out | Gain at the input and the output, each with on and off |
+| In and Out | Gain at the input and the output, each with on and off. An instrument has only Out: nothing comes in |
 | Channels | Switches channels off. They pass through time-aligned |
 | Five quick presets | Click to recall, Cmd-click to store |
 | Presets | The factory set and your own |

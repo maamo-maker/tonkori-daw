@@ -2,7 +2,7 @@
 
 Some sounds cannot be cut out in time: a chair that creaks under a held chord, a hum, a squeak on a string. The Spectral Editor shows the clip as a picture, time across and pitch upwards, and lets you take hold of one part of it.
 
-Select an audio clip and choose {{Clip > Spectral Editor...}}, or right-click the clip.
+Select an audio clip and choose {{Clip > Spectral Editor...}}, or right-click the clip. The window follows the selection: click another clip to see that one. If there is nothing to draw, it says why: the recording is silent there, or its file is away.
 
 <figure class="wide" data-shot="win-spectral"><figcaption>A squeak healed, and a tone turned down by 24 dB. Outside the boxes, nothing has changed.</figcaption></figure>
 
@@ -25,6 +25,7 @@ What you hear is the new sound as soon as it is made. A line at the bottom right
 | Off | The region does nothing until you switch it on again |
 | Delete | Takes the region away. So does the [[Delete]] key |
 | Sharp in time, Balanced, Sharp in pitch | How the sound is taken apart: short for clicks and attacks, long for tones close together |
+| Colours | Each pitch in the colour it has on the waveforms, from blue for sub-bass to white for air; the louder, the stronger. The strip beside the scale is the key. Off: the scheme's own ink. The window opens as you left it |
 | Before | Shows the picture of the recording as it was. What you hear does not change |
 
 ## In the picture

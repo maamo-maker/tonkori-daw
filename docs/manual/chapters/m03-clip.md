@@ -123,6 +123,18 @@ Each clip gets a new file and keeps its place, fades and gain. **Run it in a pro
 
 The original stays in the Clip List. Use it to free the CPU from a heavy plug-in, or to put an effect on one word.
 
+### {{Clip > Layers}}
+
+[[Opt Cmd Y]]. What the clip is made of: drums, bass, vocals and so on, each on a lane under it with its own level, pan, mute and solo. The first time they are looked for, in the background. After that the same key shows and hides them. While they are looked for it stops the search. See [Layers under a clip](#notes).
+
+### {{Clip > Layers to Tracks}}
+
+Puts each layer of the clip on a track of its own under the clip's, in a group, as a clip with the same place, length, fades and stretch. The clip is muted. One Undo brings it all back. Regions of the Spectral Editor and moved notes stay with the clip: the tracks have the layers as they were found, with their silent and louder stretches.
+
+### {{Clip > Remove Layers}}
+
+Takes the clip's layers away: it plays its recording again. What was found stays beside the session, so finding them again takes a moment.
+
 ### {{Clip > Notes...}}
 
 Opens the notes of the selected audio clip under the arrangement. See [Notes under the arrangement](#notes).
