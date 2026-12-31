@@ -34,6 +34,9 @@ namespace tonkori::audio
         static std::atomic<double>& worstLateMs() { static std::atomic<double> v { 0.0 }; return v; }
         static std::atomic<int>& lateBlocks() { static std::atomic<int> v { 0 }; return v; }
 
+        /** Tests: the thread wakes up to this many ms late, one time in six, as on a busy machine. */
+        static std::atomic<double>& wakesLateMs() { static std::atomic<double> v { 0.0 }; return v; }
+
     public:
         VirtualAudioDevice() : AudioIODevice ("Virtual Device", "Virtual"), Thread ("Virtual audio device") {}
         ~VirtualAudioDevice() override { close(); }
@@ -107,6 +110,7 @@ namespace tonkori::audio
             double phase = 0;
             const double period = block / rate;
             auto next = juce::Time::getMillisecondCounterHiRes();
+            juce::Random wakes (1);
             while (! threadShouldExit())
             {
                 for (int i = 0; i < block; ++i)
@@ -140,7 +144,12 @@ namespace tonkori::audio
                 // to the microsecond, as a sound card's clock: a sleep in whole milliseconds (it was) woke up to a
                 // millisecond early each block, then ran late ones back to back (Build 70: the LTC chase, which compares
                 // the input's timecode with the transport by the time each block comes, read 20 ms of that)
-                if (next > now) std::this_thread::sleep_for (std::chrono::microseconds ((juce::int64) ((next - now) * 1000.0)));
+                if (next > now)
+                {
+                    const double late = wakesLateMs().load (std::memory_order_relaxed);
+                    const double wait = next - now + (late > 0.0 && wakes.nextInt (6) == 0 ? wakes.nextDouble() * late : 0.0);
+                    std::this_thread::sleep_for (std::chrono::microseconds ((juce::int64) (wait * 1000.0)));
+                }
                 else
                 {
                     if (now - next > 200.0) next = now;     // fell far behind (debugger, sanitizer): don't burst

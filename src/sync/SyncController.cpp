@@ -211,6 +211,7 @@ void SyncController::handleLtc (const float* samples, int n, double sampleRate, 
 void SyncController::audioDeviceAboutToStart (juce::AudioIODevice* d)
 {
     deviceRate = d->getCurrentSampleRate();
+    card.aboutToStart();
     inputLatency = d->getInputLatencyInSamples() / juce::jmax (1.0, deviceRate);
     blockRate = deviceRate;
     ltcDecoder.prepare (deviceRate);
@@ -220,12 +221,14 @@ void SyncController::audioDeviceIOCallbackWithContext (const float* const* ins, 
                                                        int n, const juce::AudioIODeviceCallbackContext&)
 {
     for (int c = 0; c < numOuts; ++c) if (outs[c] != nullptr) juce::FloatVectorOperations::clear (outs[c], n);
-    lastCallbackAt.store (now(), std::memory_order_relaxed);
+    const double wall = now();
+    lastCallbackAt.store (wall, std::memory_order_relaxed);
+    const double ended = card.block (wall, n / juce::jmax (1.0, deviceRate));
     if (! ltcOn.load (std::memory_order_relaxed)) return;
     const int ch = ltcChannel.load (std::memory_order_relaxed);
     if (ch < 0 || ch >= numIns || ins[ch] == nullptr) return;
-    // this block was captured over the last n samples, plus the input latency
-    handleLtc (ins[ch], n, deviceRate, now() - n / deviceRate - inputLatency);
+    // this block was captured over the last n samples, plus the input latency (by the card's time: see CardClock)
+    handleLtc (ins[ch], n, deviceRate, ended - n / deviceRate - inputLatency);
 }
 
 //==============================================================================
@@ -271,7 +274,8 @@ void SyncController::tick (double t)
 
     if (settings.chase != Source::off && transport != nullptr)
     {
-        chase.update (*transport, t);
+        // LTC and the transport both step with the card's blocks, and are compared by its time; MTC comes by the wall clock
+        chase.update (*transport, settings.chase == Source::ltc ? card.at (t) : t);
         status.state = chase.state;
         status.incomingRunning = chase.incomingRunning;
         status.errorMs = chase.error * 1000.0;

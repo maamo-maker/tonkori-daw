@@ -1445,7 +1445,11 @@ private:
                mc.sync->setSettings (s);
                return waiting ? juce::String() : juce::String ("chased a 440 Hz sine as if it were LTC");
            }, 2500);
-        S ("Chase LTC from the audio input (25 fps from 01:00:10:00)", [this]
+        // twice: on a card whose blocks come as they come here, and on one whose thread wakes up to 34 ms late and then runs
+        // what is overdue back to back (the build Mac did so by itself on 31 Dec, and the chase held 22.6 ms off)
+        for (const double late : { 0.0, 34.0 })
+        {
+        S (late > 0 ? "Chase LTC on a card whose blocks come up to 34 ms late" : "Chase LTC from the audio input (25 fps from 01:00:10:00)", [this, late]
            {
                tonkori::tc::setRate (*edit(), tonkori::tc::r25, nullptr);
                tonkori::tc::setStart (*edit(), 3600.0, nullptr);
@@ -1475,6 +1479,7 @@ private:
                chaseErrors = std::make_shared<std::vector<double>>();
                tonkori::audio::VirtualAudioDevice::worstLateMs().store (0.0);     // how evenly the blocks come, for the report
                tonkori::audio::VirtualAudioDevice::lateBlocks().store (0);
+               tonkori::audio::VirtualAudioDevice::wakesLateMs().store (late);
                for (int k = 30; k < 90; ++k)
                    juce::Timer::callAfterDelay (k * 100, [this, keep = chaseErrors]
                    {
@@ -1535,13 +1540,14 @@ private:
                     + juce::String (stretches) + " stretches (" + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1))
                     + "), relocks " + juce::String (st.relocks));
                chaseErrors = nullptr;
+               tonkori::audio::VirtualAudioDevice::wakesLateMs().store (0.0);
                {
                    const juce::ScopedLock sl (tonkori::audio::VirtualAudioDevice::inputLock());
                    tonkori::audio::VirtualAudioDevice::inputSource() = nullptr;
                }
                return result;
            }, 9400);
-        S ("Chase stops when the LTC stops", [] {},
+        S (late > 0 ? "Chase stops when the LTC stops, on that card" : "Chase stops when the LTC stops", [] {},
            [this]
            {
                const bool stopped = ! mc.edit->getTransport().isPlaying();
@@ -1550,6 +1556,7 @@ private:
                mc.sync->setSettings (s);
                return stopped ? juce::String() : juce::String ("still playing after the LTC stopped");
            }, 1500);
+        }
         S ("CD layout from the clips", [this] { transaction ("cd"); tonkori::cdlayout::tracksFromClips (*edit(), te::getAllTracks (*edit())); },
            [this] { return tonkori::cdlayout::read (*edit()).tracks.empty() ? juce::String ("no CD tracks") : juce::String(); }, 300);
         S ("Export DDP Image", [this] { answer (out.getChildFile ("FM DDP")); invoke (Cmd::exportDdp); },
