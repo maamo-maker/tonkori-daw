@@ -84,6 +84,13 @@ namespace sepiawindowtest
             check (a.argb == b.argb && a.part == b.part && a.lit == b.lit && bed.argb == bed2.argb && solid > 30000 && edge > 400 && wide, "Sepia's picture: animal and sand are the same to the byte each time, its edges smooth (" + juce::String (solid) + " points covered, " + juce::String (edge) + " in part), and each point of its skin knows its place along the body and across it, its cells, its light and its patterns");
         }
 
+        // ===== a new picture is taken up between two paintings, never during
+        {
+            Window w; w.stage->createComponentSnapshot (w.stage->getLocalBounds(), true, 2.0f); w.steps (1); const auto one_ = w.shot(); const int before = w.stage->posesDrawn() + w.stage->watersDrawn(); const double t0 = juce::Time::getMillisecondCounterHiRes(); while (w.stage->posesDrawn() + w.stage->watersDrawn() < before + 2 && juce::Time::getMillisecondCounterHiRes() - t0 < 20000.0) juce::Thread::sleep (5);
+            const bool made = w.stage->posesDrawn() + w.stage->watersDrawn() >= before + 2; const double same = different (one_, w.shot()); w.steps (1); const double then = different (one_, w.shot());
+            check (made && same == 0.0 && then > 0.0, "Sepia's window: two paintings of one moment are the same, though a new picture was drawn between them; the next step takes it up");
+        }
+
         // ===== quick first, then fine
         {
             Window w; w.stage->waitForPicture (60000); const bool wasFine = w.stage->pictureReady(); const int poses = w.stage->posesDrawn(); const double t0 = juce::Time::getMillisecondCounterHiRes(); w.stage->turnTo (0.3f, 0.05f);

@@ -77,7 +77,8 @@ namespace tonkori::fx
                 ownBeats = beats + perSample * n;
 
                 se::Controls c;
-                c.show = v ("show") * 0.01; c.rangeDb = v ("range"); c.underDb = v ("under"); c.quickMs = v ("quick");
+                const double show = v ("show"); c.show = std::abs (show) < 0.05 ? 0.0 : show * 0.01;          // (its middle is exactly nothing: on some processors a knob's own arithmetic leaves a millionth there)
+                c.rangeDb = v ("range"); c.underDb = v ("under"); c.quickMs = v ("quick");
                 c.pattern = juce::jlimit (0, 2, juce::roundToInt (v ("pattern"))); c.cell = v ("cell"); c.outline = v ("outline") * 0.01;
                 c.wave = v ("wave") * 0.01; c.way = juce::jlimit (0, 3, juce::roundToInt (v ("way")));
                 const int sync = juce::jlimit (0, 5, juce::roundToInt (v ("waveSync"))); const double each = sync == 1 ? 1.0 : (sync == 2 ? 2.0 : bar * (sync == 5 ? 4.0 : (sync == 4 ? 2.0 : 1.0)));
