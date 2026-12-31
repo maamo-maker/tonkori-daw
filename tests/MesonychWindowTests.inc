@@ -125,7 +125,7 @@ namespace mesonychwindowtest
 
         // ===== the sound in the picture
         {
-            Window w; w.stage->waitForPicture (30000); setP (*w.p, "reach", 80.0f); setP (*w.p, "fall", 200.0f); setP (*w.p, "cutoff", 100.0f); w.hear (0.4, {}, true); const float narrow = w.stage->pupilNow(), shutArms = w.stage->poseNow().open;
+            Window w; w.stage->waitForPicture (30000); setP (*w.p, "reach", 80.0f); setP (*w.p, "fall", 800.0f); setP (*w.p, "cutoff", 100.0f); w.hear (0.4, {}, true); const float narrow = w.stage->pupilNow(), shutArms = w.stage->poseNow().open;
             float wide = 0.0f; for (int k = 0; k < 4; ++k) { w.hear (0.0428, k == 0 ? Notes { { 0.0, on (40) } } : Notes {}); wide = juce::jmax (wide, w.stage->pupilNow()); } const float openArms = w.stage->poseNow().open; const int jet = w.stage->bubblesNow(), rings = w.stage->ringsNow(); w.hear (1.2, {}); const float back = w.stage->pupilNow(), held = w.stage->poseNow().open; w.hear (0.8, { { 0.0, off (40) } }); w.steps (60); const float after = w.stage->poseNow().open; const int left = w.stage->bubblesNow();
             check (wide > narrow + 0.12f && std::abs (back - narrow) < 0.03f && openArms > 0.8f && held > 0.8f && shutArms == 0.0f && after == 0.0f && jet >= 8 && rings >= 1 && left == 0, "Mesonych's window: with each note its pupils widen as the filter opens (from " + juce::String (juce::roundToInt (narrow * 100.0f)) + " to " + juce::String (juce::roundToInt (wide * 100.0f)) + " % of its eye) and go back with it; it reaches out while the key is down; each strike is a jet of " + juce::String (jet) + " bubbles and a ring through the water");
 

@@ -35,6 +35,7 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | SQUILLA | Squilla | fx.squilla | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | MILNESIUM | Milnesium | fx.milnesium | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | PALLIUM | Pallium | fx.pallium | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| MESONYCH | Mesonych | inst.mesonych | 9 | To be searched in the Trademarks Database, then filed at first sale |
 
 The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
 
@@ -128,6 +129,17 @@ Chosen by the owner on 30 Dec 2026, before it entered code.
 
 A pallium was a Roman cloak, and is the anatomist's word for a mollusc's mantle. It does not say what the product does. The
 words inside it (Turn, Quickness, Air, Glow, Cloud, Snow, Body) are plain words and are not filed.
+
+## Mesonych's name
+
+Proposed with its pull request on 31 Dec 2026; the owner chooses when he merges it.
+- **The plug-in market** (web searches on 31 Dec 2026): no audio product called Mesonych.
+- **Canadian Trademarks Database**: not searched yet, for the reason under Squilla. Search the name there (classes 9, 15, 41
+  and 42) before it is sold or filed.
+
+From the Greek for a claw in the middle, as in Mesonychoteuthis, the colossal squid's genus, named for the hooks half way
+along its arms. An order of extinct mammals, the mesonychians, has its name from the same words. It does not say what the
+product does. The words inside it (Sub, Hooks, Wave, Bite, Cutoff, Reach) are plain words and are not filed.
 
 ## Plain names
 
