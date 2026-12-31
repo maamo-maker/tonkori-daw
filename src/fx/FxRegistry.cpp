@@ -56,6 +56,7 @@ namespace tonkori::fx
             { escapementInfo(),     makeEscapement },
             { noctilucaInfo(),      makeNoctiluca },
             { palimpsestInfo(),     makePalimpsest },
+            { milnesiumInfo(),      makeMilnesium },
             { quintileInfo(),       makeQuintile },           // Miniatures stage 2: the instruments
             { nodalineInfo(),       makeNodaline },
             { drumlinInfo(),        makeDrumlin },

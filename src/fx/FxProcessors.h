@@ -4,6 +4,8 @@
 
 /*  Factories of the Tonkori processors (one .cpp per family). */
 
+namespace tonkori::fx::milnesium { struct State; }
+
 namespace tonkori::fx
 {
     std::unique_ptr<Processor> makeParametricEq();   Info parametricEqInfo();
@@ -54,6 +56,9 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeSquilla();        Info squillaInfo();     // a mantis shrimp's strike (stage 1: the sound)
     /** The hits Squilla has found since it was last reset (-1: not a Squilla). For the self-test. */
     int squillaHitsForTest (Processor&);
+    std::unique_ptr<Processor> makeMilnesium();      Info milnesiumInfo();   // a tardigrade: the sound that stops, is held, and comes back
+    /** What Milnesium is doing now (false: not a Milnesium). For the self-test. */
+    bool milnesiumStateForTest (Processor&, milnesium::State&);
     std::unique_ptr<Processor> makeDeEsser();        Info deEsserInfo();
     std::unique_ptr<Processor> makeDynamicEq();      Info dynamicEqInfo();
 

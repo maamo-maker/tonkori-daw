@@ -689,6 +689,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "LapidaryDimTests.inc"            // Build 71: Lapidary dims what does nothing (group 198)
 #include "EveryControlTests.inc"           // Build 71: every control of every processor moved while playing (group 199)
 #include "SquillaTests.inc"                // Squilla, a mantis shrimp's strike: stage 1, the sound (group 254)
+#include "MilnesiumTests.inc"              // Milnesium, a tardigrade: the sound that stops, is held, and comes back (group 275)
 #include "../src/model/TakeAbsorber.h"
 #include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
 #include "TransportRulesTests.inc"       // where Play and Record start, Loop, Punch and count-in (group 228)
@@ -1452,6 +1453,11 @@ int main (int argc, char* argv[])
                 std::cout << "[254] Squilla, a mantis shrimp's strike: the spring, the blow, the bubble's second blow, the low voice, the layers and the true-peak ceiling; its window, the animal in three dimensions" << std::endl;
                 squillatest::tests();
                 squillawindowtest::tests();
+            }
+            if (all || only.contains ("275"))
+            {
+                std::cout << "[275] Milnesium, a tardigrade: the sound dries, stops and is held, and a drop of water brings it back where it stopped; the walk, the radiation; its window, the animal in three dimensions" << std::endl;
+                milnesiumtest::tests();
             }
             if (all || only.contains ("200"))
             {
