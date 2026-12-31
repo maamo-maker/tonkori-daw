@@ -459,10 +459,13 @@ namespace tonkori::fx
                     b->setColour (juce::TextButton::textColourOffId, col::text);
                     addChildComponent (b);
                 }
-                lidText.setJustificationType (juce::Justification::topLeft);
-                lidText.setFont (tonkori::ui::font (12.0f));
-                lidText.setColour (juce::Label::textColourId, col::textDim);
-                addChildComponent (lidText);
+                for (auto* l : { &lidText, &lidList[0], &lidList[1] })
+                {
+                    l->setJustificationType (juce::Justification::topLeft);
+                    l->setFont (tonkori::ui::font (12.0f));
+                    l->setColour (juce::Label::textColourId, col::textDim);
+                    addChildComponent (l);
+                }
                 refreshLid();
             }
 
@@ -510,7 +513,10 @@ namespace tonkori::fx
                 buttons.removeFromLeft (8);
                 matchButton.setBounds (buttons.removeFromLeft (140));
                 items.removeFromTop (8);
-                lidText.setBounds (items);
+                // its number, then its parts: side by side when there are more than six (Cantoria's twelve ran out of the lid, over the knobs)
+                lidText.setBounds (items.removeFromTop (20));
+                lidList[0].setBounds (mini.tolerances().size() > 6 ? items.removeFromLeft (items.getWidth() / 2) : items);
+                lidList[1].setBounds (items);
             }
 
             void paint (juce::Graphics& g) override
@@ -565,7 +571,7 @@ namespace tonkori::fx
                 for (auto* c : lidItems) c->setVisible (open);
                 recastButton.setVisible (open);
                 matchButton.setVisible (open);
-                lidText.setVisible (open);
+                lidText.setVisible (open); lidList[0].setVisible (open); lidList[1].setVisible (open && mini.tolerances().size() > 6);
                 refreshLid();
                 repaint();
             }
@@ -582,7 +588,7 @@ namespace tonkori::fx
             juce::OwnedArray<ui::Knob> knobs;
             juce::OwnedArray<juce::Component> lidItems;
             juce::TextButton lidButton, recastButton, matchButton;
-            juce::Label lidText;
+            juce::Label lidText, lidList[2];
             juce::Rectangle<int> lidArea;
             bool lidOpen = false;
             juce::StringArray keyHeld;
@@ -591,17 +597,20 @@ namespace tonkori::fx
             void refreshLid()
             {
                 juce::String s;
-                s << "This instance, No. " << mini::serialText (mini.serial()) << (mini.exact() ? "  (Exact: the stated values, as every instance)" : "") << "\n";
+                s << "This instance, No. " << mini::serialText (mini.serial()) << (mini.exact() ? "  (Exact: the stated values, as every instance)" : "");
+                lidText.setText (s, juce::dontSendNotification);
                 const auto& t = mini.tolerances();
+                const size_t half = t.size() > 6 ? (t.size() + 1) / 2 : t.size();
+                juce::String parts[2];
                 for (size_t i = 0; i < t.size(); ++i)
                 {
                     const double v = mini.tolerance ((int) i);
-                    s << t[i].name << ": " << juce::String (v, std::abs (v) < 10.0 ? 3 : 1) << " " << t[i].unit
+                    parts[i < half ? 0 : 1] << t[i].name << ": " << juce::String (v, std::abs (v) < 10.0 ? 3 : 1) << " " << t[i].unit
                       << "  (" << (t[i].relative ? juce::String (t[i].nominal, 3) + " " + t[i].unit + " within " + juce::String (t[i].band * 100.0, 1) + " %"
                                                   : juce::String (t[i].nominal, 2) + " within " + juce::String (t[i].band, 2) + " " + t[i].unit) << ")\n";
                 }
-                if (mini.serialSetsAlso().isNotEmpty()) s << "The serial also sets " << mini.serialSetsAlso() << ".";
-                lidText.setText (s, juce::dontSendNotification);
+                if (mini.serialSetsAlso().isNotEmpty()) parts[0] << "The serial also sets " << mini.serialSetsAlso() << ".";
+                for (int k = 0; k < 2; ++k) lidList[k].setText (parts[k], juce::dontSendNotification);
             }
 
             void askForSerial()

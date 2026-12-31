@@ -79,6 +79,7 @@ namespace tonkori::fx
             }
 
             DynMeters meters;
+            SpectrumTap heard;                    // what comes in, for the colours of its history
 
             void prepare (double r, int maxBlock, int ch) override
             {
@@ -140,6 +141,7 @@ namespace tonkori::fx
                 const double r = sampleRate;
                 const auto curve = curveNow();
                 const double ref = p.at ("ref")->load();
+                heard.push (io, ch);
 
                 // detector setup
                 const bool rms = p.at ("det")->load() > 0.5f;
@@ -293,7 +295,7 @@ namespace tonkori::fx
                 : proc (d),
                   transfer ([&d] (double x) { return d.displayOutput (x); },
                             [this] { return std::pair<float, float> { latest.key, latest.key + latest.gr }; }),
-                  history ([this] { return latest; }),
+                  history ([this] { return latest; }, [&d] { return d.heard.region (d.getSampleRate()); }),
                   bars ([this] { return latest.in; }, [this] { return latest.gr + latest.gr2; }, [this] { return latest.out; }),
                   gateS ("Gate"), expS ("Expander"), c1S ("Compressor 1"), c2S ("Compressor 2"), limS ("Limiter"),
                   timeS ("Timing"), detS ("Detector"), keyS ("Key (sidechain)"), dsS ("De-esser")

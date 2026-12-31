@@ -207,14 +207,14 @@ namespace tonkori::fx
                 auto in = r.reduced (10, 6);
                 g.setColour (col::textDim);
                 g.setFont (font (11.0f, true));
-                auto top = in.removeFromTop (14);
-                g.drawText (title.toUpperCase(), top, juce::Justification::centredLeft);
+                g.drawText (title.toUpperCase(), in.removeFromTop (14), juce::Justification::centredLeft);
                 if (chipText.isNotEmpty())
                 {
-                    auto c = top.removeFromRight (52);
+                    // under the title, which it covered ("TRUE PEAK MAX")
+                    const auto c = in.withTrimmedTop (3.0f).removeFromTop (14).removeFromRight (40);
                     g.setColour (chip);
                     g.fillRoundedRectangle (c, 4.0f);
-                    g.setColour (juce::Colours::white);
+                    g.setColour (col::onFill (chip));
                     g.setFont (font (10.0f, true));
                     g.drawText (chipText, c, juce::Justification::centred);
                 }

@@ -356,10 +356,9 @@ namespace tonkori::fx
                     for (auto* s : ss)
                     {
                         const float a = s->az * juce::MathConstants<float>::pi / 180.0f;
-                        const juce::Point<float> q (c.x + (R + 12) * std::sin (a), c.y - (R + 12) * std::cos (a));
-                        g.setColour (layerCol[layer + 1]);
+                        const juce::Point<float> q (c.x + (R + 14) * std::sin (a), c.y - (R + 14) * std::cos (a));
                         g.setFont (font (10.0f, true));
-                        g.drawText (s->name, juce::Rectangle<float> (q.x - 16, q.y - 6, 32, 12), juce::Justification::centred);
+                        plated (g, s->name, juce::Rectangle<float> (q.x - 16, q.y - 6, 32, 12), juce::Justification::centred, layerCol[layer + 1], col::bg);
                     }
                 }
             }
@@ -537,7 +536,7 @@ namespace tonkori::fx
                 g.strokePath (zone, juce::PathStrokeType (4.0f));
                 g.setColour (ink.withAlpha (0.6f));
                 g.setFont (font (11.0f, true));
-                g.drawText (name, r.removeFromBottom (14).translated (0, -2), juce::Justification::centred);
+                g.drawText (name, r.removeFromBottom (18).translated (0, -4).reduced (12, 0), juce::Justification::centredLeft);      // (in the corner: the pivot stands in the middle)
                 // needle
                 const float a = angleFor (posDb);
                 g.setColour (ink);

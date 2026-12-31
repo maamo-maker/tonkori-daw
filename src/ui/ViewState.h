@@ -49,6 +49,11 @@ namespace tonkori::ui
         te::Edit& edit;
         te::SelectionManager& selection;
 
+        /** The note editor's figures, while it is open (NoteFigures.h); the Inspector shows them when notes are chosen there. */
+        std::function<class NoteFigures*()> noteFigures;
+        /** How far the search for a clip's layers is, 0 to 1; under 0 when there is none. */
+        std::function<double (te::EditItemID)> layersLooking;
+
         /** For callbacks that run later (menus, background jobs): expired once this view, and
             the session it shows, are gone. */
         std::weak_ptr<int> alive() const { return lifetime; }
@@ -159,6 +164,7 @@ namespace tonkori::ui
         /** ARA editors (Melodyne, VocAlign, SpectraLayers, RX) available for clips, and opening one. */
         std::function<juce::Array<juce::PluginDescription>()> araEditors;
         std::function<void (te::AudioClipBase&, const juce::PluginDescription&)> editWithARA;
+        std::function<void (te::AudioClipBase&)> openSpectral;                      // the Spectral Editor on this clip
         std::function<void (te::AudioClipBase&)> stopARA;
         /** Opens the plug-in search and inserts the choice on this track. */
         std::function<void (te::Track&)> insertPluginOn;
