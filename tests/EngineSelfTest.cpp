@@ -745,6 +745,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "LayersTests.inc"                 // what a clip is made of, in layers under it (group 266)
 #include "NotesLayersTests.inc"            // the notes of one of those layers, moved inside the mix (group 267)
 #include "NotesChordsTests.inc"            // every voice of a chord, a line of its own, in the clip (group 268)
+#include "StemNetTests.h"                  // the network of the stems as one graph, against its layers (group 271; tests/StemNetTests.cpp)
+#include "NotesMidiTests.inc"              // those notes as a MIDI clip, and the sound behind them (group 269)
 #include "NotesVoiceTests.inc"             // a sung note at another pitch, made by Tonkori itself, in 64 bits (group 265)
 #include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
@@ -774,8 +776,27 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "StemBench.inc"
 
 //==============================================================================
+/** Whatever ends the program from a thread nobody was looking at says which thread, what it was, and where it was thrown. */
+[[noreturn]] static void saysWhere()
+{
+    juce::String what ("nothing thrown");
+    if (const auto e = std::current_exception())
+    {
+        try { std::rethrow_exception (e); }
+        catch (const std::exception& x) { what = x.what(); }
+        catch (...) { what = "something else than an exception"; }
+    }
+    auto* t = juce::Thread::getCurrentThread();
+    char name[64] = {};
+    ::pthread_getname_np (::pthread_self(), name, sizeof (name));
+    std::cout << "  FAIL  The program was ended: " << what << ", on the thread \"" << (t != nullptr ? t->getThreadName() : juce::String (name)) << "\"" << std::endl
+              << juce::SystemStats::getStackBacktrace() << std::endl;
+    std::abort();
+}
+
 int main (int argc, char* argv[])
 {
+    std::set_terminate (saysWhere);
     juce::ScopedJuceInitialiser_GUI init;
 
     // Plug-in scan helper mode (the self-test relaunches itself, as the app does).
@@ -783,6 +804,8 @@ int main (int argc, char* argv[])
         juce::StringArray args;
         for (int i = 0; i < argc; ++i) args.add (argv[i]);
         if (args.contains (tonkori::scan::flag)) return tonkori::scan::runChildScan (args);
+        if (args.contains (tonkori::stems::trialFlag)) return tonkori::stems::runTrial (args);
+        tonkori::stems::trialHelper() = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
         if (args.contains (llmstandin::flag)) return llmstandin::run (args);          // Tonkori LLM's scripted helper (groups 214, 215)
         // a plug-in in its own process: the self-test is its own helper, as the app is
         for (auto& a : args)
@@ -1140,6 +1163,12 @@ int main (int argc, char* argv[])
             if (all || only.contains ("266")) layerstest::tests (engine, dir);
             if (all || only.contains ("267")) noteslayers::tests (engine, dir);
             if (all || only.contains ("268")) noteschords::tests (engine, dir);
+            if (all || only.contains ("269")) notesmidi::tests (engine, dir);
+            if (all || only.contains ("271"))
+            {
+                std::cout << "[271] The network of the stems as one graph" << std::endl;
+                stemnet::tests (dir, stemslongtest::longRuns(), [] (bool ok, const juce::String& what) { check (ok, what); }, [] (const juce::String& s) { std::cout << "  " << s << std::endl; });
+            }
             if (all || only.contains ("67"))
             {
                 std::cout << "[67] Build 50: track comments, Duplicate Tracks with options, the Missing Plug-ins report, Tab to Transient, safes and RecordLock, Batch Rename, multi-stem bounce, Commit, live re-render for loudness, solo modes, shuttle, automation modes, pin and hide" << std::endl;

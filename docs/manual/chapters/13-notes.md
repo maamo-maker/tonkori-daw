@@ -49,6 +49,13 @@ The other tools do one thing each:
 
 The Inspector shows the figures of the chosen notes. Type a pitch as a name, a name and cents (A3 +12) or a number.
 
+### With the sound, a MIDI clip and the Spectral Editor
+
+- **Sound**, at the left of the bars, or [[B]]: the sound itself lies behind the notes, each tone at its pitch, with the harmonics of the notes below among them. What was missed, or heard an octave off, is seen there.
+- **To a MIDI Track**, in the right-click: the chosen notes, or all of them, as they are now, on a new track under the clip's. An instrument is on it. **The Notes** takes each to its nearest key. **With Their Bends** keeps every slide and vibrato, note by note, for instruments that take MPE. How loud each was sung is its velocity.
+- **Follow a MIDI Clip**, in the right-click: the notes go to the pitches of a MIDI clip that lies over or under this one, or to its pitches and its times. A voice an octave under what is written stays in its octave. A note that has none near it stays.
+- **As a Spectral Region**, in the right-click: the note becomes a region of the [Spectral Editor](#spectral), along its line and with its harmonics. It changes nothing until you move its Level, or press Heal.
+
 Every edit is a step of the session's own Undo, is saved with the session, and goes with the clip when you copy it, warp it or reverse it. The recording is never changed. What you have not edited plays bit for bit. An export waits until every edit is in.
 
 ## Layers under a clip

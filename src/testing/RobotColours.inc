@@ -35,6 +35,7 @@
             // (all three in view, however small the screen: on the build Mac's the third clip ran out of the window)
             auto canvases = allById ("arrange.canvas"); const double width = canvases.isEmpty() ? 600.0 : (double) canvases.getFirst()->getWidth();
             mc.view->follow = false; mc.view->viewStart = 999.0; mc.view->pixelsPerSecond = juce::jmin (24.0, width / 31.0); mc.view->changed(); mc.arrange->repaint();
+            mc.arrange->showTrack (*tracks().getLast());                        // (and their track, however many are over it: there it was under the edge)
             log ("    the arrangement is " + juce::String (juce::roundToInt (width)) + " points wide");
         },
         [clipAt] { return clipAt (0) != nullptr && clipAt (1) != nullptr && clipAt (2) != nullptr ? juce::String() : juce::String ("no clips"); }, 9000);
@@ -49,6 +50,14 @@
             {
                 const double a = regionAt (i, 0.25), b = regionAt (i, 0.75), wantA = i == 1 ? high : low, wantB = i == 1 ? low : high;
                 if (std::abs (a - wantA) > 0.6 || std::abs (b - wantB) > 0.6) wrong << names[i] << ": regions " << juce::String (a, 1) << " and " << juce::String (b, 1) << ", not " << juce::String (wantA, 0) << " and " << juce::String (wantB, 0) << (clipAt (i) != nullptr && clipAt (i)->usesTimeStretchedProxy() ? " (from the file made for it)" : "") << (clipAt (i) != nullptr ? " drawn from " + clipAt (i)->getPlaybackFile().getFile().getFileName() + (clipAt (i)->getPlaybackFile().getFile().existsAsFile() ? "" : ", which is not there") : juce::String()) << "; ";
+            }
+            if (wrong.isNotEmpty())
+            {
+                auto canvases = allById ("arrange.canvas");
+                auto* c = clipAt (0);
+                if (c != nullptr && ! canvases.isEmpty())
+                    wrong << "(the first clip at " << canvases.getFirst()->getLocalArea (nullptr, mc.arrange->getScreenBoundsOfClip (*c)).toString() << " of " << canvases.getFirst()->getLocalBounds().toString()
+                          << ", scrolled down " << mc.view->scrollY << ", " << tracks().size() << " tracks)";
             }
             return wrong;
         }, 2500);

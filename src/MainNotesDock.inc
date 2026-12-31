@@ -56,6 +56,11 @@ void MainComponent::showNotes()
         return &notePreview->note;
     };
     h.playing = [this] { return edit != nullptr && edit->getTransport().isPlaying(); };
+    h.openSpectral = [this] (te::AudioClipBase& c)
+    {
+        showSpectralEditor (&c);
+        if (auto* p = spectralWindow != nullptr ? dynamic_cast<tonkori::ui::SpectralEditorPanel*> (spectralWindow->getContentComponent()) : nullptr) p->chooseLast();
+    };
     h.close = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->closeNotes(); }); };
     h.maximise = [this] { clipDockLarge = ! clipDockLarge; resized(); };
     notesDock = std::make_unique<tonkori::ui::NotesDock> (std::move (h));

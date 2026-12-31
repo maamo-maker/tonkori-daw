@@ -6,6 +6,9 @@
 #include "Motion.h"
 #include "../notes/NoteRender.h"
 #include "../notes/NotePreview.h"
+#include "../notes/NotesToMidi.h"
+#include "../notes/Guide.h"
+#include "SpectralWindow.h"
 #include "../platform/Haptics.h"
 #include "NoteFigures.h"
 #include "../spectral/SpectralEdit.h"
@@ -51,6 +54,7 @@ namespace tonkori::ui
             std::function<juce::Colour (te::Clip&)> hue;
             std::function<void (const juce::String&)> say;                                        // the status bar
             std::function<void()> close, maximise;
+            std::function<void (te::AudioClipBase&)> openSpectral;                                 // the Spectral Editor, on the region that was made last
             std::function<notes::HeldNote*()> voice;                                               // sounds a note that is held
             std::function<bool()> playing;                                                         // (then the session is what is heard)
         };
@@ -79,6 +83,11 @@ namespace tonkori::ui
             kind.setWantsKeyboardFocus (false);
             kind.onChange = [this] { setKind (kind.getSelectedId() == 2 ? notes::Kind::every : notes::Kind::one); };
             addAndMakeVisible (kind);
+            addAndMakeVisible (sound_);
+            sound_.setClickingTogglesState (true); sound_.setWantsKeyboardFocus (false);
+            sound_.setComponentID ("notes.sound");
+            sound_.setTooltip ("The sound itself behind the notes: where it is loud, at every pitch, its harmonics above it (B)");
+            sound_.onClick = [this] { showSound (sound_.getToggleState()); };
             root.setTooltip ("The key the notes are pulled to. It begins as the key the take is in");
             for (auto* b : { &correct, &quantise, &follow, &large, &close }) { addAndMakeVisible (b); b->setWantsKeyboardFocus (false); }
             correct.setTooltip ("Pulls the chosen notes, or all of them, to the scale");
@@ -159,6 +168,126 @@ namespace tonkori::ui
             found = nullptr; list.clear(); at.clear(); lines.clear();
             stopLooking(); trouble.clear();
             refresh();
+        }
+        /** The sound itself behind the notes. */
+        void showSound (bool on)
+        {
+            sound_.setToggleState (on, juce::dontSendNotification);
+            if (! on) picture = nullptr;
+            else if (picture == nullptr) picture = std::make_unique<SpectralPicture> ([this] { repaint (canvas()); });
+            repaint();
+        }
+        bool isSoundShown() const { return picture != nullptr; }
+        /** Its picture is there. */
+        bool isSoundDrawn() const { return picture != nullptr && picture->got().came == SpectralPicture::Came::drawn && picture->got().ask.file == file; }
+
+        /** The chosen notes, or all of them, as a MIDI clip on a track of its own under the clip's. */
+        te::MidiClip* toMidi (bool bends)
+        {
+            auto* c = clip();
+            const auto* a = analysis();
+            if (c == nullptr || a == nullptr || list.empty()) return nullptr;
+            std::vector<notes::Note> some;
+            std::vector<std::pair<double, double>> where;
+            for (size_t i = 0; i < list.size() && i < at.size(); ++i) if (selection.empty() || selection.count (list[i].id)) { some.push_back (list[i]); where.push_back (at[i]); }
+            auto& um = c->edit.getUndoManager();
+            um.beginNewTransaction ("Notes to MIDI");
+            const auto of = layer >= 0 ? " " + tonkori::layers::listOf (*c).getChild (layer)[tonkori::layers::nameProp].toString() : juce::String();
+            auto* m = notes::toMidi (*c, *a, some, where, mapOf (*c), bends, c->getName() + of + " notes");
+            um.beginNewTransaction();
+            if (hooks.say) hooks.say (m == nullptr ? juce::String ("There is no note to put on a MIDI track") : juce::String (m->getSequence().getNumNotes()) + (m->getSequence().getNumNotes() == 1 ? " note" : " notes") + " on a MIDI track under the clip's" + (bends ? ", with their bends" : ""));
+            return m;
+        }
+        /** The chosen notes as regions of the Spectral Editor: each along its own line as it was sung, with its harmonics. They change nothing until
+            something is done with them there. */
+        int toRegions()
+        {
+            auto* c = clip();
+            const auto* a = analysis();
+            if (c == nullptr || a == nullptr || layer >= 0 || selection.empty()) return 0;
+            auto& um = c->edit.getUndoManager();
+            um.beginNewTransaction ("Notes as Spectral Regions");
+            int made = 0;
+            for (auto n : list)
+            {
+                if (! selection.count (n.id) || n.copy) continue;
+                n.resetEdits();
+                std::vector<std::pair<double, double>> line;
+                for (auto& [t, p] : notes::simplified (notes::lineOf (*a, n, { n.start, n.end }), 0.03)) line.push_back ({ t, notes::midiToHz (p) });
+                if (line.size() < 2) continue;
+                tonkori::spectral::add (*c, tonkori::spectral::alongNote (line), &um);
+                ++made;
+            }
+            um.beginNewTransaction();
+            if (made > 0 && hooks.openSpectral) hooks.openSpectral (*c);
+            if (made > 0 && hooks.say) hooks.say (juce::String (made) + (made == 1 ? " note is a region" : " notes are regions") + " of the Spectral Editor now, harmonics and all: Level, Heal and Off are there");
+            return made;
+        }
+
+        /** The MIDI clips that sound while this one does, the nearest track first: any of them can be the guide. */
+        std::vector<te::MidiClip*> guides() const
+        {
+            std::vector<te::MidiClip*> all;
+            auto* c = clip();
+            if (c == nullptr) return all;
+            const auto tracks = te::getAudioTracks (c->edit);
+            const int own = tracks.indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack()));
+            std::vector<std::pair<int, te::MidiClip*>> by;
+            for (int i = 0; i < tracks.size(); ++i)
+                for (auto* x : tracks[i]->getClips())
+                    if (auto* m = dynamic_cast<te::MidiClip*> (x); m != nullptr && m->getPosition().time.overlaps (c->getPosition().time) && m->getSequence().getNumNotes() > 0) by.push_back ({ std::abs (i - own), m });
+            std::stable_sort (by.begin(), by.end(), [] (auto& x, auto& y) { return x.first < y.first; });
+            for (auto& [d, m] : by) all.push_back (m);
+            return all;
+        }
+
+        /** The chosen notes, or all of them, to the notes of a MIDI clip: each to the one it is, in the octave it was sung in. `time`: and when
+            that one sounds. How many went. */
+        int followMidi (te::MidiClip& guide, bool time)
+        {
+            auto* c = clip();
+            if (c == nullptr || list.empty()) return 0;
+            const auto map = mapOf (*c);
+            const auto& tempo = c->edit.tempoSequence;
+            const auto span = guide.getPosition().time;
+            std::vector<notes::GuideNote> asks, sung;
+            for (auto* n : guide.isLooping() ? guide.getSequenceLooped().getNotes() : guide.getSequence().getNotes())
+            {
+                if (n->isMute()) continue;
+                const auto at = guide.isLooping() ? tempo.toBeats (span.getStart()).inBeats() + n->getStartBeat().inBeats() : guide.getContentStartBeat().inBeats() + n->getStartBeat().inBeats();
+                const double s = tempo.toTime (te::BeatPosition::fromBeats (at)).inSeconds(), e = tempo.toTime (te::BeatPosition::fromBeats (at + n->getLengthBeats().inBeats())).inSeconds();
+                if (e > span.getStart().inSeconds() && s < span.getEnd().inSeconds()) asks.push_back ({ juce::jmax (s, span.getStart().inSeconds()), juce::jmin (e, span.getEnd().inSeconds()), (double) n->getNoteNumber() });
+            }
+            std::sort (asks.begin(), asks.end(), [] (auto& x, auto& y) { return x.from < y.from; });
+            std::vector<size_t> which;
+            for (size_t i = 0; i < list.size() && i < at.size(); ++i)
+            {
+                if (list[i].mute || ! (selection.empty() || selection.count (list[i].id))) continue;
+                double s = map.toSession (at[i].first), e = map.toSession (at[i].second);
+                if (s > e) std::swap (s, e);
+                sung.push_back ({ s, e, list[i].editedCentre() }); which.push_back (i);
+            }
+            double octaves = 0;
+            const auto of = notes::guidedBy (sung, asks, octaves);
+            const int went = (int) std::count_if (of.begin(), of.end(), [] (int k) { return k >= 0; });
+            if (went == 0) { if (hooks.say) hooks.say ("No note of " + guide.getName() + " sounds where these do"); return 0; }
+            const auto to = notes::timedBy (sung, asks, of);
+            apply (time ? "Follow a MIDI Clip, Pitch and Time" : "Follow a MIDI Clip", [&] (auto& v)
+            {
+                for (size_t k = 0; k < which.size(); ++k)
+                {
+                    if (of[k] < 0) continue;
+                    auto& n = v[which[k]];
+                    n.pitchOffset += asks[(size_t) of[k]].pitch + octaves - n.editedCentre();
+                    if (! time) continue;
+                    double s = map.toRecording (to[k].first), e = map.toRecording (to[k].second);
+                    if (s > e) std::swap (s, e);
+                    n.newStart = juce::jmax (0.0, s); n.newEnd = juce::jmax (n.newStart + 0.02, e);
+                }
+            });
+            if (hooks.say) hooks.say (juce::String (went) + (went == 1 ? " note follows " : " notes follow ") + guide.getName() + (octaves != 0 ? ", " + juce::String (juce::roundToInt (std::abs (octaves) / 12.0)) + (std::abs (octaves) > 12 ? " octaves " : " octave ") + (octaves < 0 ? "under" : "over") + " it" : juce::String())
+                                      + (went < (int) sung.size() ? "; " + juce::String ((int) sung.size() - went) + " had none near" : juce::String()));
+            return went;
         }
         void setEngine (bool voice) { engine.setSelectedId (voice ? 2 : 1, juce::sendNotificationSync); }
         void setTool (Tool t) { button (t)->setToggleState (true, juce::sendNotification); if (hooks.say) hooks.say (button (t)->getButtonText()); }
@@ -476,6 +605,7 @@ namespace tonkori::ui
             auto row = getLocalBounds().withTrimmedTop (barHeight()).withHeight (chipsHeight()).withTrimmedLeft (keysWidth).reduced (0, 2);
             const int each = chips.isEmpty() ? 0 : juce::jlimit (44, 96, (row.getWidth() - 8) / chips.size() - 3);
             for (auto* b : chips) { b->setBounds (row.removeFromLeft (each)); row.removeFromLeft (3); }
+            sound_.setBounds (juce::Rectangle<int> (0, barHeight() + chipsHeight(), keysWidth, rulerHeight).reduced (2, 1));
             if (! fitted && list.size() > 0) fitPitch();
         }
 
@@ -495,6 +625,7 @@ namespace tonkori::ui
                     const float a = xOf (p.getStart().inSeconds()), b = xOf (p.getEnd().inSeconds());
                     if (a > (float) c.getX()) g.fillRect (juce::Rectangle<float> ((float) c.getX(), (float) c.getY(), a - (float) c.getX(), (float) c.getHeight()));
                     if (b < (float) c.getRight()) g.fillRect (juce::Rectangle<float> (b, (float) c.getY(), (float) c.getRight() - b, (float) c.getHeight()));
+                    paintSound (g, *cl);
                     paintNotes (g, *cl);
                 }
                 if (! marquee.isEmpty()) { g.setColour (colours::text.withAlpha (0.08f)); g.fillRect (marquee); g.setColour (colours::textDim); g.drawRect (marquee, 1.0f); }
@@ -719,6 +850,7 @@ namespace tonkori::ui
                 for (auto& [chars, to] : keys) if (ch != 0 && juce::String (chars).containsChar (ch)) { setTool (to); return true; }
                 if (ch == '0' && ! selection.empty()) { muteChosen(); return true; }
                 if (ch == 'v' && ! list.empty()) { toggleVibrato(); return true; }
+                if (ch == 'b') { showSound (picture == nullptr); return true; }
                 if (ch == 'd' && ! list.empty()) { toggleDrift(); return true; }
             }
             if (k == juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0)) { std::set<int> all_; for (auto& n : list) all_.insert (n.id); select (all_); return true; }
@@ -730,7 +862,8 @@ namespace tonkori::ui
 
     private:
         Hooks hooks;
-        juce::TextButton pitch { "Pitch & Time" }, drift { "Drift" }, vibrato { "Vibrato" }, formant { "Formant" }, level { "Level" }, draw { "Draw" }, inside { "Handles" }, cutter { "Cut" }, hear { "Hear" }, correct { "Correct Pitch..." }, quantise { "Quantise" }, follow { "Follow" }, large { "Larger" }, close { "Close" };
+        juce::TextButton pitch { "Pitch & Time" }, drift { "Drift" }, vibrato { "Vibrato" }, formant { "Formant" }, level { "Level" }, draw { "Draw" }, inside { "Handles" }, cutter { "Cut" }, hear { "Hear" }, correct { "Correct Pitch..." }, quantise { "Quantise" }, follow { "Follow" }, large { "Larger" }, close { "Close" }, sound_ { "Sound" };
+        std::unique_ptr<SpectralPicture> picture;                                                // the sound behind the notes, when it is shown
         juce::ComboBox root, type, engine, kind;
         static constexpr int keysWidth = 54, rulerHeight = 20;
         static int barHeight() { return 36; }
@@ -1261,6 +1394,27 @@ namespace tonkori::ui
             back.addSeparator();
             item (back, "Everything", [this] { change ("Reset Notes", [] (auto& n) { n.resetEdits(); }); });
             m.addSubMenu ("As Sung", back, any);
+            {
+                juce::PopupMenu midi;
+                midi.addItem ("The Notes", [this] { toMidi (false); });
+                midi.addItem ("The Notes with Their Bends (MPE)", [this] { toMidi (true); });
+                m.addSubMenu (any ? "Chosen Notes to a MIDI Track" : "All Notes to a MIDI Track", midi, analysis() != nullptr && ! list.empty());
+            }
+            {
+                juce::PopupMenu pitch, both;
+                for (auto* g : guides())
+                {
+                    const auto name = g->getName() + (g->getTrack() != nullptr ? ", on " + g->getTrack()->getName() : juce::String());
+                    for (auto* to : { &pitch, &both })
+                        to->addItem (name, [this, ref = te::Clip::Ptr (g), time = to == &both] { if (auto* x = dynamic_cast<te::MidiClip*> (ref.get()); x != nullptr && x->getTrack() != nullptr) followMidi (*x, time); });
+                }
+                juce::PopupMenu follow;
+                follow.addSubMenu ("Pitch", pitch, pitch.getNumItems() > 0);
+                follow.addSubMenu ("Pitch and Time", both, both.getNumItems() > 0);
+                m.addSubMenu ("Follow a MIDI Clip", follow, pitch.getNumItems() > 0 && ! list.empty());
+            }
+            item (m, selection.size() > 1 ? "As Spectral Regions" : "As a Spectral Region", [this] { toRegions(); }, layer < 0);
+            m.addSeparator();
             m.addItem ("Remove Every Note Edit", clip() != nullptr && notes::listOf (*clip(), layer).isValid(), false, [this] { listenAgain(); });
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
@@ -1637,6 +1791,41 @@ namespace tonkori::ui
                 g.setColour (colours::textFaint);
                 g.drawText (juce::String (b + 1), juce::Rectangle<float> (x + 4.0f, (float) r.getY(), 46.0f, (float) r.getHeight()), juce::Justification::centredLeft);
             }
+        }
+
+        /** The sound itself, under the notes: the same pitches up, the same time across, also where the clip is warped or turned round. */
+        void paintSound (juce::Graphics& g, te::AudioClipBase& cl)
+        {
+            if (picture == nullptr || file == juce::File()) return;
+            const auto c = canvas();
+            const auto map = mapOf (cl);
+            const auto p = cl.getPosition();
+            const double s0 = juce::jmax (v0, p.getStart().inSeconds()), s1 = juce::jmin (v1, p.getEnd().inSeconds());
+            if (s1 <= s0 || c.isEmpty()) return;
+            double r0 = map.toRecording (s0), r1 = map.toRecording (s1);
+            if (r0 > r1) std::swap (r0, r1);
+            const float scale = juce::jlimit (1.0f, 2.0f, (float) juce::Component::getApproximateScaleFactorForComponent (this));
+            const int w = juce::jmax (1, (int) (xOf (s1) - xOf (s0))), h = c.getHeight();
+            picture->want ({ file, r0, r1, notes::midiToHz (low), notes::midiToHz (high), (int) ((float) w * scale), (int) ((float) h * scale), 1, colours::lane, colours::textFaint.interpolatedWith (colours::lane, 0.35f), colours::textDim, true });
+            const auto m = picture->got();
+            if (! m.image.isValid() || m.ask.file != file) return;
+            // (while a new view is made, the old one moves with the hand; of a warped clip each stretch by itself)
+            std::vector<double> cuts { m.ask.t0, m.ask.t1 };
+            for (auto& k : map.markers) if (const double t = k.source - map.origin; t > m.ask.t0 && t < m.ask.t1) cuts.push_back (t);
+            std::sort (cuts.begin(), cuts.end());
+            const float y0 = yOf (notes::hzToMidi (m.ask.high)), y1 = yOf (notes::hzToMidi (m.ask.low));
+            const double px = m.image.getWidth() / juce::jmax (1.0e-9, m.ask.t1 - m.ask.t0);
+            g.setOpacity (0.75f);
+            g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+            for (size_t i = 0; i + 1 < cuts.size(); ++i)
+            {
+                const float x0 = xOf (map.toSession (cuts[i])), x1 = xOf (map.toSession (cuts[i + 1])), from = (float) ((cuts[i] - m.ask.t0) * px), wide = (float) ((cuts[i + 1] - cuts[i]) * px);
+                if (wide < 0.5f) continue;
+                juce::Graphics::ScopedSaveState keep (g);
+                g.reduceClipRegion (juce::Rectangle<float> (juce::jmin (x0, x1), y0, std::abs (x1 - x0) + 0.5f, y1 - y0).getSmallestIntegerContainer());
+                g.drawImageTransformed (m.image, juce::AffineTransform::translation (-from, 0.0f).scaled ((x1 - x0) / wide, (y1 - y0) / (float) m.image.getHeight()).translated (x0, y0));
+            }
+            g.setOpacity (1.0f);
         }
 
         void paintNotes (juce::Graphics& g, te::AudioClipBase& cl)

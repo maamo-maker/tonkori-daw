@@ -1,0 +1,39 @@
+--- a/src/model.hpp	2026-12-30 21:10:32.480760613 -0500
++++ b/src/model.hpp	2026-12-30 21:10:32.482642544 -0500
+@@ -282,10 +282,16 @@
+     demucs_crosstransformer_6s() : crosstransformer_base(384, 1152, 1536){};
+ };
+ 
++struct demucs_segment_buffers;
++
+ struct demucs_model
+ {
+     bool is_4sources;
+ 
++    // Tonkori: what computes x_out and xt_out from x and xt instead of the
++    // layers here, when it is given (false: it could not, and they do)
++    std::function<bool(demucs_segment_buffers &)> heart;
++
+     // Encoders 0-3
+     Eigen::Tensor3dXf encoder_conv_weight[4]{
+         Eigen::Tensor3dXf(48, 4, 8),
+--- a/src/model_inference.cpp	2026-12-30 21:10:32.480833178 -0500
++++ b/src/model_inference.cpp	2026-12-30 21:10:32.482737702 -0500
+@@ -150,6 +150,9 @@
+     /* HEART OF INFERENCE CODE HERE !! */
+     // ITERATION 0
+ 
++    // Tonkori: or all of it elsewhere
++    if (!(model.heart && model.heart(buffers)))
++    {
+     // apply tenc, enc
+ 
+     demucscpp::apply_time_encoder(model, 0, buffers.xt, buffers.xt_0);
+@@ -342,6 +345,7 @@
+     demucscpp::apply_time_decoder(model, 3, buffers.xt_0, buffers.xt_out,
+                                   buffers.savedt_0);
+     cb(current_progress + segment_progress * 26.0f / 26.0f, "Time: decoder 3");
++    }
+ 
+     cb(current_progress + segment_progress, "Mask + istft");
+ 

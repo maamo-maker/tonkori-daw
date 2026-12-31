@@ -10,7 +10,7 @@ void MainComponent::layersSessionOpened()
     layerFinder->onTrouble = [this] (const juce::String& s) { statusBar.flashMessage (s); };
     layerFinder->onFound = [this] (te::AudioClipBase& c, const tonkori::layers::Outcome& o)
     {
-        if (o.modelAudio >= 30.0) props().setValue (o.layers.mark.contains (" best ") ? "tkStemsPaceBest" : "tkStemsPaceFast", tonkori::stems::Pace::measuredPace (o.modelSeconds, o.modelAudio, o.workers));
+        if (o.modelAudio >= 30.0) props().setValue (o.layers.mark.contains (" best ") ? "tkStemsPaceBest2" : "tkStemsPaceFast2", tonkori::stems::Pace::measuredPace (o.modelSeconds, o.modelAudio, o.workers));
         statusBar.flashMessage (c.getName() + ": " + juce::String ((int) o.layers.all.size()) + " layers" + (o.wasKept ? ", as they were found before" : ""));
         if (view != nullptr) view->changed();
     };
