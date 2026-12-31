@@ -739,6 +739,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "NotesEditingTests.inc"           // what can be done to a note, in the core and with the mouse and the keys (group 264)
 #include "NoteBench.inc"                   // --note-bench: what the detector and the render do to sounds that are known, in figures
 #include "LayersTests.inc"                 // what a clip is made of, in layers under it (group 266)
+#include "NotesLayersTests.inc"            // the notes of one of those layers, moved inside the mix (group 267)
 #include "NotesVoiceTests.inc"             // a sung note at another pitch, made by Tonkori itself, in 64 bits (group 265)
 #include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
@@ -1132,6 +1133,7 @@ int main (int argc, char* argv[])
             if (all || only.contains ("264")) notesediting::tests (engine, dir);
             if (all || only.contains ("265")) notesvoice::tests (engine, dir);
             if (all || only.contains ("266")) layerstest::tests (engine, dir);
+            if (all || only.contains ("267")) noteslayers::tests (engine, dir);
             if (all || only.contains ("67"))
             {
                 std::cout << "[67] Build 50: track comments, Duplicate Tracks with options, the Missing Plug-ins report, Tab to Transient, safes and RecordLock, Batch Rename, multi-stem bounce, Commit, live re-render for loudness, solo modes, shuttle, automation modes, pin and hide" << std::endl;

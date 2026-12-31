@@ -187,6 +187,7 @@ namespace tonkori::ui
             const auto k = controlsIn (p.area, (float) canvas.getWidth());
             if (k.level.contains (e.position)) change (*p.clip, p.layer, "Layer Level", [] (auto& x) { x.gainDb = 0; });
             if (k.pan.contains (e.position)) change (*p.clip, p.layer, "Layer Pan", [] (auto& x) { x.pan = 0; });
+            if (! k.all.contains (e.position) && openNotes) openNotes (*p.clip, p.layer);
         }
 
         juce::MouseCursor cursorAt (te::AudioTrack& t, int lane, juce::Rectangle<int> row, juce::Point<float> pos) const
@@ -204,6 +205,7 @@ namespace tonkori::ui
         bool asItWas() { return level ("Layer as It Was", 0.0, false); }
 
         std::function<void (const juce::String&)> say;
+        std::function<void (te::AudioClipBase&, int)> openNotes;                                 // the notes of a layer, under the arrangement (ui/NotesDock.h)
 
     private:
         enum class What { nothing, level, pan, stretch };
@@ -262,6 +264,7 @@ namespace tonkori::ui
             m.addItem ("Mute", true, l.mute, with ("Mute Layer", [] (auto& x) { x.mute = ! x.mute; }));
             m.addItem ("Solo", true, l.solo, with ("Solo Layer", [] (auto& x) { x.solo = ! x.solo; }));
             m.addItem ("As It Was", l.mute || l.solo || l.gainDb != 0 || l.pan != 0 || ! l.cuts.empty(), false, with ("Layer as It Was", [] (auto& x) { x.mute = x.solo = false; x.gainDb = x.pan = 0; x.cuts.clear(); }));
+            m.addItem ("Notes of This Layer", openNotes != nullptr, false, [this, id, i] { if (auto* x = clipOf (id); x != nullptr && openNotes) openNotes (*x, i); });
             m.addSeparator();
             vs.addCommands (m, { "Layers", "Layers to Tracks", "Remove Layers" });
             showMenu ("clip.layers", m, juce::PopupMenu::Options().withTargetComponent (&canvas).withMousePosition());

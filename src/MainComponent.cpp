@@ -1196,7 +1196,6 @@ void MainComponent::loadEdit (const juce::File& requested)
     makePadLauncher();
     busNames = std::make_unique<tonkori::routing::BusNames> (*edit);
     spectralSessionOpened();
-    layersSessionOpened();
     statusBar.setEdit (edit.get());
     statusBar.setInsertMarkerSource (&view->insertMarker);
     resized();
@@ -1214,6 +1213,7 @@ void MainComponent::buildEditWindow()
                                Cmd::pluginList, Cmd::importAudio, Cmd::exportAudio, Cmd::toggleAutoFade, Cmd::collapseAllTracks };
     toolbar = std::make_unique<tui::Toolbar> (*view, commandManager, ids);
     arrange = std::make_unique<tui::ArrangeView> (*view);
+    layersSessionOpened();
     inspector = std::make_unique<tui::Inspector> (*view);
     mixer = std::make_unique<tui::Mixer> (*view);
 

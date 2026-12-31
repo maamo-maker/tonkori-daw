@@ -14,6 +14,14 @@ void MainComponent::layersSessionOpened()
         statusBar.flashMessage (c.getName() + ": " + juce::String ((int) o.layers.all.size()) + " layers" + (o.wasKept ? ", as they were found before" : ""));
         if (view != nullptr) view->changed();
     };
+    if (arrange != nullptr)
+        arrange->layerLanes().openNotes = [safe = juce::Component::SafePointer<MainComponent> (this)] (te::AudioClipBase& c, int layer)
+        {
+            if (safe == nullptr) return;
+            safe->selectionManager.selectOnly (&c);
+            if (! safe->notesShowing() || safe->notesDock->editor.clip() != &c) { if (safe->notesShowing()) safe->closeNotes(); safe->showNotes(); }
+            if (safe->notesDock != nullptr) safe->notesDock->editor.showLayer (layer);
+        };
     if (view != nullptr) view->layersLooking = [safe = juce::Component::SafePointer<MainComponent> (this)] (te::EditItemID id) { return safe != nullptr && safe->layerFinder != nullptr && safe->layerFinder->isLooking (id) ? safe->layerFinder->progress (id) : -1.0; };
 }
 

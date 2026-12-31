@@ -105,6 +105,37 @@
             const bool back = ! tonkori::layers::of (*c).changed() && tonkori::spectral::beforeWarp (*c) == opt.dir.getChildFile ("Song with layers.wav");
             return changed && other && back ? juce::String() : juce::String (changed ? "" : "the lanes did not take it; ") + (other ? "" : "the clip plays its recording; ") + (back ? "" : "Undo did not bring it back");
         }, 1200, 15000);
+    SP ("Layers: a double-click on a lane opens its notes under the arrangement; a note moved there is moved in that layer alone; one Undo takes it back", [this, clipOf, canvas, press]
+        {
+            auto* c = clipOf(); auto* k = canvas();
+            if (c == nullptr || k == nullptr) return;
+            const auto lane = mc.arrange->boundsOfLayer (*c, 1).toFloat();
+            const juce::Point<float> at (lane.getX() + 0.9f * lane.getWidth(), lane.getCentreY());
+            press (*k, at, at);
+            k->mouseDoubleClick (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), juce::MouseInputSource::defaultPressure, 0, 0, 0, 0, k, k, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 2, false));
+        },
+        [this, clipOf, photograph]
+        {
+            auto* c = clipOf();
+            if (c == nullptr || mc.notesDock == nullptr) return juce::String ("the notes did not open");
+            auto& e = mc.notesDock->editor;
+            if (e.isLooking()) return juce::String ("still listening");
+            photograph (mc, "clip-layer-notes.png");
+            const bool right = e.layerShown() == 1 && ! e.all().empty();
+            bool moved = false, back = false;
+            if (right)
+            {
+                e.select ({ e.all().front().id });
+                e.transpose (2, false);
+                mc.spectralKeeper->finish (20000);
+                moved = tonkori::layers::of (*c).all[1].notes.isValid() && ! tonkori::notes::listOf (*c).isValid() && tonkori::spectral::beforeWarp (*c) != opt.dir.getChildFile ("Song with layers.wav");
+                invoke (Cmd::undo);
+                mc.spectralKeeper->finish (20000);
+                back = tonkori::spectral::beforeWarp (*c) == opt.dir.getChildFile ("Song with layers.wav");
+            }
+            mc.closeNotes();
+            return right && moved && back ? juce::String() : juce::String (right ? "" : "not that layer's notes; ") + (moved ? "" : "not moved in the layer; ") + (back ? "" : "Undo did not take it back");
+        }, 1200, 20000);
     SP ("Clip > Layers again folds them away; Layers to Tracks puts them on tracks in a group, and one Undo brings the clip back", [this, clipOf]
         {
             auto* c = clipOf();

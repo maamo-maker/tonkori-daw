@@ -105,8 +105,9 @@ namespace tonkori::spectral
     {
         // up to the list, and from there to its clip; anything else in the session is no concern of ours
         const bool ofNotes = t.hasType (notesType) || t.getParent().hasType (notesType);
-        if (isList (t.getParent())) t = t.getParent();
-        if (isList (t)) t = t.getParent();
+        auto list = t;
+        for (int up = 0; up < 4 && list.isValid() && ! isOfClip (list); ++up) list = list.getParent();      // (a note of a layer lies four below its clip)
+        if (list.isValid() && isOfClip (list)) t = list.getParent();
         else if (! t.getChildWithName (layersType).isValid() && ! t.getChildWithName (treeType).isValid() && ! t.getChildWithName (notesType).isValid()) return;
         if (! t.isValid()) return;
         changed.insert (te::EditItemID::fromID (t).toString());
@@ -115,7 +116,7 @@ namespace tonkori::spectral
 
     void Keeper::note (juce::ValueTree parent, juce::ValueTree removed)
     {
-        if (! isList (removed)) { note (parent); return; }
+        if (! isList (removed) || ! te::Clip::isClipState (parent)) { note (parent); return; }
         // a list itself went (Undo of the first region, or of the first edit of a note): the clip plays what the other asks for, or its recording
         if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForState (edit, parent)))
         {
@@ -135,14 +136,7 @@ namespace tonkori::spectral
     static juce::String markOfNotes (const juce::File& from, const juce::ValueTree& list)
     {
         juce::MemoryOutputStream s;
-        s << from.getFullPathName() << "|" << juce::String (from.getSize()) << "|" << notes::detectorVersion << "|" << notes::renderVersion << (notes::engineIn (list) == notes::Engine::voice ? "|voice 1" : "");
-        // all of them (where a moved note stops is its neighbour's doing), and all that is saved of each: what is added to a note later is in it
-        for (auto& n : notes::notesIn (list))
-        {
-            const auto t = notes::toState (n);
-            for (int i = 0; i < t.getNumProperties(); ++i) s << t.getPropertyName (i).toString() << "=" << t[t.getPropertyName (i)].toString() << ";";
-            s << "|";
-        }
+        s << from.getFullPathName() << "|" << juce::String (from.getSize()) << "|" << notes::markOf (list);
         return juce::SHA256 (s.getData(), s.getDataSize()).toHexString().substring (0, 16);
     }
 
@@ -155,7 +149,14 @@ namespace tonkori::spectral
         if (const auto list = layers::listOf (c); list.isValid())
             if (const auto l = layers::layersIn (edit, list); l.changed())
             {
-                j.layers = std::make_shared<layers::Layers> (l);
+                const auto own = std::make_shared<layers::Layers> (l);
+                j.layers = own;
+                for (auto& x : own->all)
+                    if (x.notes.isValid())
+                    {
+                        x.sung = own->heard (x) ? folderFor (edit).getChildFile (called + x.name + " notes " + markOfNotes (x.file, x.notes) + ".wav") : juce::File();
+                        x.notes = x.notes.createCopy();
+                    }
                 j.mixed = folderFor (edit).getChildFile (called + "layers " + layers::markOf (original, l) + ".wav");
             }
         if (const auto list = listOf (c); list.isValid())
@@ -229,34 +230,43 @@ namespace tonkori::spectral
         if (auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (edit, job->clip))) asked = markOfNow (*c, job->original);
         auto before = sungBefore[job->clip.toString()];
         auto made = std::make_shared<notes::MadeFile>();
-        worker = std::thread ([this, here, job, asked, before, made, &fm]
+        // and each layer whose notes are edited: from what it was made to before, what it is made to now
+        struct Sung { std::shared_ptr<notes::MadeFile> before, made; };
+        auto ofLayers = std::make_shared<std::vector<Sung>>();
+        if (job->layers != nullptr) for (size_t i = 0; i < job->layers->all.size(); ++i) ofLayers->push_back ({ sungBefore[job->clip.toString() + " " + juce::String ((int) i)], std::make_shared<notes::MadeFile>() });
+        worker = std::thread ([this, here, job, asked, before, made, ofLayers, &fm]
         {
             // up to four steps: the layers, the regions, the notes, the warp. What has no edit is not made, and nothing is made for what is there
             const bool step[] = { ! job->to.existsAsFile() && ! job->list.empty(), job->notes.isValid() && ! job->sung.existsAsFile(), ! job->warp.identity };
             const bool first = job->layers != nullptr && ! job->mixed.existsAsFile();
-            const int steps = juce::jmax (1, (int) first + (int) step[0] + (int) step[1] + (int) step[2]);
+            std::vector<size_t> singing;
+            if (first) for (size_t i = 0; i < job->layers->all.size(); ++i) if (auto& f = job->layers->all[i].sung; f != juce::File() && ! f.existsAsFile()) singing.push_back (i);
+            const int steps = juce::jmax (1, (int) singing.size() + (int) first + (int) step[0] + (int) step[1] + (int) step[2]);
             int past = 0;
             const auto go = [this, steps, &past] (double p) { done = (past + p) / steps; return ! stop.load() && ! over.load(); };
             juce::String wrong;
-            if (first) { wrong = layers::render (job->original, *job->layers, job->mixed, fm, go); ++past; }
-            if (wrong.isEmpty() && step[0]) { wrong = render (job->base(), job->list, job->window, job->to, fm, go); ++past; }
-            if (wrong.isEmpty() && step[1])
+            const auto sing = [&] (const juce::File& from, const juce::ValueTree& list, const notes::MadeFile* last, const juce::File& to, notes::MadeFile& what)
             {
-                if (const auto what = found->find (job->to, [&go] { return go (0.0); }))
-                    wrong = notes::makeFile (job->to, what->all.analysis, notes::notesIn (job->notes), before.get(), job->sung, fm, go, *made, notes::engineIn (job->notes));
-                else wrong = stop.load() || over.load() ? juce::String ("cancelled") : job->to.getFileName() + " could not be read.";
-                ++past;
-            }
+                const auto heard = found->find (from, [&go] { return go (0.0); });
+                if (heard == nullptr) return stop.load() || over.load() ? juce::String ("cancelled") : from.getFileName() + " could not be read.";
+                return notes::makeFile (from, heard->all.analysis, notes::notesIn (list), last, to, fm, go, what, notes::engineIn (list));
+            };
+            for (auto i : singing) if (wrong.isEmpty()) { auto& x = job->layers->all[i]; wrong = sing (x.file, x.notes, (*ofLayers)[i].before.get(), x.sung, *(*ofLayers)[i].made); ++past; }
+            if (wrong.isEmpty() && first) { wrong = layers::render (job->original, *job->layers, job->mixed, fm, go); ++past; }
+            if (wrong.isEmpty() && step[0]) { wrong = render (job->base(), job->list, job->window, job->to, fm, go); ++past; }
+            if (wrong.isEmpty() && step[1]) { wrong = sing (job->to, job->notes, before.get(), job->sung, *made); ++past; }
             if (wrong.isEmpty() && step[2])
             {
                 const auto r = tempo::renderWarpFile (job->warp, fm, go);
                 if (! r) wrong = r.cancelled || stop.load() || over.load() ? juce::String ("cancelled") : r.why.isNotEmpty() ? r.why : juce::String ("The warp could not be made again");
             }
-            juce::MessageManager::callAsync ([this, here, job, asked, wrong, made, first]
+            juce::MessageManager::callAsync ([this, here, job, asked, wrong, made, ofLayers, first]
             {
                 if (const auto a = here.lock(); a == nullptr || ! *a) return;
                 working = false;
                 if (first && wrong.isEmpty()) sungFiles.push_back (job->mixed);
+                for (size_t i = 0; i < ofLayers->size(); ++i)
+                    if (auto& m = (*ofLayers)[i].made; m->file.existsAsFile()) { sungBefore[job->clip.toString() + " " + juce::String ((int) i)] = m; sungFiles.push_back (m->file); }
                 if (made->file.existsAsFile() && wrong.isEmpty()) { sungBefore[job->clip.toString()] = made; sungFiles.push_back (made->file); }
                 if (wrong.isNotEmpty() && wrong != "cancelled" && onTrouble) onTrouble (wrong);
                 // (only if it is still what the clip asks for: a newer one is waiting otherwise)
@@ -281,6 +291,7 @@ namespace tonkori::spectral
         if (auto list = listOf (c); list.isValid()) list.setProperty (offsetProp, pathOf (j.to), nullptr);
         if (auto list = notes::listOf (c); list.isValid()) list.setProperty (offsetProp, pathOf (j.last()), nullptr);
         if (! j.warp.identity) c.state.setProperty (tempo::warpSourceProp, j.last().getFullPathName(), nullptr);
+        else if (! isWarped (c) && c.state.hasProperty (tempo::warpSourceProp)) c.state.removeProperty (tempo::warpSourceProp, nullptr);      // (its warp is gone: what it plays is what was under it)
         if (c.getOriginalFile() != f) c.state.setProperty (te::IDs::source, pathOf (f), nullptr);
         root.addListener (this);
         if (onChanged) onChanged (c);

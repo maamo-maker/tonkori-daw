@@ -12,18 +12,24 @@ namespace tonkori::layers
         const auto start = (juce::int64) std::llround (layers.start * rate);
 
         // each layer that is to be other than it is, and by how much it changes on each side
-        struct Part { std::unique_ptr<juce::AudioFormatReader> file; double left, right; std::vector<Cut> cuts; };
+        struct Part { std::unique_ptr<juce::AudioFormatReader> file, sung; double left, right; std::vector<Cut> cuts; };
         std::vector<Part> parts;
         for (auto& l : layers.all)
         {
             const bool heard = layers.heard (l);
             const double g = ! heard || l.gainDb <= -120.0 ? 0.0 : std::pow (10.0, l.gainDb / 20.0);
-            Part p { nullptr, g * juce::jmin (1.0, 1.0 - l.pan), g * juce::jmin (1.0, 1.0 + l.pan), heard ? l.cuts : std::vector<Cut>() };
+            Part p { nullptr, nullptr, g * juce::jmin (1.0, 1.0 - l.pan), g * juce::jmin (1.0, 1.0 + l.pan), heard ? l.cuts : std::vector<Cut>() };
             if (channels == 1) p.left = p.right = g;                                    // (a mono recording has no sides)
-            if (p.left == 1.0 && p.right == 1.0 && p.cuts.empty()) continue;
+            const bool sung = heard && l.sung != juce::File();
+            if (p.left == 1.0 && p.right == 1.0 && p.cuts.empty() && ! sung) continue;
             p.file.reset (fm.createReaderFor (l.file));
             if (p.file == nullptr) return "The layer " + l.name + " is not there: find the layers again.";
             if (std::abs (p.file->sampleRate - rate) > 0.01) return "The layer " + l.name + " is not of this recording: find the layers again.";
+            if (sung)
+            {
+                p.sung.reset (fm.createReaderFor (l.sung));
+                if (p.sung == nullptr || p.sung->lengthInSamples != p.file->lengthInSamples) return "The notes of the layer " + l.name + " could not be read.";
+            }
             parts.push_back (std::move (p));
         }
 
@@ -42,7 +48,7 @@ namespace tonkori::layers
             if (out == nullptr) return to.getFileName() + " could not be written.";
             constexpr int block = 1 << 16;
             const double fade = juce::jmax (1.0, 0.005 * rate);                          // the ends of a cut
-            juce::AudioBuffer<float> b (channels, block), x (2, block);
+            juce::AudioBuffer<float> b (channels, block), x (2, block), y (2, block);
             std::vector<double> sum[2] { std::vector<double> ((size_t) block), std::vector<double> ((size_t) block) };
             for (juce::int64 at = 0; at < length; at += block)
             {
@@ -59,6 +65,8 @@ namespace tonkori::layers
                     const int k = (int) (end - from), into = (int) (from - at);
                     x.clear();
                     if (! p.file->read (&x, 0, k, from - start, true, true)) { out = nullptr; part.deleteFile(); return "A layer could not be read: find the layers again."; }
+                    if (p.sung != nullptr) { y.clear(); if (! p.sung->read (&y, 0, k, from - start, true, true)) { out = nullptr; part.deleteFile(); return "The notes of a layer could not be read."; } }
+                    const auto& now = p.sung != nullptr ? y : x;                          // (its sound with its notes as they are asked for)
                     any = true;
                     size_t c = 0;
                     for (int i = 0; i < k; ++i)
@@ -77,8 +85,10 @@ namespace tonkori::layers
                             }
                             l *= g; r *= g;
                         }
-                        sum[0][(size_t) (into + i)] += (l - 1.0) * x.getSample (0, i);
-                        sum[1][(size_t) (into + i)] += (r - 1.0) * x.getSample (p.file->numChannels > 1 ? 1 : 0, i);
+                        const int other = p.file->numChannels > 1 ? 1 : 0;
+                        if (p.sung == nullptr) { sum[0][(size_t) (into + i)] += (l - 1.0) * x.getSample (0, i); sum[1][(size_t) (into + i)] += (r - 1.0) * x.getSample (other, i); continue; }
+                        sum[0][(size_t) (into + i)] += l * now.getSample (0, i) - (double) x.getSample (0, i);
+                        sum[1][(size_t) (into + i)] += r * now.getSample (other, i) - (double) x.getSample (other, i);
                     }
                 }
                 if (any)

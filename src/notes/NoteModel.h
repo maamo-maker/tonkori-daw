@@ -84,8 +84,12 @@ namespace tonkori::notes
         return n;
     }
 
-    /** The clip's list, or nothing. */
-    inline juce::ValueTree listOf (const te::Clip& c) { return c.state.getChildWithName (spectral::notesType); }
+    /** The clip's list, or nothing. `layer`: that of one of its layers (its place among them, from 0; stems/LayerModel.h), whose notes are edited
+        in that layer alone. */
+    inline juce::ValueTree listOf (const te::Clip& c, int layer = -1)
+    {
+        return (layer < 0 ? c.state : c.state.getChildWithName (spectral::layersType).getChild (layer)).getChildWithName (spectral::notesType);
+    }
 
     inline std::vector<Note> notesIn (const juce::ValueTree& list)
     {
@@ -102,6 +106,29 @@ namespace tonkori::notes
 
     inline bool anyEdited (const std::vector<Note>& notes) { return std::any_of (notes.begin(), notes.end(), [] (const Note& n) { return n.edited() || n.copy; }); }
 
+    /** Whether any note of a list is other than it was found, without reading them: what is as it was found is not written down. */
+    inline bool anyEdited (const juce::ValueTree& list)
+    {
+        for (const auto& t : list)
+            for (int i = 0; i < t.getNumProperties(); ++i)
+                if (const auto name = t.getPropertyName (i).toString(); name != "n" && name != "s" && name != "e" && name != "c" && name != "f0" && name != "f1" && name != "st" && name != "ap") return true;
+        return false;
+    }
+
+    /** What a list asks for, as a line: all of its notes (where a moved note stops is its neighbour's doing), and all that is saved of each. */
+    inline juce::String markOf (const juce::ValueTree& list)
+    {
+        juce::MemoryOutputStream s;
+        s << detectorVersion << "|" << renderVersion << (engineIn (list) == Engine::voice ? "|voice 1" : "");
+        for (auto& n : notesIn (list))
+        {
+            const auto t = toState (n);
+            for (int i = 0; i < t.getNumProperties(); ++i) s << t.getPropertyName (i).toString() << "=" << t[t.getPropertyName (i)].toString() << ";";
+            s << "|";
+        }
+        return s.toString();
+    }
+
     /** Notes that have just been found get their numbers, from 1 on; so does the second half of one that was split. */
     inline void number (std::vector<Note>& notes)
     {
@@ -112,11 +139,14 @@ namespace tonkori::notes
     }
 
     /** Makes the clip's list what `notes` is. Only what differs is touched, so one Undo of many notes costs what was changed. `um` null: not a
-        step of Undo. The list is made when there is none; `scale` goes into it when given. */
-    inline void setNotes (te::AudioClipBase& c, std::vector<Note> notes, juce::UndoManager* um, const Scale* scale = nullptr)
+        step of Undo. The list is made when there is none; `scale` goes into it when given. `layer`: as in listOf. */
+    inline void setNotes (te::AudioClipBase& c, std::vector<Note> notes, juce::UndoManager* um, const Scale* scale = nullptr, int layer = -1)
     {
         number (notes);
-        auto list = spectral::makeListOf (c, spectral::notesType, um);
+        juce::ValueTree list;
+        if (layer < 0) list = spectral::makeListOf (c, spectral::notesType, um);
+        else if (auto l = c.state.getChildWithName (spectral::layersType).getChild (layer); l.isValid()) list = l.getOrCreateChildWithName (spectral::notesType, um);
+        else return;
         if (scale != nullptr)
         {
             if ((int) list.getProperty (rootProp, -1) != scale->root) list.setProperty (rootProp, scale->root, um);

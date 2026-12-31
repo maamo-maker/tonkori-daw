@@ -160,6 +160,7 @@ namespace tonkori::spectral
     struct TimeMap
     {
         double start = 0, offset = 0, speed = 1, played = 0;       // `played`: the length of the file it plays, in seconds
+        double origin = 0;                                           // where in the recording what is looked at begins (a layer's file): its times are from there
         bool reversed = false;
         std::vector<tempo::Marker> markers;
 
@@ -175,10 +176,10 @@ namespace tonkori::spectral
 
         double toRecording (double session) const   { return fromPlayed ((session - start + offset) * speed); }
         /** From a place in what the clip plays (seconds of it, in the direction it is played). */
-        double fromPlayed (double t) const           { return tempo::sourceOfWarped (markers, reversed ? played - t : t); }
+        double fromPlayed (double t) const           { return tempo::sourceOfWarped (markers, reversed ? played - t : t) - origin; }
         double toSession (double recording) const
         {
-            double t = tempo::warpedTime (markers, recording);
+            double t = tempo::warpedTime (markers, recording + origin);
             if (reversed) t = played - t;
             return t / speed + start - offset;
         }
@@ -461,8 +462,9 @@ namespace tonkori::spectral
         void valueTreePropertyChanged (juce::ValueTree& t, const juce::Identifier&) override   { note (t); }
         static bool isList (const juce::ValueTree& t)                                          { return t.hasType (layersType) || t.hasType (treeType) || t.hasType (notesType); }
         static bool isPart (const juce::ValueTree& t)                                          { return isList (t) || isList (t.getParent()); }
+        static bool isOfClip (const juce::ValueTree& t)                                        { return isList (t) && te::Clip::isClipState (t.getParent()); }      // (the notes of a layer are not)
         void valueTreeChildAdded (juce::ValueTree& p, juce::ValueTree& c) override             { note (isPart (c) ? p : c); }
-        void valueTreeChildRemoved (juce::ValueTree& p, juce::ValueTree& c, int) override      { if (isList (c) || isList (p)) note (p, c); }
+        void valueTreeChildRemoved (juce::ValueTree& p, juce::ValueTree& c, int) override      { if (isList (c) || isList (p)) note (p, c); }       // (of a layer: a note of it, or all of them)
         void note (juce::ValueTree parent, juce::ValueTree removed);
     };
 }

@@ -9,6 +9,7 @@
 #include "../platform/Haptics.h"
 #include "NoteFigures.h"
 #include "../spectral/SpectralEdit.h"
+#include "../stems/LayerModel.h"
 
 /*  Notes: the notes of a recording, under the arrangement. It follows the audio clip that is selected there, on the same time axis when
     asked to, so a note lies under the bar it is sung in. What is drawn of a note is how loud it is (its body) and its pitch as it will
@@ -20,6 +21,9 @@
     One tool does most of it, by where the pointer is on a note: its middle for pitch and time, its ends for its length, its top corners
     for fades, the ring between two that touch for the way from one to the other. A note sounds while it is held, at the pitch it is
     dragged to (notes/NotePreview.h).
+
+    A clip that has layers (Clip > Layers) has the notes of each: a row of names at the top says whose are shown. They are edited in that layer
+    alone, inside the mix; the notes of the others lie faintly behind them.
 
     How a note is drawn depends on how large it is: a hairline when it is a few points wide, a body from there on, its name and its
     pitch line when there is room to read them. */
@@ -96,7 +100,7 @@ namespace tonkori::ui
         const std::vector<notes::Note>& all() const { return list; }
         const std::set<int>& chosen() const { return selection; }
         bool isLooking() const { return looking; }
-        juce::Rectangle<int> canvas() const { return getLocalBounds().withTrimmedTop (barHeight() + rulerHeight).withTrimmedLeft (keysWidth); }
+        juce::Rectangle<int> canvas() const { return getLocalBounds().withTrimmedTop (barHeight() + chipsHeight() + rulerHeight).withTrimmedLeft (keysWidth); }
         /** The middle of a note, as it is drawn. */
         juce::Point<float> placeOf (int id) const
         {
@@ -111,6 +115,21 @@ namespace tonkori::ui
         {
             for (size_t i = 0; i < list.size(); ++i) if (list[i].id == id) { const auto [a, b] = across (i); const float h = juce::jmax (6.0f, rowHeight()); return { a, yOf (list[i].editedCentre()) - 0.5f * h, b - a, h }; }
             return {};
+        }
+        /** Whose notes: the clip's (-1), or those of one of its layers. */
+        int layerShown() const { return layer; }
+        void showLayer (int index)
+        {
+            auto* c = clip();
+            const int n = c != nullptr ? tonkori::layers::listOf (*c).getNumChildren() : 0;
+            index = index < n ? juce::jmax (-1, index) : -1;
+            if (index == layer) return;
+            layer = index;
+            selection.clear(); drag.reset(); fitted = false; over = -1; ++version_; settled(); quiet(); audio = nullptr;
+            found = nullptr; file = juce::File(); list.clear(); at.clear(); lines.clear();
+            stopLooking(); trouble.clear();
+            refresh();
+            if (hooks.say && c != nullptr) hooks.say (layer < 0 ? "The notes of " + c->getName() : "The notes of its layer " + tonkori::layers::listOf (*c).getChild (layer)[tonkori::layers::nameProp].toString());
         }
         void setEngine (bool voice) { engine.setSelectedId (voice ? 2 : 1, juce::sendNotificationSync); }
         void setTool (Tool t) { button (t)->setToggleState (true, juce::sendNotification); if (hooks.say) hooks.say (button (t)->getButtonText()); }
@@ -137,12 +156,12 @@ namespace tonkori::ui
         bool apply (const juce::String& name, const std::function<void (std::vector<notes::Note>&)>& change)
         {
             auto* c = clip();
-            if (c == nullptr || (found == nullptr && ! notes::listOf (*c).isValid())) return false;
+            if (c == nullptr || (found == nullptr && ! notes::listOf (*c, layer).isValid())) return false;
             auto now = list;
             change (now);
             auto& um = c->edit.getUndoManager();
             um.beginNewTransaction (name);
-            notes::setNotes (*c, now, &um, &scale);
+            notes::setNotes (*c, now, &um, &scale, layer);
             um.beginNewTransaction();
             refresh();
             return true;
@@ -155,7 +174,7 @@ namespace tonkori::ui
             if (a == nullptr || c == nullptr) return false;
             auto tried = list;
             const int i = indexOf (tried, id);
-            const double t = backToSung (i, tonkori::spectral::TimeMap (*c).toRecording (session));
+            const double t = backToSung (i, mapOf (*c).toRecording (session));
             if (i < 0 || ! notes::splitNote (tried, *a, (size_t) i, t)) return false;
             return apply ("Split Note", [&] (auto& n) { notes::splitNote (n, *a, (size_t) i, t); });
         }
@@ -199,7 +218,7 @@ namespace tonkori::ui
         {
             auto* c = clip();
             if (c == nullptr || selection.empty()) return;
-            const tonkori::spectral::TimeMap m (*c);
+            const auto m = mapOf (*c);
             if (lines != 0)
             {
                 double first = 1.0e12;
@@ -249,7 +268,7 @@ namespace tonkori::ui
             const auto& b = board();
             if (c == nullptr || b.notes.empty()) return false;
             if (b.file != file) { if (hooks.say) hooks.say ("Those notes are of another recording: they can be pasted where that one plays"); return false; }
-            const double from = juce::jmax (0.0, tonkori::spectral::TimeMap (*c).toRecording (session)), total = analysis() != nullptr ? (double) analysis()->numSamples / analysis()->sampleRate : 1.0e12;
+            const double from = juce::jmax (0.0, mapOf (*c).toRecording (session)), total = analysis() != nullptr ? (double) analysis()->numSamples / analysis()->sampleRate : 1.0e12;
             if (from >= total) { if (hooks.say) hooks.say ("The recording ends before that"); return false; }
             std::set<int> were;
             for (auto& n : list) were.insert (n.id);
@@ -269,7 +288,7 @@ namespace tonkori::ui
             copyChosen();
             double end = 0;
             for (size_t i = 0; i < list.size(); ++i) if (selection.count (list[i].id)) end = juce::jmax (end, at[i].second);
-            const tonkori::spectral::TimeMap m (*c);
+            const auto m = mapOf (*c);
             pasteAt (m.toSession (end), "Duplicate Notes");
             board() = keep;
         }
@@ -296,7 +315,7 @@ namespace tonkori::ui
             {
                 if (! selection.count (list[i].id) || c == nullptr) continue;
                 const auto& n = list[i];
-                const tonkori::spectral::TimeMap m (*c);
+                const auto m = mapOf (*c);
                 const auto percent = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; };
                 const auto ms = [] (double v) { return juce::String (juce::roundToInt (v * 1000.0)) + " ms"; };
                 const juce::String s = f == Figure::pitch ? notes::noteName (std::round (n.editedCentre())) + centsOf (n.editedCentre()) : f == Figure::vibrato ? percent (n.modulationAmount) : f == Figure::drift ? percent (n.driftAmount)
@@ -377,7 +396,7 @@ namespace tonkori::ui
         {
             auto* c = clip();
             if (c == nullptr || ! hooks.snap) return;
-            const tonkori::spectral::TimeMap map (*c);
+            const auto map = mapOf (*c);
             apply ("Quantise Notes", [&] (auto& v)
             {
                 for (int i : chosenOrAll (v))
@@ -397,11 +416,11 @@ namespace tonkori::ui
         {
             auto* c = clip();
             if (c == nullptr) return;
-            if (auto l = notes::listOf (*c); l.isValid())
+            if (auto l = notes::listOf (*c, layer); l.isValid())
             {
                 auto& um = c->edit.getUndoManager();
                 um.beginNewTransaction ("Remove Note Edits");
-                c->state.removeChild (l, &um);
+                l.getParent().removeChild (l, &um);
                 um.beginNewTransaction();
             }
             selection.clear();
@@ -423,6 +442,9 @@ namespace tonkori::ui
             correct.setBounds (r.removeFromLeft (108)); r.removeFromLeft (4);
             quantise.setBounds (r.removeFromLeft (84)); r.removeFromLeft (10);
             engine.setBounds (r.getWidth() > 90 ? r.removeFromLeft (juce::jmin (104, r.getWidth())) : juce::Rectangle<int>());
+            auto row = getLocalBounds().withTrimmedTop (barHeight()).withHeight (chipsHeight()).withTrimmedLeft (keysWidth).reduced (0, 2);
+            const int each = chips.isEmpty() ? 0 : juce::jlimit (44, 96, (row.getWidth() - 8) / chips.size() - 3);
+            for (auto* b : chips) { b->setBounds (row.removeFromLeft (each)); row.removeFromLeft (3); }
             if (! fitted && list.size() > 0) fitPitch();
         }
 
@@ -584,7 +606,7 @@ namespace tonkori::ui
                     // that end to the grid
                     if (auto* c = clip(); c != nullptr && hooks.snap)
                     {
-                        const tonkori::spectral::TimeMap m (*c);
+                        const auto m = mapOf (*c);
                         const auto [s, en] = at[(size_t) h.index];
                         one ("Note Length", [&] (auto& n) { n.newStart = h.edge < 0 ? juce::jmax (0.0, m.toRecording (hooks.snap (m.toSession (s), true))) : s; n.newEnd = h.edge > 0 ? m.toRecording (hooks.snap (m.toSession (en), true)) : en; if (n.newEnd < n.newStart + 0.02) n.newEnd = n.newStart + 0.02; });
                     }
@@ -685,6 +707,10 @@ namespace tonkori::ui
         juce::TextButton* button (Tool t) { juce::TextButton* all_[] { &pitch, &drift, &vibrato, &formant, &level, &draw, &inside, &cutter, &hear }; return all_[(int) t]; }
 
         te::EditItemID shown;
+        int layer = -1;                                                                          // whose notes: the clip's, or one of its layers'
+        juce::OwnedArray<juce::TextButton> chips;                                                // the clip and its layers, when it has any
+        struct Behind { double from, to, pitch; };
+        std::vector<Behind> behind;                                                              // the notes of the other layers, in the recording's time
         juce::ValueTree watched;
         juce::File file;                                                                         // whose notes these are
         std::shared_ptr<const notes::Found> found;
@@ -742,7 +768,7 @@ namespace tonkori::ui
         const notes::Analysis* analysis() const { return found != nullptr ? &found->all.analysis : nullptr; }
         std::vector<int> chosenOrAll (const std::vector<notes::Note>& v) const { std::vector<int> r; for (size_t i = 0; i < v.size(); ++i) if (selection.empty() || selection.count (v[i].id)) r.push_back ((int) i); return r; }
 
-        juce::Rectangle<int> rulerArea() const { return getLocalBounds().withTrimmedTop (barHeight()).withHeight (rulerHeight).withTrimmedLeft (keysWidth); }
+        juce::Rectangle<int> rulerArea() const { return getLocalBounds().withTrimmedTop (barHeight() + chipsHeight()).withHeight (rulerHeight).withTrimmedLeft (keysWidth); }
         float xOf (double session) const { const auto c = canvas().toFloat(); return c.getX() + (float) ((session - v0) / juce::jmax (1.0e-9, v1 - v0)) * c.getWidth(); }
         double timeOf (float x) const    { const auto c = canvas().toFloat(); return v0 + (double) ((x - c.getX()) / juce::jmax (1.0f, c.getWidth())) * (v1 - v0); }
         float yOf (double midi) const    { const auto c = canvas().toFloat(); return c.getY() + (float) ((high - midi) / juce::jmax (1.0e-9, high - low)) * c.getHeight(); }
@@ -754,7 +780,7 @@ namespace tonkori::ui
         {
             auto* c = clip();
             if (c == nullptr || i >= at.size()) return { 0.0f, 0.0f };
-            const tonkori::spectral::TimeMap m (*c);
+            const auto m = mapOf (*c);
             const float a = xOf (m.toSession (at[i].first)), b = xOf (m.toSession (at[i].second));
             return { juce::jmin (a, b), juce::jmax (a, b) };
         }
@@ -803,7 +829,7 @@ namespace tonkori::ui
         float pinX (size_t i, size_t k) const
         {
             auto* c = clip();
-            return c == nullptr || i >= at.size() ? -1000.0f : xOf (tonkori::spectral::TimeMap (*c).toSession (at[i].first + list[i].inside[k].second * (at[i].second - at[i].first)));
+            return c == nullptr || i >= at.size() ? -1000.0f : xOf (mapOf (*c).toSession (at[i].first + list[i].inside[k].second * (at[i].second - at[i].first)));
         }
 
         std::optional<juce::Point<float>> ringAt (size_t i) const
@@ -813,7 +839,7 @@ namespace tonkori::ui
             const auto [a, b] = across (i); const auto [a2, b2] = across (i + 1);
             const double up = std::abs (list[i].editedCentre() - list[i + 1].editedCentre());
             if (b - a < 18.0f || b2 - a2 < 18.0f || up < 0.8) return {};                                      // (two of the same pitch have no way between them)
-            return juce::Point<float> { xOf (tonkori::spectral::TimeMap (*c).toSession (at[i].second)), 0.5f * (yOf (list[i].editedCentre()) + yOf (list[i + 1].editedCentre())) };
+            return juce::Point<float> { xOf (mapOf (*c).toSession (at[i].second)), 0.5f * (yOf (list[i].editedCentre()) + yOf (list[i + 1].editedCentre())) };
         }
 
         /** Its s, sh and f, as they lie across the picture. */
@@ -822,7 +848,7 @@ namespace tonkori::ui
             std::vector<std::pair<float, float>> r;
             auto* c = clip();
             if (c == nullptr || i >= whose.size() || i >= at.size() || analysis() == nullptr) return r;
-            const tonkori::spectral::TimeMap m (*c);
+            const auto m = mapOf (*c);
             const auto pins = notes::pinsOf (list[i], at[i]);
             for (int k : whose[i])
             {
@@ -859,7 +885,7 @@ namespace tonkori::ui
             const auto* a = analysis();
             if (v == nullptr || c == nullptr || a == nullptr || i < 0 || i >= (int) list.size() || (hooks.playing && hooks.playing())) return;
             const auto& n = list[(size_t) i];
-            const double t = juce::jlimit (at[(size_t) i].first, at[(size_t) i].second, tonkori::spectral::TimeMap (*c).toRecording (timeOf (x))), sung = juce::jlimit (n.start, n.end, backToSung (i, t));
+            const double t = juce::jlimit (at[(size_t) i].first, at[(size_t) i].second, mapOf (*c).toRecording (timeOf (x))), sung = juce::jlimit (n.start, n.end, backToSung (i, t));
             const double db = (n.mute ? -100.0 : n.gainDb) + c->getGainDB();
             if (held == nullptr || heldId != n.id)
             {
@@ -920,7 +946,7 @@ namespace tonkori::ui
         {
             auto* c = clip();
             if (c == nullptr || ! hooks.playhead) return;
-            const double t = tonkori::spectral::TimeMap (*c).toRecording (hooks.playhead());
+            const double t = mapOf (*c).toRecording (hooks.playhead());
             for (size_t i = 0; i < list.size() && i < at.size(); ++i)
                 if ((selection.empty() || selection.count (list[i].id)) && t > at[i].first && t < at[i].second) { if (! splitAt (list[i].id, hooks.playhead()) && hooks.say) hooks.say ("Too near an end to split the note there"); return; }
             if (hooks.say) hooks.say ("No note at the cursor");
@@ -933,7 +959,7 @@ namespace tonkori::ui
             auto* c = clip();
             if (c == nullptr || analysis() == nullptr) return;
             // the note that is over or under the pointer, the nearest one
-            const double t = tonkori::spectral::TimeMap (*c).toRecording (timeOf (e.position.x));
+            const double t = mapOf (*c).toRecording (timeOf (e.position.x));
             int best = -1; float nearest = 1.0e9f;
             for (size_t i = 0; i < list.size() && i < at.size(); ++i)
                 if (t >= at[i].first && t <= at[i].second) if (const float y = std::abs (yOf (list[i].editedCentre()) - e.position.y); y < nearest) { nearest = y; best = (int) i; }
@@ -946,7 +972,7 @@ namespace tonkori::ui
         std::pair<int, double> penAt (int i, juce::Point<float> p) const
         {
             const auto& n = list[(size_t) i];
-            const double t = tonkori::spectral::TimeMap (*clip()).toRecording (timeOf (p.x)), sung = juce::jlimit (n.start, n.end, backToSung (i, juce::jlimit (at[(size_t) i].first, at[(size_t) i].second, t)));
+            const double t = mapOf (*clip()).toRecording (timeOf (p.x)), sung = juce::jlimit (n.start, n.end, backToSung (i, juce::jlimit (at[(size_t) i].first, at[(size_t) i].second, t)));
             return { juce::roundToInt ((sung - n.start) / 0.005), juce::jlimit (-36.0, 36.0, pitchOf (p.y) - n.editedCentre()) };
         }
         void drawTo (const juce::MouseEvent& e)
@@ -977,7 +1003,7 @@ namespace tonkori::ui
         {
             auto& d = *drag;
             auto& n = list[(size_t) h.index];
-            const double long_ = juce::jmax (1.0e-6, at[(size_t) h.index].second - at[(size_t) h.index].first), t = tonkori::spectral::TimeMap (*clip()).toRecording (timeOf (e.position.x)), w = (t - at[(size_t) h.index].first) / long_;
+            const double long_ = juce::jmax (1.0e-6, at[(size_t) h.index].second - at[(size_t) h.index].first), t = mapOf (*clip()).toRecording (timeOf (e.position.x)), w = (t - at[(size_t) h.index].first) / long_;
             d.zone = Zone::pin; d.edge = 0;
             if (h.pin >= 0) { d.pin = h.pin; return; }
             const double u = (backToSung (h.index, t) - n.start) / juce::jmax (1.0e-6, n.end - n.start);
@@ -1016,7 +1042,7 @@ namespace tonkori::ui
             if (c == nullptr || k < 0) return;
             const bool freely = e.mods.isCommandDown();
             const auto& it = d.before[(size_t) k];
-            const tonkori::spectral::TimeMap m (*c);
+            const auto m = mapOf (*c);
             const double seconds = by.x / (double) juce::jmax (1, canvas().getWidth()) * (v1 - v0);
             const auto places = notes::placed (d.before, analysis() != nullptr ? (double) analysis()->numSamples / analysis()->sampleRate : 0.0);
             const auto [was0, was1] = places[(size_t) k];
@@ -1194,7 +1220,7 @@ namespace tonkori::ui
             back.addSeparator();
             item (back, "Everything", [this] { change ("Reset Notes", [] (auto& n) { n.resetEdits(); }); });
             m.addSubMenu ("As Sung", back, any);
-            m.addItem ("Remove Every Note Edit", clip() != nullptr && notes::listOf (*clip()).isValid(), false, [this] { listenAgain(); });
+            m.addItem ("Remove Every Note Edit", clip() != nullptr && notes::listOf (*clip(), layer).isValid(), false, [this] { listenAgain(); });
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
 
@@ -1251,11 +1277,11 @@ namespace tonkori::ui
         {
             auto* c = clip();
             const int now = engine.getSelectedId() == 2 ? 1 : 0;
-            if (c == nullptr || (found == nullptr && ! notes::listOf (*c).isValid()) || (int) notes::listOf (*c).getProperty (notes::engineProp, 0) == now) return;
+            if (c == nullptr || (found == nullptr && ! notes::listOf (*c, layer).isValid()) || (int) notes::listOf (*c, layer).getProperty (notes::engineProp, 0) == now) return;
             auto& um = c->edit.getUndoManager();
             um.beginNewTransaction ("How Notes Are Moved");
-            notes::setNotes (*c, list, &um, &scale);
-            notes::listOf (*c).setProperty (notes::engineProp, now, &um);
+            notes::setNotes (*c, list, &um, &scale, layer);
+            notes::listOf (*c, layer).setProperty (notes::engineProp, now, &um);
             um.beginNewTransaction();
             refresh();
             if (hooks.say) hooks.say (now == 1 ? "This clip's notes are moved by Tonkori's own engine, for one voice" : "This clip's notes are moved by the stretcher");
@@ -1264,7 +1290,7 @@ namespace tonkori::ui
         void scaleChosen()
         {
             scale.root = juce::jmax (0, root.getSelectedId() - 1); scale.type = juce::jmax (0, type.getSelectedId() - 1);
-            if (auto* c = clip(); c != nullptr && notes::listOf (*c).isValid()) apply ("Key", [] (auto&) {});
+            if (auto* c = clip(); c != nullptr && notes::listOf (*c, layer).isValid()) apply ("Key", [] (auto&) {});
             repaint();
         }
 
@@ -1272,6 +1298,7 @@ namespace tonkori::ui
         // whose notes, and when they are other ones
         void showClip (te::AudioClipBase* c)
         {
+            layer = -1;
             shown = c != nullptr ? c->itemID : te::EditItemID();
             watch (c != nullptr ? c->state : juce::ValueTree());
             selection.clear(); drag.reset(); fitted = false; over = -1; ++version_; settled(); quiet(); audio = nullptr;
@@ -1285,10 +1312,65 @@ namespace tonkori::ui
         void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override             { dirty = true; }
         void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override      { dirty = true; }
 
-        /** The recording as the clip's regions leave it: what the notes are made from. */
-        static juce::File sourceOf (te::AudioClipBase& c)
+        /** The recording as the clip's layers and regions leave it, or the layer as it was found: what the notes are made from. */
+        juce::File sourceOf (te::AudioClipBase& c) const
         {
-            return tonkori::spectral::underNotes (c);
+            if (layer < 0) return tonkori::spectral::underNotes (c);
+            const auto l = tonkori::layers::of (c);
+            return layer < (int) l.all.size() ? l.all[(size_t) layer].file : juce::File();
+        }
+
+        /** Between the session's time and that of what is shown. */
+        tonkori::spectral::TimeMap mapOf (te::AudioClipBase& c) const
+        {
+            tonkori::spectral::TimeMap m (c);
+            if (layer >= 0) m.origin = juce::jmax (0.0, (double) tonkori::layers::listOf (c)[tonkori::layers::startProp]);
+            return m;
+        }
+
+        int chipsHeight() const { return chips.isEmpty() ? 0 : 26; }
+
+        /** The row of names: the clip, and its layers. Those that are out are faint; those with edited notes have a mark. */
+        void layChips (te::AudioClipBase* c)
+        {
+            tonkori::layers::Layers l;
+            if (c != nullptr && tonkori::layers::listOf (*c).isValid() && tonkori::spectral::isCurrent (*c)) l = tonkori::layers::of (*c);
+            if (layer >= (int) l.all.size()) { layer = -1; found = nullptr; file = juce::File(); selection.clear(); fitted = false; }
+            const int want = l.all.empty() ? 0 : (int) l.all.size() + 1;
+            if (chips.size() != want)
+            {
+                chips.clear();
+                for (int i = 0; i < want; ++i)
+                {
+                    auto* b = chips.add (new juce::TextButton());
+                    b->setClickingTogglesState (true); b->setRadioGroupId (0x4e02); b->setWantsKeyboardFocus (false);
+                    b->setComponentID ("notes.layer." + juce::String (i - 1));
+                    b->setTooltip (i == 0 ? "The notes of the clip as a whole" : "The notes of this layer: what is changed is changed in it alone");
+                    b->onClick = [this, i, b] { if (b->getToggleState()) showLayer (i - 1); };
+                    addAndMakeVisible (b);
+                }
+                resized();
+            }
+            for (int i = 0; i < want; ++i)
+            {
+                const auto* x = i > 0 ? &l.all[(size_t) i - 1] : nullptr;
+                const bool edited = x != nullptr ? x->notes.isValid() : notes::anyEdited (notes::listOf (*c));
+                chips[i]->setButtonText ((x != nullptr ? x->name : juce::String ("Whole Clip")) + (edited ? juce::String::fromUTF8 (" \xe2\x80\xa2") : juce::String()));
+                chips[i]->setAlpha (x == nullptr || l.heard (*x) ? 1.0f : 0.5f);
+                chips[i]->setToggleState (i - 1 == layer, juce::dontSendNotification);
+            }
+            // what is known of the others, behind
+            behind.clear();
+            auto* k = hooks.keeper ? hooks.keeper() : nullptr;
+            if (c == nullptr || k == nullptr) return;
+            for (int i = 0; i < (int) l.all.size(); ++i)
+            {
+                if (i == layer || ! l.heard (l.all[(size_t) i])) continue;
+                const auto own = notes::listOf (*c, i);
+                const auto known = own.isValid() ? nullptr : k->finder().get (l.all[(size_t) i].file);
+                const auto theirs = own.isValid() ? notes::notesIn (own) : known != nullptr ? known->notes : std::vector<notes::Note>();
+                for (auto& n : theirs) if (! n.mute) behind.push_back ({ l.start + n.editedStart(), l.start + n.editedEnd(), n.editedCentre() });
+            }
         }
 
         void refresh()
@@ -1296,7 +1378,8 @@ namespace tonkori::ui
             dirty = false;
             auto* c = clip();
             auto* k = hooks.keeper ? hooks.keeper() : nullptr;
-            if (c == nullptr || k == nullptr) { list.clear(); at.clear(); lines.clear(); repaint(); return; }
+            if (c == nullptr || k == nullptr) { layChips (nullptr); list.clear(); at.clear(); lines.clear(); repaint(); return; }
+            layChips (c);
             const auto f = sourceOf (*c);
             if (f != file || found == nullptr)
             {
@@ -1305,7 +1388,7 @@ namespace tonkori::ui
                 if (auto known = k->finder().get (f)) { found = known; }
                 else if (! looking && trouble.isEmpty()) look (*k, f);
             }
-            const auto l = notes::listOf (*c);
+            const auto l = notes::listOf (*c, layer);
             const bool has = l.isValid() && tonkori::spectral::isCurrent (*c);
             list = has ? notes::notesIn (l) : found != nullptr ? found->notes : std::vector<notes::Note>();
             if (has) scale = notes::scaleIn (l);
@@ -1443,7 +1526,7 @@ namespace tonkori::ui
             int sounding = -1;
             if (hooks.playhead && clip() != nullptr)
             {
-                const double t = tonkori::spectral::TimeMap (*clip()).toRecording (hooks.playhead());
+                const double t = mapOf (*clip()).toRecording (hooks.playhead());
                 for (size_t i = 0; i < list.size() && i < at.size(); ++i) if (t >= at[i].first && t < at[i].second) sounding = (int) std::lround (list[i].editedCentre());
             }
             const auto ivory = colours::lightTheme ? juce::Colour (0xfffbf9f2) : juce::Colour (0xffcfcbc0), ebony = colours::lightTheme ? juce::Colour (0xff3a3833) : juce::Colour (0xff24241f);
@@ -1503,8 +1586,19 @@ namespace tonkori::ui
             const auto hue = hooks.hue ? hooks.hue (cl) : colours::trackColour (0);
             const auto body = hue.withAlpha (0.65f), quiet = hue.withAlpha (0.35f);
             const float h = rowHeight();
-            const tonkori::spectral::TimeMap map (cl);
+            const auto map = mapOf (cl);
             const auto sx = [&] (double t) { return xOf (map.toSession (t)); };
+            if (! behind.empty())
+            {
+                const tonkori::spectral::TimeMap whole (cl);
+                const float tall = juce::jmax (1.0f, 0.5f * h);
+                g.setColour (hue.withSaturation (0.3f * hue.getSaturation()).withAlpha (0.28f));
+                for (auto& b : behind)
+                {
+                    const float p = xOf (whole.toSession (b.from)), q = xOf (whole.toSession (b.to)), y = yOf (b.pitch);
+                    if (juce::jmax (p, q) >= c.getX() && juce::jmin (p, q) <= c.getRight()) g.fillRect (juce::Rectangle<float> (juce::jmin (p, q), y - 0.5f * tall, juce::jmax (1.0f, std::abs (q - p) - 0.5f), tall));
+                }
+            }
             for (size_t i = 0; i < list.size() && i < at.size(); ++i)
             {
                 const auto& n = list[i];

@@ -61,7 +61,8 @@ Then each layer lies on a lane under the clip: drums, bass, vocals and other, or
 | The level | Drag up or down, with Shift finely. A double-click: 0 dB |
 | The pan | Drag sideways. A double-click: the middle |
 | A drag across the lane | Chooses a stretch of that layer. [[Delete]] makes it silent there. The clip gain keys make it louder and softer there |
-| A right-click | As it was, and the commands for all of them |
+| A double-click | Opens its [notes](#notes) under the arrangement |
+| A right-click | As it was, its notes, and the commands for all of them |
 
 The figure at the right of the clip's name is how many layers it has. It is lit when one of them is not as it was. A click on it folds the lanes away, or opens them.
 
@@ -70,6 +71,17 @@ Every change is a step of the session's Undo. The layers go with the clip when y
 Of a recording longer than ten minutes only the clip's part is taken apart, with ten seconds to both sides.
 
 To mix the layers on strips, choose {{Clip > Layers to Tracks}}.
+
+### The notes of one layer
+
+Tune the voice in a finished mix. While a clip has layers, the note editor has a row of names at its top: **Whole Clip**, and each layer. Click one, or double-click its lane. What you change is changed in that layer alone, and the clip plays the mix with it. Everything else stays the recording, bit for bit.
+
+- The notes of the other layers lie faintly behind, once they were listened to, so you see what a note is sung against.
+- A name with a dot has edited notes. A faint one is muted, or another is on solo.
+- The layer's level, its silent stretches, mute and solo apply to the notes as you have changed them.
+- {{Clip > Layers to Tracks}} takes the notes along: the clip on the voice's track has them, still to be edited.
+
+Edit the layers first and the whole clip last: the notes of the whole clip are listened for in the mix as its layers leave it.
 
 ## Tonkori Notes, the plug-in
 

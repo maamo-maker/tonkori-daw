@@ -1,7 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "spectral/SpectralEdit.h"
+#include "notes/NoteModel.h"
 
 /*  The layers of a clip: what Find Layers took its recording apart into (drums, bass, vocals and so on, and the Rest, which is what none
     of them took), each with its own level, pan, mute and solo, inside the one clip.
@@ -31,6 +31,8 @@ namespace tonkori::layers
         double gainDb = 0, pan = 0;                                  // pan: -1 left, 1 right
         bool mute = false, solo = false;
         std::vector<Cut> cuts;                                       // in order, apart
+        juce::ValueTree notes;                                       // its notes, when any of them is edited (notes/NoteModel.h): they are the first thing that is done to it
+        juce::File sung;                                             // and then its sound with those, for `render`
     };
 
     struct Layers
@@ -42,7 +44,7 @@ namespace tonkori::layers
         bool anySolo() const { return std::any_of (all.begin(), all.end(), [] (const Layer& l) { return l.solo; }); }
         bool heard (const Layer& l) const { return ! l.mute && (l.solo || ! anySolo()); }
         /** Whether the clip plays anything but its recording for them. */
-        bool changed() const { return std::any_of (all.begin(), all.end(), [this] (const Layer& l) { return ! heard (l) || std::abs (l.gainDb) > 1.0e-6 || std::abs (l.pan) > 1.0e-6 || ! l.cuts.empty(); }); }
+        bool changed() const { return std::any_of (all.begin(), all.end(), [this] (const Layer& l) { return ! heard (l) || std::abs (l.gainDb) > 1.0e-6 || std::abs (l.pan) > 1.0e-6 || ! l.cuts.empty() || l.notes.isValid(); }); }
     };
 
     /** The clip's list, or nothing. */
@@ -69,6 +71,7 @@ namespace tonkori::layers
             l.gainDb = juce::jlimit (-120.0, 24.0, (double) t.getProperty (gainProp, 0.0));
             l.pan = juce::jlimit (-1.0, 1.0, (double) t.getProperty (panProp, 0.0));
             l.mute = t[muteProp]; l.solo = t[soloProp];
+            if (const auto n = t.getChildWithName (spectral::notesType); notes::anyEdited (n)) l.notes = n;
             const auto n = juce::StringArray::fromTokens (t[cutsProp].toString(), " ", {});
             for (int i = 0; i + 2 < n.size(); i += 3)
                 if (const Cut c { juce::jmax (0.0, n[i].getDoubleValue()), n[i + 1].getDoubleValue(), juce::jlimit (-120.0, 24.0, n[i + 2].getDoubleValue()) }; c.to > c.from && (l.cuts.empty() || c.from >= l.cuts.back().to)) l.cuts.push_back (c);
@@ -135,7 +138,7 @@ namespace tonkori::layers
     {
         juce::MemoryOutputStream s;
         s << original.getFullPathName() << "|" << juce::String (original.getSize()) << "|" << l.mark << "|" << juce::String (l.start, 6) << "|1";
-        for (auto& x : l.all) s << "|" << x.file.getFileName() << " " << (l.heard (x) ? juce::String (x.gainDb, 4) + " " + juce::String (x.pan, 4) + " " + written (x.cuts) : juce::String ("-"));
+        for (auto& x : l.all) s << "|" << x.file.getFileName() << " " << (l.heard (x) ? juce::String (x.gainDb, 4) + " " + juce::String (x.pan, 4) + " " + written (x.cuts) + (x.notes.isValid() ? " " + notes::markOf (x.notes) : juce::String()) : juce::String ("-"));
         return juce::SHA256 (s.getData(), s.getDataSize()).toHexString().substring (0, 16);
     }
 
