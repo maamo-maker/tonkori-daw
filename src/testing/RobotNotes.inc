@@ -167,6 +167,54 @@
             return all && back ? juce::String() : juce::String ((int) n.size()) + " notes, slide " + juce::String (n[4].glide, 3) + ", fade " + juce::String (n[2].fadeOut, 3) + ", " + juce::String ((int) n[5].drawn.size()) + " points drawn, "
                        + juce::String ((int) n[3].inside.size()) + " handles" + (back ? "" : "; five Undos did not bring the recording back");
         }, 2500, 20000);
+    auto spectralPanel = [this]() -> tonkori::ui::SpectralEditorPanel*
+    { return mc.spectralWindow != nullptr && mc.spectralWindow->isVisible() ? dynamic_cast<tonkori::ui::SpectralEditorPanel*> (mc.spectralWindow->getContentComponent()) : nullptr; };
+    SP ("Notes: B shows the sound behind them; all of them go to a MIDI track with their bends, and follow it when it is changed", [this, dock]
+        {
+            auto* e = dock();
+            if (e == nullptr) return;
+            e->keyPressed (juce::KeyPress ('b', juce::ModifierKeys(), 'b'));
+            e->select ({});
+            if (auto* m = e->toMidi (true))
+            {
+                edit()->getUndoManager().beginNewTransaction ("Guide");
+                for (auto* n : m->getSequence().getNotes()) n->setNoteNumber (n->getNoteNumber() + 14, &edit()->getUndoManager());        // (an octave and a tone up: they are to go a tone up)
+                e->followMidi (*m, false);
+            }
+        },
+        [this, dock, photograph]
+        {
+            auto* e = dock();
+            if (e == nullptr) return juce::String ("the notes are not open");
+            if (mc.spectralKeeper->isWorking() || ! e->isSoundDrawn()) return juce::String ("still being made");
+            photograph (*e, "notes-with-sound.png");
+            const auto n = e->all();
+            const double want[] { 59, 62, 66, 64, 62, 59 };
+            bool all = n.size() == 6 && tracks().getLast()->getClips().size() == 1;
+            for (size_t i = 0; all && i < 6; ++i) all = std::abs (n[i].editedCentre() - want[i]) < 1.0e-6;
+            juce::String is;
+            for (auto& x : n) is << juce::String (x.editedCentre(), 2) << " ";
+            for (int i = 0; i < 3; ++i) invoke (Cmd::undo);
+            mc.spectralKeeper->finish (15000);
+            e->keyPressed (juce::KeyPress ('b', juce::ModifierKeys(), 'b'));
+            return all ? juce::String() : "the notes are at " + is + "; " + juce::String (tracks().getLast()->getClips().size()) + " clips on the last track";
+        }, 2500, 20000);
+    SP ("Notes: a note as a region, in the Spectral Editor, with the notes over the sound", [this, dock]
+        { if (auto* e = dock(); e != nullptr && e->all().size() == 6) { e->select ({ e->all()[2].id }); e->toRegions(); } },
+        [this, dock, photograph, spectralPanel]
+        {
+            auto* p = spectralPanel();
+            if (p == nullptr) return juce::String ("the Spectral Editor is not open");
+            if (p->notesShown().empty()) { p->showNotes (true); return juce::String ("the notes are not there yet"); }
+            const auto chosen = p->chosenRegion();
+            const bool right = p->notesShown().size() == 6 && chosen.isValid() && tonkori::spectral::fromState (chosen).at (2.5, tonkori::notes::midiToHz (64)) > 0.5;
+            photograph (*p, "spectral-with-notes.png");
+            p->showNotes (false);
+            mc.spectralWindow->setVisible (false);
+            invoke (Cmd::undo);
+            mc.spectralKeeper->finish (15000);
+            return right ? juce::String() : juce::String ((int) p->notesShown().size()) + " notes, " + (chosen.isValid() ? "a region elsewhere" : "no region chosen");
+        }, 2500, 20000);
     SP ("Notes: the same key closes them, and the arrangement has its room again", [this] { invoke (Cmd::openPianoRoll); },
         [this]
         {

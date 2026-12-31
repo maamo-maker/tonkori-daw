@@ -89,6 +89,32 @@ namespace tonkori::notes
         return r;
     }
 
+    /** The pitch of a note as it sounds, along it: when (between the two ends of `to`), and which. Every 5 ms. */
+    inline std::vector<std::pair<double, double>> lineOf (const Analysis& a, const Note& n, const std::pair<double, double>& to)
+    {
+        std::vector<std::pair<double, double>> line;
+        std::vector<float> slow, fast;
+        decompose (a, n, slow, fast);
+        const auto pins = pinsOf (n, to);
+        size_t pen = 0;
+        for (int f = juce::jmax (0, n.firstFrame); f <= n.lastFrame && f < (int) a.frames.size(); ++f)
+        {
+            const auto k = (size_t) (f - n.firstFrame);
+            if (a.frames[(size_t) f].midi <= 0 || k >= slow.size()) continue;
+            const double sung = juce::jlimit (n.start, n.end, a.frameTime (f)), u = (sung - n.start) / juce::jmax (1.0e-6, n.end - n.start);
+            double over = n.driftAmount * slow[k] + n.modulationAmount * fast[k];
+            if (! n.drawn.empty() && u >= n.drawn.front().first && u <= n.drawn.back().first)
+            {
+                while (pen + 1 < n.drawn.size() && n.drawn[pen + 1].first < u) ++pen;
+                const auto [u0, y0] = n.drawn[pen]; const auto [u1, y1] = n.drawn[juce::jmin (pen + 1, n.drawn.size() - 1)];
+                over = u1 > u0 ? y0 + (y1 - y0) * (u - u0) / (u1 - u0) : y0;
+            }
+            const double at = along (pins, sung);
+            if (line.empty() || at > line.back().first) line.push_back ({ at, n.editedCentre() + over });
+        }
+        return line;
+    }
+
     /** What was found in the recordings of a session, held as long as it is of use: the dock draws from it and the keeper renders with it. Any
         thread. */
     class Finder
