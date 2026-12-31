@@ -41,6 +41,10 @@ It starts from Pompilius' branch (#131), so this pull request holds #127's to #1
 
 - **A window closed in its first seconds made the app wait** until the water or the sea bed behind the animal was drawn, over two seconds on the test bench. It now closes within 5 ms. Turning the animal in those seconds follows the hand at once too.
 
+## Carried over from #121
+
+- The self-test "Dynamics: its history has no colour" waits until enough of the history is drawn, however slow the machine (dc2eb16, unchanged). It had failed on main and on #129. With the test bench slowed down, the old check fails for Dynamics and this one does not.
+
 ## Changed for all the animals
 
 - A part can now be moved two ways at once, and clicked. The other animals' parts move as before.
