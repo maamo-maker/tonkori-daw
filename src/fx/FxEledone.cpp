@@ -84,7 +84,9 @@ namespace tonkori::fx
                 const int runs = juce::roundToInt (v ("runs")), bite = juce::roundToInt (v ("bite"));
                 c.touch = v ("touch") * 0.01; c.run = runs > 0 ? beat * 0.125 * (double) (1 << (runs - 1)) : v ("run") * 0.001; c.cords = v ("cords") * 0.01;
                 c.grip = v ("grip") * 0.01; c.hold = v ("hold"); c.morsel = bite > 0 ? beat * 0.125 * (double) (1 << (bite - 1)) : v ("morsel") * 0.001;
-                for (size_t k = 0; k < (size_t) el::arms; ++k) { c.level[k] = v (ids[k].level); c.place[k] = v (ids[k].place) * 0.01; c.pitch[k] = v (ids[k].pitch); c.delay[k] = v (ids[k].delay) * 0.001; }
+                // (the middle of a control is exactly nothing: on some processors a knob's own arithmetic leaves a millionth there)
+                auto middle = [] (float x, float least) { return std::abs (x) < least ? 0.0 : (double) x; };
+                for (size_t k = 0; k < (size_t) el::arms; ++k) { c.level[k] = middle (v (ids[k].level), 0.05f); c.place[k] = middle (v (ids[k].place), 0.05f) * 0.01; c.pitch[k] = middle (v (ids[k].pitch), 0.005f); c.delay[k] = middle (v (ids[k].delay), 0.05f) * 0.001; }
                 engine.set (c);
                 // (an arm poked in the window)
                 if (const int pokes = live.pokes.exchange (0); pokes != 0) for (int k = 0; k < el::arms; ++k) if (pokes & (1 << k)) engine.poke (k);
