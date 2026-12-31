@@ -262,7 +262,9 @@ if (APPLE)
     set(WHISPER_COREML ON)
     set(WHISPER_COREML_ALLOW_FALLBACK ON)
 endif()
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)           # the note editor's plug-in has the network in it too
 add_subdirectory(${WHISPER_DIR} ${CMAKE_BINARY_DIR}/whisper EXCLUDE_FROM_ALL)
+unset(CMAKE_POSITION_INDEPENDENT_CODE)
 unset(BUILD_SHARED_LIBS)
 if (APPLE)
     target_compile_definitions(whisper INTERFACE TONKORI_WHISPER_COREML=1)     # Tonkori's code knows Core ML is there
