@@ -131,8 +131,8 @@ namespace tonkori::fx::pompilius
                     }
                 }
                 const double want = q.hood * std::min (1.0, loud * 12.0); if (pair == 0) hoodTo = want;
-                // (falling together it is loud, but never far over the loudest that came in)
-                if (held > 0.0 && top > 0.0) { const double bound = 1.6 * top; for (int side = 0; side < sides; ++side) for (int i = 0; i < len; ++i) { double& v = out[(size_t) side][(size_t) i]; v += (bound * std::tanh (v / bound) - v) * held; } }
+                // (falling together it is loud, but never louder than the loudest that came in)
+                if (held > 0.0 && top > 0.0) { const double bound = top; for (int side = 0; side < sides; ++side) for (int i = 0; i < len; ++i) { double& v = out[(size_t) side][(size_t) i]; v += (bound * std::tanh (v / bound) - v) * held; } }
                 for (int side = 0; side < sides; ++side) { double* to = io[pair + side]; for (int i = 0; i < len; ++i) to[i] = to[i] * (dry0 + (dry1 - dry0) * i / len) + out[(size_t) side][(size_t) i] * (wet0 + (wet1 - wet0) * i / len); }
             }
             now += len;
