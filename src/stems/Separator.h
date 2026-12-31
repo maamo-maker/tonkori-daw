@@ -17,6 +17,8 @@
       - Best: the four fine-tuned models (htdemucs_ft), each the best of the four at its own stem, and the
         6-stem model for guitar and piano: drums, bass, vocals, guitar, piano, other. Five models, about
         five times as long.
+    The network between the spectrum and the stems is one graph (StemNet.h), on the graphics processor of a Mac where that has been tried and
+    is right and sooner, else on the processors.
     The models run at 44.1 kHz stereo (Demucs's own rate); other rates are converted there and back with the
     140 dB resampler. The audio is cut into chunks that run on all cores, joined with crossfades; a cancel
     is heard at each of the model's layers, so it stops within a moment.
@@ -102,6 +104,12 @@ namespace tonkori::stems
 
     /** Into how many chunks so much audio is cut: no more workers than that run. */
     int chunksIn (double seconds, int threads);
+
+    /** The network is tried on the graphics processor by a second process: the program itself, started with this flag, the weights and the file
+        to answer in. A program that can be that helper names itself here when it starts (the note editor in another host cannot). */
+    inline constexpr const char* trialFlag = "--stems-trial";
+    juce::File& trialHelper();
+    int runTrial (const juce::StringArray& args);
 
     /** The same for audio in memory: short clips (a plug-in's own, a test's). `progress` gets 0..1 and returns false to
         cancel. Safe to call from a background thread; uses up to `threads` worker threads (0 = all cores, at most 8). */

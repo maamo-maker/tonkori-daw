@@ -385,6 +385,13 @@ namespace tonkori::stems
         };
     }
 
+    std::string StemNet::graphicsHere()
+    {
+        for (auto type : { GGML_BACKEND_DEVICE_TYPE_GPU, GGML_BACKEND_DEVICE_TYPE_IGPU })
+            if (auto* d = ggml_backend_dev_by_type (type)) return ggml_backend_dev_description (d);
+        return {};
+    }
+
     std::shared_ptr<StemNet> StemNet::make (const demucscpp::demucs_model& m, On on, std::string& why, int threads, const StemNet* sharing)
     {
         // (what ggml says while it goes is not for the log; what goes wrong is)

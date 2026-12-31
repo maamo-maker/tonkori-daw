@@ -18,6 +18,8 @@ namespace tonkori::stems
         /** The graph of this model with its weights where it will run. Nothing, and why, when it cannot run there. `sharing`: one that was made
             of the same model for the processors; its weights are used again. */
         static std::shared_ptr<StemNet> make (const demucscpp::demucs_model&, On, std::string& why, int threads = 1, const StemNet* sharing = nullptr);
+        /** The name of this machine's graphics processor, if there is one it could run on. */
+        static std::string graphicsHere();
         virtual ~StemNet() = default;
 
         /** From x and xt to x_out and xt_out, of one stretch of 7.8 s. One at a time (it waits for its turn). False when it could not. */

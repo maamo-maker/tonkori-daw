@@ -784,6 +784,8 @@ int main (int argc, char* argv[])
         juce::StringArray args;
         for (int i = 0; i < argc; ++i) args.add (argv[i]);
         if (args.contains (tonkori::scan::flag)) return tonkori::scan::runChildScan (args);
+        if (args.contains (tonkori::stems::trialFlag)) return tonkori::stems::runTrial (args);
+        tonkori::stems::trialHelper() = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
         if (args.contains (llmstandin::flag)) return llmstandin::run (args);          // Tonkori LLM's scripted helper (groups 214, 215)
         // a plug-in in its own process: the self-test is its own helper, as the app is
         for (auto& a : args)

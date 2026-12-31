@@ -163,62 +163,72 @@ namespace tonkori::stems
             demucscpp::demucs_model net;
             struct Stopped {};
 
-            /** Where the network runs, looked for once for each Mac, model and version of the app. */
+            /** Where the network runs. Whether this Mac's graphics processor gives the same, and sooner, is tried once for each model and
+                system, by a process of its own: what a driver could end is that and not the session. */
             void place (const juce::File& folder, const juce::String& file)
             {
                 net.heart = [this] (demucscpp::demucs_segment_buffers& b) { return compute (b); };
                 const auto forced = juce::SystemStats::getEnvironmentVariable ("TONKORI_STEMS_ON", {});       // (the tests' own: graphics, processors, layers)
                 if (forced == "layers") { net.heart = nullptr; return; }
-                std::string why;
-                if (forced != "processors") graphics = StemNet::make (net, StemNet::On::graphics, why);
-                if (graphics != nullptr && forced.isEmpty())
+                const auto device = juce::String (StemNet::graphicsHere());
+                if (device.isEmpty() || forced == "processors") return;
+                if (forced != "graphics")
                 {
+                    static std::mutex one;                                                 // (two jobs at once: one of them tries it)
+                    const std::lock_guard<std::mutex> l (one);
                     const auto notes = folder.getChildFile ("Graphics.txt");
-                    const auto mark = file + ", " + juce::String (graphics->device()) + ", " + juce::SystemStats::getOperatingSystemName() + ", 1: ";
+                    const auto mark = file + ", " + device + ", " + juce::SystemStats::getOperatingSystemName() + ", 1: ";
                     auto lines = juce::StringArray::fromLines (notes.loadFileAsString());
                     juce::String known;
-                    for (auto& l : lines) if (l.startsWith (mark)) known = l.fromFirstOccurrenceOf (mark, false, false);
+                    for (auto& s : lines) if (s.startsWith (mark)) known = s.fromFirstOccurrenceOf (mark, false, false);
                     if (known.isEmpty())
                     {
-                        const auto t = trial();
-                        known = (t.right() && t.sooner() ? "yes" : "no") + juce::String (" (") + juce::String (t.under, 1) + " dB apart, " + juce::String (t.graphics, 0) + " ms beside " + juce::String (t.processors, 0) + ")";
+                        const auto helper = trialHelper();
+                        if (helper == juce::File()) return;                                // (in another host: only what the app has tried)
+                        const juce::TemporaryFile said (".txt");
+                        juce::ChildProcess p;
+                        known = "no (it could not be tried)";
+                        if (p.start (juce::StringArray { helper.getFullPathName(), trialFlag, folder.getChildFile (file).getFullPathName(), said.getFile().getFullPathName() }, 0))
+                        {
+                            const bool ended = p.waitForProcessToFinish (240000);
+                            if (! ended) p.kill();
+                            const auto s = said.getFile().loadFileAsString().trim();
+                            known = ended && s.isNotEmpty() ? s : juce::String (ended ? "no (the trial ended early)" : "no (the trial did not end)");
+                        }
                         lines.removeEmptyStrings();
                         lines.add (mark + known);
                         notes.replaceWithText (lines.joinIntoString ("\n") + "\n");
                     }
-                    if (known.startsWith ("yes")) { idle.clear(); first = nullptr; }                     // (what the trial needed goes)
-                    else graphics = nullptr;
+                    if (! known.startsWith ("yes")) return;
                 }
+                std::string why;
+                graphics = StemNet::make (net, StemNet::On::graphics, why);
             }
 
-            /** The same stretch of made-up sound on both. */
-            struct Trial
+            /** The same stretch of made-up sound on both, in the helper: "yes" or "no", and the figures. */
+            juce::String trial()
             {
-                double under = 0, graphics = 0, processors = 0;                            // the difference against the sound, dB; milliseconds
-                bool right() const { return under < -60.0; }
-                /** One graphics processor against as many workers as the Mac has fast cores, about. */
-                bool sooner() const { return graphics * juce::jlimit (1, 8, juce::SystemStats::getNumPhysicalCpus()) < 1.5 * processors; }
-            };
-            Trial trial() const
-            {
-                Trial t;
-                demucscpp::demucs_segment_buffers a (2, demucscpp::TIME_BRANCH_LEN_IN, net.is_4sources ? 4 : 6), b (2, demucscpp::TIME_BRANCH_LEN_IN, net.is_4sources ? 4 : 6);
+                std::string why;
+                graphics = StemNet::make (net, StemNet::On::graphics, why);
+                if (graphics == nullptr) return "no (" + juce::String (why) + ")";
+                const int sources = net.is_4sources ? 4 : 6;
+                demucscpp::demucs_segment_buffers a (2, demucscpp::TIME_BRANCH_LEN_IN, sources), b (2, demucscpp::TIME_BRANCH_LEN_IN, sources);
                 juce::Random r (3);
                 for (Eigen::Index i = 0; i < a.x.size(); ++i) a.x.data()[i] = (r.nextFloat() - 0.5f) * (i % 97 == 0 ? 12.0f : 1.0f);
                 for (Eigen::Index i = 0; i < a.xt.size(); ++i) a.xt.data()[i] = std::sin (0.013f * (float) i) + 2.0f * (r.nextFloat() - 0.5f);
                 b.x = a.x; b.xt = a.xt;
-                if (! graphics->run (a)) return t;                                         // (its programs are made at the first)
+                if (! graphics->run (a)) return "no (it did not run)";                     // (its programs are made at the first)
                 auto at = juce::Time::getMillisecondCounterHiRes();
-                if (! graphics->run (a)) return t;
-                t.graphics = juce::Time::getMillisecondCounterHiRes() - at;
+                if (! graphics->run (a)) return "no (it did not run)";
+                const double there = juce::Time::getMillisecondCounterHiRes() - at;
                 auto own = onProcessors();
-                if (own == nullptr) return t;
+                if (own == nullptr) return "no (nothing to compare it with)";
                 at = juce::Time::getMillisecondCounterHiRes();
-                const bool ran = own->run (b);
-                t.processors = juce::Time::getMillisecondCounterHiRes() - at;
-                giveBack (own);
-                if (ran) t.under = juce::jmax (apart (b.x_out, a.x_out), apart (b.xt_out, a.xt_out));
-                return t;
+                if (! own->run (b)) return "no (nothing to compare it with)";
+                const double here = juce::Time::getMillisecondCounterHiRes() - at, under = juce::jmax (apart (b.x_out, a.x_out), apart (b.xt_out, a.xt_out));
+                // one graphics processor against as many workers as there are cores (which are not that many times as fast as one)
+                const bool sooner = there * juce::jlimit (1, 8, juce::SystemStats::getNumPhysicalCpus()) < 1.5 * here;
+                return juce::String (under < -60.0 && sooner ? "yes" : "no") + " (" + juce::String (under, 1) + " dB apart, " + juce::String (there, 0) + " ms where one processor takes " + juce::String (here, 0) + ")";
             }
             static double apart (const Eigen::Tensor3dXf& is, const Eigen::Tensor3dXf& other)
             {
@@ -364,6 +374,17 @@ namespace tonkori::stems
                 r->moved.notify_all();
             }
         }
+    }
+
+    juce::File& trialHelper() { static juce::File f; return f; }
+
+    int runTrial (const juce::StringArray& args)
+    {
+        const int i = args.indexOf (trialFlag);
+        if (i < 0 || i + 2 >= args.size()) return 1;
+        Demucs d;
+        if (! demucscpp::load_demucs_model (args[i + 1].toStdString(), &d.net)) return 1;
+        return juce::File (args[i + 2]).replaceWithText (d.trial()) ? 0 : 1;
     }
 
     int chunksIn (double seconds, int threads) { return (int) chunksFor ((juce::int64) std::ceil (seconds * modelRate), juce::jmax (1, threads)).size(); }
