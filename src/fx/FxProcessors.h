@@ -6,6 +6,7 @@
 
 namespace tonkori::fx::milnesium { struct State; }
 namespace tonkori::fx::pallium { struct State; }
+namespace tonkori::fx::mesonych { struct State; }
 
 namespace tonkori::fx
 {
@@ -121,6 +122,9 @@ namespace tonkori::fx
     std::array<int, 6> cantoriaSingingForTest (Processor&);
     void cantoriaSoloForTest (Processor&, int voice);
     std::unique_ptr<Processor> makeVolery();         Info voleryInfo();
+    std::unique_ptr<Processor> makeMesonych();       Info mesonychInfo();    // a colossal squid: a sub bass played from the keys
+    /** What Mesonych is doing now (false: not a Mesonych). For the self-test. */
+    bool mesonychStateForTest (Processor&, mesonych::State&);
     /** Volery, for the self-test: how far the farthest tone of any sounding flock is from its note, in cents. */
     double voleryWidestForTest (Processor&);
     int voleryTonesForTest (Processor&);      // the tones in the first sounding flock

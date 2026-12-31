@@ -64,6 +64,7 @@ namespace tonkori::fx
             { levanterInfo(),       makeLevanter },
             { cantoriaInfo(),       makeCantoria },
             { voleryInfo(),         makeVolery },
+            { mesonychInfo(),       makeMesonych },
             { ephemerisInfo(),      makeEphemeris },
             { nomosInfo(),          makeNomos },
             { yeniseiInfo(),        makeYenisei },
