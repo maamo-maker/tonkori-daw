@@ -500,7 +500,7 @@ namespace tonkori::fx
             }
 
             match::Spectrum spectrum (int slot) const { const juce::ScopedLock sl (dataLock); return spectra[(size_t) slot]; }
-            double curveNowDb (double hz) const override { const juce::ScopedLock sl (dataLock); return shownCurve.empty() ? 0.0 : match::curveAt (shownCurve, hz); }
+            double curveNowDb (double hz) const override { const juce::ScopedLock sl (dataLock); return shownCurve.empty() ? 0.0 : match::valueAt (shownCurve, hz); }
             std::vector<double> correction() const    { const juce::ScopedLock sl (dataLock); return shownCurve; }
             juce::String status() const               { const juce::ScopedLock sl (dataLock); return message; }
 
