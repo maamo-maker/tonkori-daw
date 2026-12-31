@@ -744,7 +744,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "LayersTests.inc"                 // what a clip is made of, in layers under it (group 266)
 #include "NotesLayersTests.inc"            // the notes of one of those layers, moved inside the mix (group 267)
 #include "NotesChordsTests.inc"            // every voice of a chord, a line of its own, in the clip (group 268)
-#include "StemNetTests.h"                  // the network of the stems as one graph, against its layers (group 270; tests/StemNetTests.cpp)
+#include "StemNetTests.h"                  // the network of the stems as one graph, against its layers (group 271; tests/StemNetTests.cpp)
 #include "NotesMidiTests.inc"              // those notes as a MIDI clip, and the sound behind them (group 269)
 #include "NotesVoiceTests.inc"             // a sung note at another pitch, made by Tonkori itself, in 64 bits (group 265)
 #include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
@@ -1144,9 +1144,9 @@ int main (int argc, char* argv[])
             if (all || only.contains ("267")) noteslayers::tests (engine, dir);
             if (all || only.contains ("268")) noteschords::tests (engine, dir);
             if (all || only.contains ("269")) notesmidi::tests (engine, dir);
-            if (all || only.contains ("270"))
+            if (all || only.contains ("271"))
             {
-                std::cout << "[270] The network of the stems as one graph" << std::endl;
+                std::cout << "[271] The network of the stems as one graph" << std::endl;
                 stemnet::tests (dir, stemslongtest::longRuns(), [] (bool ok, const juce::String& what) { check (ok, what); }, [] (const juce::String& s) { std::cout << "  " << s << std::endl; });
             }
             if (all || only.contains ("67"))
