@@ -19,6 +19,8 @@ namespace tonkori::fx::figure
             setOpaque (true); setComponentID ("fx.figure"); proc.watch (true); says = fig->says; handles = fig->handles;
             startThread (juce::Thread::Priority::low); startTimerHz (20);
         }
+        /** The line under the picture that says what the machine is. */
+        static constexpr int words = 24;
         ~FigureStage() override { stopTimer(); stop = true; signalThreadShouldExit(); notify(); stopThread (4000); cancelPendingUpdate(); proc.watch (false); }
 
         //==============================================================================
@@ -45,18 +47,18 @@ namespace tonkori::fx::figure
             g.fillAll (col::bg);
             if (s != nullptr)
             {
-                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality); g.drawImageTransformed (s->image, juce::AffineTransform::scale ((float) getWidth() / (float) s->image.getWidth(), (float) getHeight() / (float) s->image.getHeight()));
+                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality); g.drawImageTransformed (s->image, juce::AffineTransform::scale ((float) getWidth() / (float) s->image.getWidth(), (float) (getHeight() - words) / (float) s->image.getHeight()));
                 if (lit != 0)
                 {
                     juce::Image m (juce::Image::SingleChannel, s->w, s->h, true, juce::SoftwareImageType()); { juce::Image::BitmapData d (m, juce::Image::BitmapData::writeOnly); for (int j = 0; j < s->h; ++j) for (int i = 0; i < s->w; ++i) if (s->part[(size_t) (j * s->w + i)] == lit) *d.getPixelPointer (i, j) = 255; }
                     g.setColour (col::lightTheme ? juce::Colour (0x30ffb040) : juce::Colours::white.withAlpha (0.17f)); g.drawImageTransformed (m, juce::AffineTransform::scale (2.0f / s->scale), true);
                 }
             }
-            g.setColour (col::textFaint); g.setFont (font (10.5f)); g.drawText (says, getLocalBounds().reduced (12, 6), juce::Justification::bottomLeft, true);
+            { auto line = getLocalBounds().removeFromBottom (words); g.setColour (col::panel); g.fillRect (line); g.setColour (col::line); g.drawHorizontalLine (line.getY(), 0.0f, (float) getWidth()); g.setColour (col::textDim); g.setFont (font (11.5f)); g.drawFittedText (says, line.reduced (12, 1), juce::Justification::centredLeft, 1, 0.8f); }
             if (const auto* h = handleOf (lit)) if (auto* p = proc.apvts.getParameter (h->param))
             {
-                const auto words = juce::String (h->name) + "   " + p->getCurrentValueAsText(); const auto f = font (12.0f, true); const float wide = juce::GlyphArrangement::getStringWidth (f, words) + 20.0f; auto box = juce::Rectangle<float> (wide, 22.0f).withPosition (pointer.x + 14.0f, pointer.y - 30.0f); box = box.constrainedWithin (getLocalBounds().toFloat().reduced (4.0f));
-                g.setColour (col::panel.withAlpha (0.94f)); g.fillRoundedRectangle (box, 5.0f); g.setColour (col::lineStrong); g.drawRoundedRectangle (box.reduced (0.5f), 5.0f, 1.0f); g.setColour (col::text); g.setFont (f); g.drawText (words, box, juce::Justification::centred, false);
+                const auto said = juce::String (h->name) + "   " + p->getCurrentValueAsText(); const auto f = font (12.0f, true); const float wide = juce::GlyphArrangement::getStringWidth (f, said) + 20.0f; auto box = juce::Rectangle<float> (wide, 22.0f).withPosition (pointer.x + 14.0f, pointer.y - 30.0f); box = box.constrainedWithin (getLocalBounds().toFloat().reduced (4.0f));
+                g.setColour (col::panel.withAlpha (0.94f)); g.fillRoundedRectangle (box, 5.0f); g.setColour (col::lineStrong); g.drawRoundedRectangle (box.reduced (0.5f), 5.0f, 1.0f); g.setColour (col::text); g.setFont (f); g.drawText (said, box, juce::Justification::centred, false);
             }
             g.setColour (col::line); g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
         }
@@ -90,7 +92,7 @@ namespace tonkori::fx::figure
     private:
         struct Shown { juce::Image image; std::vector<std::uint8_t> part; int w = 0, h = 0; float scale = 1; };        // (parts at half its size)
         Processor& proc; std::unique_ptr<Figure> fig; std::vector<Figure::Handle> handles; juce::String says;
-        mutable std::mutex lock; std::shared_ptr<const Shown> shown;
+        mutable std::mutex lock; std::shared_ptr<const Shown> shown, next;
         std::atomic<bool> stop { false }, seen { false }, allDone { false }; std::atomic<int> frames { 0 }, wide { 0 }, high { 0 }; std::atomic<float> pixel { 2.0f }, yaw { 0 }, pitch { 0 };
         int lit = 0; juce::Point<float> pointer, from; juce::RangedAudioParameter *held = nullptr, *side = nullptr; float value = 0, lastY = 0, sense = 1, sideValue = 0, lastX = 0;
 
@@ -103,8 +105,9 @@ namespace tonkori::fx::figure
             return 0;
         }
         void light (int part) { if (handleOf (part) == nullptr) part = 0; if (part != lit || part != 0) { lit = part; updateMouseCursor(); repaint(); } }
-        void timerCallback() override { const bool s = isShowing() && getWidth() > 8 && getHeight() > 8; wide = getWidth(); high = getHeight(); if (s != seen.load()) { seen = s; notify(); } }
-        void handleAsyncUpdate() override { repaint(); }
+        void timerCallback() override { const bool s = isShowing() && getWidth() > 8 && getHeight() > words + 8; wide = getWidth(); high = juce::jmax (1, getHeight() - words); if (s != seen.load()) { seen = s; notify(); } }
+        /** A new picture is taken up here, on the message thread, and so between two paintings and never within one. */
+        void handleAsyncUpdate() override { { const std::lock_guard<std::mutex> l (lock); if (next == nullptr) return; shown = std::move (next); next = nullptr; } repaint(); }
 
         //==============================================================================
         /** What the processor kept of its last moment, as the figure is told it. */
@@ -159,7 +162,7 @@ namespace tonkori::fx::figure
             auto s = std::make_shared<Shown>(); s->image = juce::Image (juce::Image::RGB, p.w, p.h, false, juce::SoftwareImageType()); s->scale = scale; s->w = p.w / 2; s->h = p.h / 2; s->part.resize ((size_t) (s->w * s->h));
             { juce::Image::BitmapData d (s->image, juce::Image::BitmapData::writeOnly); for (int y = 0; y < p.h; ++y) { const auto* from = &p.out[(size_t) (y * p.w)]; auto* to = d.getLinePointer (y); for (int x = 0; x < p.w; ++x, to += d.pixelStride) reinterpret_cast<juce::PixelRGB*> (to)->setARGB (255, (juce::uint8) (from[x] >> 16), (juce::uint8) (from[x] >> 8), (juce::uint8) from[x]); } }
             for (int y = 0; y < s->h; ++y) for (int x = 0; x < s->w; ++x) s->part[(size_t) (y * s->w + x)] = p.parts[(size_t) (y * 2 * p.w + x * 2)];
-            { const std::lock_guard<std::mutex> l (lock); shown = s; } triggerAsyncUpdate();
+            { const std::lock_guard<std::mutex> l (lock); next = s; } triggerAsyncUpdate();
         }
     };
 }

@@ -703,7 +703,7 @@ namespace tonkori::fx::ui
 
         /** The machine above the controls (src/fx/figure), for every window alike: shown or not, as it was last chosen. */
         static bool figuresShown() { return getProps().getBoolValue ("tkFxFigures", true); }
-        int figureHeight() const { return figure != nullptr && figuresShown() ? juce::roundToInt (proc.info.width * 0.315f) : 0; }
+        int figureHeight() const { return figure != nullptr && figuresShown() ? juce::roundToInt (proc.info.width * 0.315f) + 24 : 0; }
 
         void showChannelMenu()
         {
