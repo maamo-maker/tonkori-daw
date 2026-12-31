@@ -1147,7 +1147,7 @@ int main (int argc, char* argv[])
             if (all || only.contains ("270"))
             {
                 std::cout << "[270] The network of the stems as one graph" << std::endl;
-                stemnet::tests (dir, longRuns(), [] (bool ok, const juce::String& what) { check (ok, what); }, [] (const juce::String& s) { std::cout << "  " << s << std::endl; });
+                stemnet::tests (dir, stemslongtest::longRuns(), [] (bool ok, const juce::String& what) { check (ok, what); }, [] (const juce::String& s) { std::cout << "  " << s << std::endl; });
             }
             if (all || only.contains ("67"))
             {
