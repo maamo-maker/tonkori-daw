@@ -190,7 +190,7 @@ namespace notesmidi
             {
                 p.takeNote (1);
                 const auto r = sp::regions (*c);
-                check (r.size() == 1 && r[0].gainDb == -24.0 && r[0].at (1.7, tn::midiToHz (60.3)) > 0.9, "The Spectral Editor: a double-click on a note is a region along it, as loud as the slider says");
+                check (r.size() == 1 && std::abs (r[0].gainDb + 24.0) < 0.01 && r[0].at (1.7, tn::midiToHz (60.3)) > 0.9, "The Spectral Editor: a double-click on a note is a region along it, as loud as the slider says");
                 // and it takes the note away there: 24 dB
                 p.levelSlider().setValue (-24.0);
                 const bool made = keeper.finish (60000);

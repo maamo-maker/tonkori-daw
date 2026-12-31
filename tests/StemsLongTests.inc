@@ -536,11 +536,11 @@ namespace stemslongtest
         mac.memory = gb (8); mac.held = gb (6); mac.available = gb (1);
         const auto full = st::planFor (film, best, mac);
         check (! full.canRun() && st::wordsFor (full, {}).contains ("won't fit in memory"), "A session that already fills an 8 GB Mac: not begun, and the reason said");
-        // the build Mac: 7 GB, and the app holding 1.4 of them by the end of the robot's session. One chunk at a time runs there
-        // (3 GB): it was refused, for the margin in the figure that is shown (29 Dec 2026)
+        // the build Mac: 7 GB, and the app holding 1.4 of them by the end of the robot's session. One chunk at a time ran there
+        // (3 GB, before the network was one graph): it was refused, for the margin in the figure that is shown (29 Dec 2026)
         mac.memory = gb (7); mac.held = gb (1.45); mac.available = 0; mac.cores = 3;
         const auto small = st::planFor ({ { (juce::int64) 5 * 48000, 48000.0 } }, fast, mac);
-        check (small.canRun() && small.threads == 1, "A 7 GB Mac with a session of 1.45 GB still separates, one chunk at a time");
+        check (small.canRun() && small.threads >= 1, "A 7 GB Mac with a session of 1.45 GB still separates, " + juce::String (small.threads) + " at a time");
         check (st::plan::time (7200) == "2 h" && st::plan::time (12000) == "3 h 20 min" && st::plan::time (45) == "45 s" && st::plan::time (600) == "10 min", "Times are said as people say them");
 
         // the pace this Mac shows is the pace of the next estimate

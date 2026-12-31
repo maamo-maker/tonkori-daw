@@ -3606,11 +3606,11 @@ juce::Array<te::AudioClipBase*> MainComponent::clipsForStems()
     return clips;
 }
 
-// How fast this Mac separates, as its own runs have shown (stems/StemPlan.h).
+// How fast this Mac separates, as its own runs have shown (stems/StemPlan.h). (What it showed before the network was one graph is forgotten.)
 static tonkori::stems::Pace stemPace (juce::PropertiesFile& p, tonkori::stems::Quality q)
 {
     tonkori::stems::Pace pace;
-    const auto known = p.getDoubleValue (q == tonkori::stems::Quality::best ? "tkStemsPaceBest" : "tkStemsPaceFast", 0.0);
+    const auto known = p.getDoubleValue (q == tonkori::stems::Quality::best ? "tkStemsPaceBest2" : "tkStemsPaceFast2", 0.0);
     if (known <= 0.0) return pace;
     (q == tonkori::stems::Quality::best ? pace.best : pace.fast) = known;
     pace.measured = true;
@@ -3810,7 +3810,7 @@ int MainComponent::runSeparateStems (int qualityIndex, double purity, bool resid
     if (double seconds = 0, heard = 0; ! work.results.empty())
     {
         for (auto& r : work.results) { seconds += r.modelSeconds; heard += r.modelAudio; }
-        if (heard >= 30.0) props().setValue (quality == st::Quality::best ? "tkStemsPaceBest" : "tkStemsPaceFast", st::Pace::measuredPace (seconds, heard, work.results.front().workers));
+        if (heard >= 30.0) props().setValue (quality == st::Quality::best ? "tkStemsPaceBest2" : "tkStemsPaceFast2", st::Pace::measuredPace (seconds, heard, work.results.front().workers));
     }
 
     edit->getUndoManager().beginNewTransaction ("Separate Stems");

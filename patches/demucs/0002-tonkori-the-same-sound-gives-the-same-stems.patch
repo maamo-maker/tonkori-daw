@@ -1,0 +1,26 @@
+--- a/src/model_apply.cpp	2026-12-31 00:31:07.596772981 -0500
++++ b/src/model_apply.cpp	2026-12-31 00:31:07.608022720 -0500
+@@ -111,8 +111,9 @@
+ 
+     symmetric_zero_padding(padded_mix, full_audio, 2 * max_shift);
+ 
+-    int offset = rand() % max_shift;
+-    // int offset = 1337;
++    // Tonkori: always the same shift, so that the same sound gives the same stems
++    // (it was rand() % max_shift, and from several threads at once)
++    int offset = max_shift / 2;
+ 
+     std::cout << "1., apply model w/ shift, offset: " << offset << std::endl;
+ 
+@@ -356,8 +357,9 @@
+ 
+     symmetric_zero_padding(padded_mix, full_audio, 2 * max_shift);
+ 
+-    int offset = rand() % max_shift;
+-    // int offset = 1337;
++    // Tonkori: always the same shift, so that the same sound gives the same stems
++    // (it was rand() % max_shift, and from several threads at once)
++    int offset = max_shift / 2;
+ 
+     std::cout << "1., apply model w/ shift, offset: " << offset << std::endl;
+ 
