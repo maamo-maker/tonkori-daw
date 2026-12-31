@@ -228,7 +228,7 @@ namespace tonkori::stems
                 const double here = juce::Time::getMillisecondCounterHiRes() - at, under = juce::jmax (apart (b.x_out, a.x_out), apart (b.xt_out, a.xt_out));
                 // one graphics processor against as many workers as there are cores (which are not that many times as fast as one)
                 const bool sooner = there * juce::jlimit (1, 8, juce::SystemStats::getNumPhysicalCpus()) < 1.5 * here;
-                return juce::String (under < -60.0 && sooner ? "yes" : "no") + " (" + juce::String (under, 1) + " dB apart, " + juce::String (there, 0) + " ms where one processor takes " + juce::String (here, 0) + ")";
+                return juce::String (under < -60.0 && sooner ? "yes" : "no") + " (" + juce::String (under, 1) + " dB apart, " + juce::String (juce::roundToInt (there)) + " ms where one processor takes " + juce::String (juce::roundToInt (here)) + ")";
             }
             static double apart (const Eigen::Tensor3dXf& is, const Eigen::Tensor3dXf& other)
             {

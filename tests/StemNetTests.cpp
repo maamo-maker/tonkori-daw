@@ -117,7 +117,7 @@ namespace stemnet
                 model_inference (*m, b, s, quiet, 0, 1);
                 m->heart = nullptr;
                 const double off = apart (a.targets_out, b.targets_out);
-                const auto figures = juce::String (off, 1) + " dB under the sound; " + juce::String (layers, 0) + " ms by layers, " + juce::String (took, 0) + " ms on " + juce::String (net->device()) + "; " + juce::String (net->working() / 1.0e6, 0) + " MB";
+                const auto figures = juce::String (off, 1) + " dB under the sound; " + juce::String (juce::roundToInt (layers)) + " ms by layers, " + juce::String (juce::roundToInt (took)) + " ms on " + juce::String (net->device()) + "; " + juce::String (juce::roundToInt (net->working() / 1.0e6)) + " MB";
                 if (on == StemNet::On::processors)
                 {
                     check (ran && turns == 1 && off < -100.0, "The network of " + name + " as one graph gives what its layers give (" + figures + ")");
@@ -134,7 +134,7 @@ namespace stemnet
                     const bool went = second != nullptr && second->run (c, &stop);
                     const double after = now() - from - 300.0;
                     while (! stop) std::this_thread::sleep_for (std::chrono::milliseconds (5));
-                    check (! went && after < 1500.0, "Cancel is heard inside the network (" + juce::String (after, 0) + " ms after it)");
+                    check (! went && after < 1500.0, "Cancel is heard inside the network (" + juce::String (juce::roundToInt (after)) + " ms after it)");
                 }
                 else say ("the network of " + name + " on a graphics processor: " + figures);          // (a build Mac's is not a real one: the app tries each before it trusts it)
             }
