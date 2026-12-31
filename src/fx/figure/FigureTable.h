@@ -3,6 +3,8 @@
 #include "FiguresDynamics.h"
 #include "FiguresEq.h"
 #include "FiguresStrips.h"
+#include "FiguresMaster.h"
+#include "FiguresSpatial.h"
 
 namespace tonkori::fx::figure
 {
@@ -28,6 +30,13 @@ namespace tonkori::fx::figure
         if (id == "strip.deskEq") return std::make_unique<Rheostats>();
         if (id == "strip.deskDyn") return std::make_unique<GoldCans>();
         if (id == "strip.bus") return std::make_unique<Manifold>();
+        if (id == "master.shaper") return std::make_unique<Lathe>();
+        if (id == "master.multiband") return std::make_unique<Pistons>();
+        if (id == "master.imager") return std::make_unique<Lighthouse>();
+        if (id == "master.exciter") return std::make_unique<Crystal>();
+        if (id == "spatial.ms") return std::make_unique<Differential>();
+        if (id == "spatial.spot") return std::make_unique<Wavefronts>();
+        if (id == "immersive.binaural") return std::make_unique<Listener>();
         return {};
     }
 }

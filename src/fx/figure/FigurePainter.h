@@ -210,7 +210,9 @@ namespace tonkori::fx::figure
             }
             if (scene->hasFloor && scene->gloss > 0.01f && shadows) mirrorMoving();
             over (moving, fine);
-            stillPanes(); collect (glass, [] (const Body& b) { return b.shown && b.moves && b.stuff.clear > 0; }); if (! glass.t.empty()) seenThrough (glass, false);
+            // (light in the air first, beam by beam, so that it is seen in the glass it goes through)
+            for (auto& b : s.bodies) if (b.moves && b.shown && b.stuff.clear > 1.5f) { collect (glass, [&b] (const Body& o) { return &o == &b; }); if (! glass.t.empty()) seenThrough (glass, false); }
+            stillPanes(); collect (glass, [] (const Body& b) { return b.shown && b.moves && b.stuff.clear > 0 && b.stuff.clear <= 1.5f; }); if (! glass.t.empty()) seenThrough (glass, false);
             const auto& f = Film::get(); for (size_t i = 0; i < frame.size(); ++i) out[i] = f.pack (frame[i]);
         }
         Camera::Spot spot (V3 p) const noexcept { return cam.toScreen (p); }
