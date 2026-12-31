@@ -73,11 +73,24 @@ namespace tonkori::session
     }
 
     //==============================================================================
-    /** Every audio file the session uses, with the property that points at it. */
-    inline void forEachSource (juce::ValueTree v, std::function<void (juce::ValueTree&, const juce::Identifier&)> f)
+    /** What names a file in a session: what a clip plays, and what that was made from and can go back to: its recording under its
+        layers, regions and notes, the layers themselves, what it played before a process or a warp. */
+    inline bool namesFile (const juce::ValueTree& v, const juce::Identifier& id)
     {
-        for (auto id : { te::IDs::source })
-            if (v.hasProperty (id)) f (v, id);
+        static const juce::Identifier warped ("tkWarpSource"), original ("original"), made ("made"), file ("file"), result ("result"),
+                                      spectral ("TKSPECTRAL"), notes ("TKNOTES"), layers ("TKLAYERS"), layer ("LAYER"), process ("TKPROCESS");
+        if (id == te::IDs::source || id == warped) return true;
+        if (id == original) return v.hasType (spectral) || v.hasType (notes) || v.hasType (layers) || v.hasType (process);
+        if (id == made)     return v.hasType (spectral) || v.hasType (notes) || v.hasType (layers);
+        if (id == file)     return v.hasType (layer);
+        return id == result && v.hasType (process);
+    }
+
+    /** Every audio file the session uses, with the property that points at it. */
+    inline void forEachSource (juce::ValueTree v, const std::function<void (juce::ValueTree&, const juce::Identifier&)>& f)
+    {
+        for (int i = 0; i < v.getNumProperties(); ++i)
+            if (const auto id = v.getPropertyName (i); namesFile (v, id)) f (v, id);
         for (auto c : v) forEachSource (c, f);
     }
 

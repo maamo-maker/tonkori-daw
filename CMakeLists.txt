@@ -89,6 +89,7 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxVintage.cpp
     src/fx/FxSuite.cpp
     src/fx/FxSuite2.cpp
+    src/fx/FxSquilla.cpp
     src/fx/FxMatch.cpp
     src/fx/FxKelvin.cpp
     src/fx/FxLapidary.cpp
@@ -133,6 +134,7 @@ set(TONKORI_ENGINE_SOURCES
     src/net/Gate.cpp
     src/shared/SharedProject.cpp
     src/spectral/SpectralEdit.cpp
+    src/stems/LayerModel.cpp
     src/net/Fetch.cpp
     src/engine/AudioCodec.cpp)
 if (APPLE)

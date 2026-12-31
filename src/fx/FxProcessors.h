@@ -51,6 +51,9 @@ namespace tonkori::fx
 
     // build 43: the suite, second part (64-bit throughout)
     std::unique_ptr<Processor> makeTransientShaper(); Info transientShaperInfo();
+    std::unique_ptr<Processor> makeSquilla();        Info squillaInfo();     // a mantis shrimp's strike (stage 1: the sound)
+    /** The hits Squilla has found since it was last reset (-1: not a Squilla). For the self-test. */
+    int squillaHitsForTest (Processor&);
     std::unique_ptr<Processor> makeDeEsser();        Info deEsserInfo();
     std::unique_ptr<Processor> makeDynamicEq();      Info dynamicEqInfo();
 

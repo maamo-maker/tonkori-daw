@@ -118,6 +118,9 @@ class MainComponent;
 class Robot;
 namespace tonkori::testing { std::unique_ptr<RobotBase> makeRobot (MainComponent&); }
 namespace tonkori::ui { class LlmExamPanel; class NotesDock; }
+namespace tonkori::notes { class NotePreview; }
+namespace tonkori::layers { class Finder; }
+namespace tonkori::stems { enum class Quality; }
 
 namespace tonkori
 {
@@ -266,7 +269,7 @@ namespace Cmd
     // Music tools (Build 61, lane C)
     enum : juce::CommandID { launcherWindow = 0x59A0, sketchPad, printScorePdf };
     // Shared projects, spectral editing, one kind of track: numbered from 0x6300
-    enum : juce::CommandID { sharedProject = 0x6300, spectralEditor, clipNotes, routingSheet, splitChannelsPair, splitChannelsMono };
+    enum : juce::CommandID { sharedProject = 0x6300, spectralEditor, clipNotes, routingSheet, splitChannelsPair, splitChannelsMono, clipLayers, layersToTracks, removeLayers };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
 
@@ -848,14 +851,24 @@ private:
     std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
     std::unique_ptr<ToolWindow> clipLauncherWindow, sketchWindow;   // Window > Clip Launcher, Window > Sketch (Build 61)
     // Clip > Spectral Editor... (MainSpectral.inc)
+    std::unique_ptr<tonkori::layers::Finder> layerFinder;           // looks for the layers of clips, in the background (MainLayers.inc)
+    void layersSessionOpened();
+    te::AudioClipBase* clipForLayers() const;
+    void showLayers();
+    void askForLayers();
+    bool findLayers (int quality, double purity);
+    void layersToTracks();
+    void removeLayers();
+    bool fetchStemModels (tonkori::stems::Quality, const juce::String& forWhat);
     std::unique_ptr<tonkori::spectral::Keeper> spectralKeeper;     // every clip plays what its list of regions says
     std::unique_ptr<ToolWindow> spectralWindow;
     void spectralSessionOpened();
-    void showSpectralEditor (te::AudioClipBase* clicked = nullptr);
+    std::unique_ptr<tonkori::notes::NotePreview> notePreview;       // a note that is held in it, heard (engine/NoteVoice.h)
     std::unique_ptr<tonkori::ui::NotesDock> notesDock;               // the notes of an audio clip, under the arrangement (MainNotesDock.inc)
     void showNotes();
     void closeNotes();
     bool notesShowing();
+    void showSpectralEditor (te::AudioClipBase* clicked = nullptr);
     // Clip > Split Channels, and a movie's sound on tracks (MainSplitChannels.inc)
     void splitChannels (bool frontPairInStereo);
     juce::String placeMovieSound (const juce::File& file, const juce::String& name, te::TimePosition start, int how);

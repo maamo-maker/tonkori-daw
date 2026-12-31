@@ -1,6 +1,9 @@
 #include <map>
 #include "MainComponent.h"
 #include "ui/NotesDock.h"
+#include "ui/LayerLanes.h"
+#include "engine/NoteVoice.h"
+#include "stems/LayerJob.h"
 #include "MainLlmParts.h"
 #include "stems/SeparateStems.h"
 #include "ui/TemplateChooser.h"
@@ -142,6 +145,9 @@ namespace
             { Cmd::processWithPlugin, "Process with Plug-in...", "Clip", {} },
             { Cmd::spectralEditor,    "Spectral Editor...",      "Clip", {} },
             { Cmd::clipNotes,         "Notes...",                "Clip", {} },
+            { Cmd::clipLayers,        "Layers",                  "Clip", { KP ('y', cmdKey | altKey, 0) } },
+            { Cmd::layersToTracks,    "Layers to Tracks",        "Clip", {} },
+            { Cmd::removeLayers,      "Remove Layers",           "Clip", {} },
             { Cmd::splitChannelsPair, "Split Channels to Tracks, Front Pair in Stereo", "Clip", {} },
             { Cmd::splitChannelsMono, "Split Channels to Mono Tracks", "Clip", {} },
             { Cmd::contentBrowser, "Content Browser",            "Window", {} },
@@ -873,7 +879,7 @@ MainComponent::~MainComponent()
     sameClips = nullptr;                    // and so do the clips in two places
     busNames = nullptr;
     notesDock = nullptr;                    // it draws from what the keeper found
-    spectralWindow = nullptr; spectralKeeper = nullptr;
+    layerFinder = nullptr; spectralWindow = nullptr; spectralKeeper = nullptr;
     takeAbsorber = nullptr;                 // it listens to the session's transport
     edit = nullptr;
     {
@@ -1019,7 +1025,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     sameClips = nullptr;
     busNames = nullptr;
     notesDock = nullptr;                    // it draws from what the keeper found
-    spectralWindow = nullptr; spectralKeeper = nullptr;
+    layerFinder = nullptr; spectralWindow = nullptr; spectralKeeper = nullptr;
     statusBar.setEdit (nullptr);
     statusBar.setInsertMarkerSource (nullptr);
 
@@ -1208,6 +1214,7 @@ void MainComponent::buildEditWindow()
                                Cmd::pluginList, Cmd::importAudio, Cmd::exportAudio, Cmd::toggleAutoFade, Cmd::collapseAllTracks };
     toolbar = std::make_unique<tui::Toolbar> (*view, commandManager, ids);
     arrange = std::make_unique<tui::ArrangeView> (*view);
+    layersSessionOpened();
     inspector = std::make_unique<tui::Inspector> (*view);
     mixer = std::make_unique<tui::Mixer> (*view);
 
@@ -3689,14 +3696,10 @@ void MainComponent::separateStems()
     }), true);
 }
 
-int MainComponent::runSeparateStems (int qualityIndex, double purity, bool residual, bool toMidi)
+/** The stem models, on this Mac: fetched when they are not. False, and why on the status bar, when they cannot be. */
+bool MainComponent::fetchStemModels (tonkori::stems::Quality quality, const juce::String& forWhat)
 {
     namespace st = tonkori::stems;
-    if (edit == nullptr) return 0;
-    const auto quality = qualityIndex == 1 ? st::Quality::best : st::Quality::fast;
-    const auto clips = clipsForStems();
-    if (clips.isEmpty()) return 0;
-
     // the models, once: fetched (and checked) with a progress window
     const auto folder = st::modelFolder();
     if (! st::missingFor (quality, folder).empty())
@@ -3719,14 +3722,26 @@ int MainComponent::runSeparateStems (int qualityIndex, double purity, bool resid
             juce::File folder;
             juce::String problem;
         } fetch (quality, folder);
-        if (! tonkori::runCancellable (fetch) || fetch.problem == "cancelled") { statusBar.flashMessage ("Separate Stems: the models were not fetched (cancelled)"); return 0; }
+        if (! tonkori::runCancellable (fetch) || fetch.problem == "cancelled") { statusBar.flashMessage (forWhat + ": the models were not fetched (cancelled)"); return false; }
         if (fetch.problem.isNotEmpty() || ! st::missingFor (quality, folder).empty())
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Separate Stems",
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, forWhat,
                 "The stem models could not be fetched. Check the internet connection and try again.\n\n" + fetch.problem);
-            return 0;
+            return false;
         }
     }
+    return true;
+}
+
+int MainComponent::runSeparateStems (int qualityIndex, double purity, bool residual, bool toMidi)
+{
+    namespace st = tonkori::stems;
+    if (edit == nullptr) return 0;
+    const auto quality = qualityIndex == 1 ? st::Quality::best : st::Quality::fast;
+    const auto clips = clipsForStems();
+    if (clips.isEmpty()) return 0;
+
+    if (! fetchStemModels (quality, "Separate Stems")) return 0;
 
     st::SeparateOptions o;
     o.quality = quality; o.purity = purity; o.residual = residual; o.toMidi = toMidi;
@@ -3781,7 +3796,7 @@ int MainComponent::runSeparateStems (int qualityIndex, double purity, bool resid
         st::SeparateOptions o;
         juce::File folder, beside;
         std::vector<st::Separated> results;
-    } work (audio, o, folder, beside);
+    } work (audio, o, st::modelFolder(), beside);
     const auto t0 = juce::Time::getMillisecondCounterHiRes();
     if (! tonkori::runCancellable (work)) { statusBar.flashMessage ("Separate Stems cancelled: nothing changed"); return 0; }
     for (auto& r : work.results)
@@ -4723,6 +4738,7 @@ void MainComponent::timerCallback()
     autosaveIfDue();
     checkDiskSpace();
     followReference();
+    if (layerFinder != nullptr && layerFinder->isWorking() && titleTicks % 6 == 0 && arrange != nullptr) arrange->repaint();       // how far it is, on the clip
     if (++titleTicks % 15 == 0)
     {
         // the saved point of a session just opened (Tracktion marks it clean a moment after loading)
@@ -4977,6 +4993,7 @@ void MainComponent::duplicateSelection()
 void MainComponent::deleteSelection()
 {
     if (edit == nullptr) return;
+    if (arrange != nullptr && arrange->layerLanes().silence()) return;                    // a stretch of one of the clip's layers is chosen
 
     if (view && view->timeSelection && ! view->rangeTracks.isEmpty())
     {
@@ -7349,6 +7366,7 @@ void MainComponent::trimToSelection()
 
 void MainComponent::nudgeClipGain (double db)
 {
+    if (arrange != nullptr && arrange->layerLanes().louder (db)) return;                 // a stretch of one of the clip's layers is chosen
     for (auto* c : getSelectedAudioClips())
     {
         auto pts = tonkori::gainline::getPoints (*c);
@@ -8342,6 +8360,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::processWithPlugin: processWithPlugin(); break;
         case Cmd::spectralEditor:    showSpectralEditor(); break;
         case Cmd::clipNotes:         showNotes(); break;
+        case Cmd::clipLayers:        showLayers(); break;
+        case Cmd::layersToTracks:    layersToTracks(); break;
+        case Cmd::removeLayers:      removeLayers(); break;
         case Cmd::splitChannelsPair: splitChannels (true); break;
         case Cmd::splitChannelsMono: splitChannels (false); break;
         case Cmd::contentBrowser:    showContentBrowser(); break;
@@ -8680,7 +8701,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
             add (m, { Cmd::rename, Cmd::batchRename, Cmd::deactivate, Cmd::clipMuteToggle, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
             add (m, { Cmd::groupClips, Cmd::ungroupClips, Cmd::saveClipGroup, Cmd::insertLibraryItem }); m.addSeparator();
             add (m, { Cmd::replaceClip, Cmd::beatDetective }); m.addSeparator();
-            add (m, { Cmd::clipNotes, Cmd::spectralEditor, Cmd::processWithPlugin, Cmd::revertUnprocessed, Cmd::playAsMpe }); m.addSeparator();
+            add (m, { Cmd::clipNotes, Cmd::clipLayers, Cmd::layersToTracks, Cmd::removeLayers }); m.addSeparator();
+            add (m, { Cmd::spectralEditor, Cmd::processWithPlugin, Cmd::revertUnprocessed, Cmd::playAsMpe }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();
@@ -8972,6 +8994,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
 #include "MainRouting.inc"
 #include "MainSpectral.inc"
 #include "MainNotesDock.inc"
+#include "MainLayers.inc"
 #include "MainSplitChannels.inc"
 #include "MainFoldown.inc"
 #include "MainAdm.inc"

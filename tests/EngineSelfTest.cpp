@@ -688,6 +688,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "DialogFoldersTests.inc"          // Build 71: dialogs start in the session's folder; exports take its name (group 200)
 #include "LapidaryDimTests.inc"            // Build 71: Lapidary dims what does nothing (group 198)
 #include "EveryControlTests.inc"           // Build 71: every control of every processor moved while playing (group 199)
+#include "SquillaTests.inc"                // Squilla, a mantis shrimp's strike: stage 1, the sound (group 254)
 #include "../src/model/TakeAbsorber.h"
 #include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
 #include "TransportRulesTests.inc"       // where Play and Record start, Loop, Punch and count-in (group 228)
@@ -722,7 +723,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "YeniseiTests.inc"               // Yenisei: the throat singer, and the same mouth for any sound (group 245)
 #include "EveryPluginTests.inc"           // every plug-in looked at and listened to (groups 250 and 251)
 #include "SpectralPictureTests.inc"       // the Spectral Editor's window shows the sound (group 249)
-#include "FrequencyColourTests.inc"       // the colours of what is sounding, everywhere sound is shown (group 254)
+#include "FrequencyColourTests.inc"       // the colours of what is sounding, everywhere sound is shown (group 255)
 #include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
 #include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
@@ -739,7 +740,12 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "NotesFaultsTests.inc"           // the note editor made right: exports wait, any rate, notes where they are drawn, edits kept (group 261)
 #include "NotesDetectTests.inc"           // its detector: the pitch, the attacks, what lies between, the key; kept for the next time (group 262)
 #include "NotesInAppTests.inc"             // the notes in the clip itself, with the session's Undo (group 263)
+#include "NotesEditingTests.inc"           // what can be done to a note, in the core and with the mouse and the keys (group 264)
 #include "NoteBench.inc"                   // --note-bench: what the detector and the render do to sounds that are known, in figures
+#include "LayersTests.inc"                 // what a clip is made of, in layers under it (group 266)
+#include "NotesLayersTests.inc"            // the notes of one of those layers, moved inside the mix (group 267)
+#include "NotesChordsTests.inc"            // every voice of a chord, a line of its own, in the clip (group 268)
+#include "NotesVoiceTests.inc"             // a sung note at another pitch, made by Tonkori itself, in 64 bits (group 265)
 #include "BackupsTests.inc"               // a session's backups and autosaves are its own (group 239)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 #include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
@@ -1129,6 +1135,11 @@ int main (int argc, char* argv[])
                 std::cout << "[263] The notes of a recording in the clip itself: the session's Undo, saved and copied with it, each edit at the cost of its note, after the regions and before the warp" << std::endl;
                 notesinapp::tests (engine, dir);
             }
+            if (all || only.contains ("264")) notesediting::tests (engine, dir);
+            if (all || only.contains ("265")) notesvoice::tests (engine, dir);
+            if (all || only.contains ("266")) layerstest::tests (engine, dir);
+            if (all || only.contains ("267")) noteslayers::tests (engine, dir);
+            if (all || only.contains ("268")) noteschords::tests (engine, dir);
             if (all || only.contains ("67"))
             {
                 std::cout << "[67] Build 50: track comments, Duplicate Tracks with options, the Missing Plug-ins report, Tab to Transient, safes and RecordLock, Batch Rename, multi-stem bounce, Commit, live re-render for loudness, solo modes, shuttle, automation modes, pin and hide" << std::endl;
@@ -1449,6 +1460,12 @@ int main (int argc, char* argv[])
                 std::cout << "[199] Every control of every Tonkori processor, moved while the sound plays: finite, and no overshoot past the settled levels" << std::endl;
                 everycontroltest::tests();
             }
+            if (all || only.contains ("254"))
+            {
+                std::cout << "[254] Squilla, a mantis shrimp's strike: the spring, the blow, the bubble's second blow, the low voice, the layers and the true-peak ceiling; its window, the animal in three dimensions" << std::endl;
+                squillatest::tests();
+                squillawindowtest::tests();
+            }
             if (all || only.contains ("200"))
             {
                 std::cout << "[200] File dialogs start in the open session's folder; an export takes the session's name as it is now, and the name typed for it" << std::endl;
@@ -1733,9 +1750,9 @@ int main (int argc, char* argv[])
                 everyplugintest::bypassTests();
                 everyplugintest::deadControlTests();
             }
-            if (all || only.contains ("254"))
+            if (all || only.contains ("255"))
             {
-                std::cout << "[254] Frequency colours: in every plug-in's spectrum and history, the goniometers, the meter bridge" << std::endl;
+                std::cout << "[255] Frequency colours: in every plug-in's spectrum and history, the goniometers, the meter bridge" << std::endl;
                 frequencycolourtest::tests (engine, dir);
                 frequencycolourtest::letterTests();
             }

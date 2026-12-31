@@ -18,7 +18,7 @@
 
 ## Deferred
 
-- Hearing a note while it is dragged, transitions between notes, drawing a pitch line, copy and paste of notes: next.
+- Hearing a note while it is dragged, transitions between notes, drawing a pitch line, copy and paste of notes: `RELEASE-NOTES-NOTES-TOOLS.md`.
 - Chords and layers. The plug-in window has them, as before.
 - Clips edited in the plug-in keep their edits there.
 

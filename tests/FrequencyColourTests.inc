@@ -1,4 +1,4 @@
-// The colours of what is sounding, everywhere sound is shown (group 254). The owner, 30 Dec: "add in comparisonics in everything
+// The colours of what is sounding, everywhere sound is shown (group 255). The owner, 30 Dec: "add in comparisonics in everything
 // relevant in the Tonkori application this includes plugins etc...". One palette (ui/FrequencyColour.h): here every plug-in's window
 // is drawn twice from the same moment, with the colours and without; what differs is where they are, and there they must run as the
 // pitches do. Then the parts whose colours move: a level's history, a goniometer, the meter bridge, a space.

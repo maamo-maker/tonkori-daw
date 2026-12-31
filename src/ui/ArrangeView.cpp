@@ -15,6 +15,7 @@
 #include "../model/TempoWarp.h"
 #include "TimePitchDialog.h"
 #include "CdStrip.h"
+#include "LayerLanes.h"
 #include "Theme.h"
 #include "Material.h"
 #include "DropLine.h"
@@ -106,7 +107,7 @@ namespace
     constexpr int videoRowHeight = 56;
     int videoHeight (const ViewState& vs)  { return vs.video.present ? videoRowHeight : 0; }
 
-    struct Row { te::AudioTrack* track = nullptr; int lane = 0; int y = 0, h = 0; };   // lane > 0 take lane, < 0 automation lane
+    struct Row { te::AudioTrack* track = nullptr; int lane = 0; int y = 0, h = 0; };   // lane > 0 take lane, < 0 automation lane; from LayerLanes::first on a layer's
     constexpr int automationRowHeight = 84;
 
     int laneRowHeight (const ViewState& vs, te::AudioTrack& t) { return juce::jmax (34, (int) (vs.getTrackHeight (t) * 0.62)); }
@@ -138,6 +139,12 @@ namespace
                     r.push_back ({ t, lane, y, lh });
                     y += lh;
                 }
+            for (int k = 0, n = LayerLanes::rowsOf (*t); k < n; ++k)
+            {
+                const int lh = LayerLanes::heightFor (h);
+                r.push_back ({ t, LayerLanes::first + k, y, lh });
+                y += lh;
+            }
             // automation lanes: lane = -1, -2, ...
             const auto autos = tonkori::automation::lanes (*t);
             for (int k = 0; k < autos.size() && ! tonkori::automation::folded (*t); ++k)
@@ -163,6 +170,7 @@ namespace
                 any = true;
                 y += vs.getTrackHeight (*t);
                 if (tonkori::takes::lanesShown (*t)) for (int lane = 1, n = tonkori::takes::numLanes (*t); lane <= n; ++lane) y += laneRowHeight (vs, *t);
+                y += LayerLanes::rowsOf (*t) * LayerLanes::heightFor (vs.getTrackHeight (*t));
                 if (! tonkori::automation::folded (*t)) y += automationRowHeight * tonkori::automation::lanes (*t).size();
             }
         return any ? videoHeight (vs) + y : 0;
@@ -1324,6 +1332,32 @@ private:
     juce::TextButton promote;
 };
 
+/** Header of one lane of layers: the layer's name, when the clips that show theirs agree on it. */
+class LayerHeader : public juce::Component
+{
+public:
+    LayerHeader (te::AudioTrack& t, int i) : track (&t), index (i) { setInterceptsMouseClicks (false, false); }
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (colours::bg.brighter (0.02f));
+        g.setColour (colourOf (*track).withAlpha (0.35f));
+        g.fillRect (0, 0, 4, getHeight());
+        g.setColour (colours::line);
+        g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
+        juce::StringArray names;
+        for (auto* c : track->getClips())
+            if (LayerLanes::shows (*c))
+                if (const auto l = tonkori::layers::listOf (*c); index < l.getNumChildren()) names.addIfNotAlreadyThere (l.getChild (index)[tonkori::layers::nameProp].toString());
+        g.setColour (colours::textFaint);
+        g.setFont (font (11.5f));
+        g.drawText (names.size() == 1 ? names[0] : names.isEmpty() ? juce::String() : "Layer " + juce::String (index + 1), 30, 0, getWidth() - 40, getHeight(), juce::Justification::centredLeft, true);
+    }
+
+private:
+    te::AudioTrack::Ptr track;
+    int index;
+};
+
 /** Header of the picture track. */
 class VideoHeader : public juce::Component
 {
@@ -1585,21 +1619,24 @@ public:
         {
             laneKey = key;
             laneHeaders.clear();
+            layerHeaders.clear();
             autoHeaders.clear();
             for (auto& r : rows)
             {
-                if (r.lane > 0) addAndMakeVisible (laneHeaders.add (new LaneHeader (vs, *r.track, r.lane)));
+                if (LayerLanes::isRow (r.lane)) addAndMakeVisible (layerHeaders.add (new LayerHeader (*r.track, r.lane - LayerLanes::first)));
+                else if (r.lane > 0) addAndMakeVisible (laneHeaders.add (new LaneHeader (vs, *r.track, r.lane)));
                 if (r.lane < 0) addAndMakeVisible (autoHeaders.add (new AutomationHeader (vs, *r.track, -1 - r.lane)));
             }
         }
 
-        int li = 0, ai = 0, y = videoHeight (vs) - vs.scrollY;
+        int li = 0, ai = 0, yi = 0, y = videoHeight (vs) - vs.scrollY;
         for (auto& r : rows)
         {
             if (r.lane == 0)
             {
                 for (auto* h : headers) if (h->getTrack() == r.track) h->setBounds (0, r.y, getWidth(), r.h);
             }
+            else if (LayerLanes::isRow (r.lane)) { if (auto* yh = layerHeaders[yi++]) yh->setBounds (0, r.y, getWidth(), r.h); }
             else if (r.lane > 0) { if (auto* lh = laneHeaders[li++]) lh->setBounds (0, r.y, getWidth(), r.h); }
             else if (auto* ah = autoHeaders[ai++]) ah->setBounds (0, r.y, getWidth(), r.h);
             y = r.y + r.h;
@@ -1631,6 +1668,7 @@ private:
     ViewState& vs;
     juce::OwnedArray<TrackHeader> headers;
     juce::OwnedArray<LaneHeader> laneHeaders;
+    juce::OwnedArray<LayerHeader> layerHeaders;
     juce::OwnedArray<AutomationHeader> autoHeaders;
     juce::String laneKey;
     VideoHeader videoHeader { vs };
@@ -2450,6 +2488,19 @@ public:
 
     std::vector<Row> lanes() const     { return layoutRows (vs); }
 
+    /** The row of a layer under a place, if there is one. */
+    std::optional<Row> layerRowAt (int y) const { for (auto& r : lanes()) if (LayerLanes::isRow (r.lane) && y >= r.y && y < r.y + r.h) return r; return {}; }
+    static juce::Rectangle<int> spaceOf (const Row& r) { return { 0, r.y, 0, r.h }; }
+    std::optional<Row> layerDrag;                                    // the mouse was pressed in this one
+
+    /** The small figure at the right of a clip's name: how many layers it has. */
+    juce::Rectangle<float> layerCountArea (te::Clip& c, juce::Rectangle<float> r) const
+    {
+        if (! tonkori::layers::listOf (c).isValid() || r.getWidth() < 60.0f || r.getHeight() <= 34.0f) return {};
+        const float right = juce::jmin (r.getRight(), (float) getWidth());
+        return { right - 24.0f, r.getY() + 1.0f, 20.0f, 13.0f };
+    }
+
     juce::Array<te::Clip*> clipsIn (const Row& r) const
     {
         juce::Array<te::Clip*> out;
@@ -2544,6 +2595,8 @@ public:
         {
             g.setColour (colours::line);
             g.drawHorizontalLine (l.y + l.h - 1, 0.0f, (float) getWidth());
+
+            if (LayerLanes::isRow (l.lane)) { layers.paint (g, *l.track, l.lane, spaceOf (l), colourOf (*l.track)); continue; }
 
             for (auto* c : clipsIn (l))
             {
@@ -2656,6 +2709,7 @@ public:
     // lower half moves. Other tools force one behaviour. Everything works while playing/recording.
     void mouseMove (const juce::MouseEvent& e) override
     {
+        if (auto row = layerRowAt (e.y)) { setMouseCursor (layers.cursorAt (*row->track, row->lane, spaceOf (*row), e.position)); return; }
         if (auto row = autoRowAt (e.y))
         {
             auto* p = autoParamOf (*row);
@@ -2712,6 +2766,17 @@ public:
         autoDrag = {};
         warpDrag = {};
         vs.trackFocus = false;                                  // Cmd-D acts on clips or the time selection again
+        layerDrag.reset();
+        if (auto row = layerRowAt (e.y))
+        {
+            if (vs.timeSelection) { vs.timeSelection.reset(); vs.changed(); }                  // (one thing is chosen at a time)
+            layers.mouseDown (e, *row->track, row->lane, spaceOf (*row)); layerDrag = row; return;
+        }
+        if (layers.chosen) { layers.chosen.reset(); repaint(); }
+        if (! e.mods.isPopupMenu())
+            for (auto& l : lanes())
+                if (l.lane == 0 && e.y >= l.y && e.y < l.y + 18)
+                    for (auto* c : clipsIn (l)) if (layerCountArea (*c, clipRect (*c, l)).contains (e.position)) { vs.selection.selectOnly (c); if (vs.runCommand) vs.runCommand ("Layers"); return; }
         if (auto row = autoRowAt (e.y)) { automationDown (e, *row); return; }
         if (auto row = overlayRowAt (e.position)) { automationDown (e, *row); return; }      // the envelope over the clips
         if (auto [wc, wi] = warpMarkerAt (e.position); wc != nullptr && ! e.mods.isPopupMenu())
@@ -3098,6 +3163,7 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (layerDrag) { layers.mouseDrag (e); return; }
         if (dragClipGone()) { drag = {}; cue.end(); repaint(); return; }
         if (drag.type == DragType::scrub) { scrubAt (vs.xToTime (e.x)); return; }
         if (autoDrag.param != nullptr) { automationDrag (e); return; }
@@ -3212,6 +3278,7 @@ public:
 
     void mouseUp (const juce::MouseEvent& e) override
     {
+        if (layerDrag) { layerDrag.reset(); layers.mouseUp (e); return; }
         if (scrubber != nullptr) endScrub();
         if (drag.type == DragType::scrub) { drag = {}; return; }
         if (dragClipGone()) { drag = {}; cue.end(); repaint(); return; }
@@ -3313,6 +3380,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
         if (std::exchange (swallowDoubleClick, false)) return;
+        if (auto row = layerRowAt (e.y)) { layers.mouseDoubleClick (e, *row->track, row->lane, spaceOf (*row)); return; }
         if (auto row = autoRowAt (e.y))
         {
             if (auto* p = autoParamOf (*row))
@@ -3457,6 +3525,10 @@ public:
 
 private:
     ViewState& vs;
+public:
+    LayerLanes layers { vs, *this };                                 // (after the view it looks at: members are made in this order)
+
+private:
     ArrangeView& owner;
     tonkori::ui::spectral::Inks regionInks;
     std::map<te::EditItemID, std::pair<std::shared_ptr<tonkori::ui::spectral::Analysis>, double>> lastColours;                // a stretched clip's, and how long the file they are of is
@@ -3696,7 +3768,7 @@ private:
                 auto& row = ls[(size_t) newLane];
                 if (tonkori::groups::isGroup (*row.track)) continue;        // a group holds no clips: it stays where it was
                 if (row.track != target->getTrack()) target->moveTo (*row.track);
-                const int toLane = juce::jmax (0, row.lane);   // automation rows: onto the main lane
+                const int toLane = LayerLanes::isRow (row.lane) ? 0 : juce::jmax (0, row.lane);   // automation rows and layers: onto the main lane
                 if (toLane != tonkori::takes::laneOf (*target)) tonkori::takes::setLane (*target, toLane);
             }
             moved.add (target);
@@ -3833,12 +3905,35 @@ private:
             if (c.state.hasProperty (tonkori::takes::fromLaneProp) && ! isTake)
                 title += "   take " + c.state.getProperty (tonkori::takes::fromLaneProp).toString();
             if (tonkori::clipgroups::idOf (c).isNotEmpty()) title = juce::String::fromUTF8 ("\xe2\x96\xa3 ") + title;      // ▣ in a clip group
-            g.drawText (title, header.reduced (5, 0).toNearestInt(), juce::Justification::centredLeft, true);
+            const auto count = layerCountArea (c, r);
+            g.drawText (title, header.reduced (5, 0).withTrimmedRight (count.isEmpty() ? 0.0f : 26.0f).toNearestInt(), juce::Justification::centredLeft, true);
+            if (! count.isEmpty())
+            {
+                // how many layers it has: lit when any of them is not as it was
+                const bool lit = tonkori::layers::layersIn (vs.edit, tonkori::layers::listOf (c)).changed();
+                g.setColour (juce::Colours::black.withAlpha ((lit ? 0.8f : 0.22f) * alpha));
+                g.fillRoundedRectangle (count, 3.0f);
+                g.setColour ((lit ? base.brighter (0.9f) : juce::Colours::black.withAlpha (0.8f)).withMultipliedAlpha (alpha));
+                g.drawText (juce::String (tonkori::layers::listOf (c).getNumChildren()), count, juce::Justification::centred, false);
+            }
             wave = r.withTrimmedTop (15.0f);
         }
 
         if (ac != nullptr && wave.getWidth() > 1 && wave.getHeight() > 4)
             drawWaveform (g, *ac, wave, base, alpha);
+
+        // its layers are looked for: how far that is, along its lower edge
+        if (const double p = vs.layersLooking ? vs.layersLooking (c.itemID) : -1.0; p >= 0.0 && ! isTake)
+        {
+            const auto line = whole.withTop (whole.getBottom() - 3.0f);
+            g.setColour (colours::bg.withAlpha (0.6f)); g.fillRect (line);
+            g.setColour (colours::accent); g.fillRect (line.withWidth (juce::jmax (2.0f, (float) p * line.getWidth())));
+            if (wave.getHeight() > 30.0f && whole.getWidth() > 130.0f)
+            {
+                g.setFont (font (10.5f));
+                g.drawText ("Finding layers " + juce::String (juce::roundToInt (100.0 * p)) + " %", whole.reduced (6.0f, 4.0f), juce::Justification::bottomLeft, false);
+            }
+        }
 
         if (ac != nullptr)
         {
@@ -5401,6 +5496,12 @@ void ArrangeView::resized()
 }
 
 int ArrangeView::timesDrawn() const { return canvas->timesDrawn; }
+LayerLanes& ArrangeView::layerLanes() { return canvas->layers; }
+juce::Rectangle<int> ArrangeView::boundsOfLayer (te::AudioClipBase& c, int layer) const
+{
+    for (auto& r : layoutRows (vs)) if (r.track == c.getTrack() && r.lane == LayerLanes::first + layer && LayerLanes::shows (c)) return canvas->layers.areaOf (c, ArrangeCanvas::spaceOf (r)).toNearestInt();
+    return {};
+}
 juce::String ArrangeView::dragLabel() const                  { return canvas->cue.isOn() ? canvas->cue.says() : juce::String(); }
 std::optional<te::TimePosition> ArrangeView::dragLine() const { return canvas->cue.isOn() && canvas->cue.lineAt() >= 0.0f ? std::optional (vs.xToTime (canvas->cue.lineAt())) : std::nullopt; }
 
