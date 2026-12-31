@@ -35,10 +35,11 @@
             // (all three in view, however small the screen: on the build Mac's the third clip ran out of the window)
             auto canvases = allById ("arrange.canvas"); const double width = canvases.isEmpty() ? 600.0 : (double) canvases.getFirst()->getWidth();
             mc.view->follow = false; mc.view->viewStart = 999.0; mc.view->pixelsPerSecond = juce::jmin (24.0, width / 31.0); mc.view->changed(); mc.arrange->repaint();
+            mc.arrange->showTrack (*tracks().getLast());                        // (and their track, however many are over it: there it was under the edge)
             log ("    the arrangement is " + juce::String (juce::roundToInt (width)) + " points wide");
         },
         [clipAt] { return clipAt (0) != nullptr && clipAt (1) != nullptr && clipAt (2) != nullptr ? juce::String() : juce::String ("no clips"); }, 9000);
-    S ("Colours of the sound: each clip has them where the sound now lies", [this] { mc.view->changed(); },
+    S ("Colours of the sound: each clip has them where the sound now lies", [this] { mc.arrange->showTrack (*tracks().getLast()); mc.view->changed(); },
         [this, clipAt, regionAt]
         {
             juce::String wrong; const double low = 2.0, high = 5.0;
