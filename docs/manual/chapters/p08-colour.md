@@ -1,6 +1,6 @@
 # Microphones and colour
 
-Five plug-ins that change what a sound is made of. Lapidary changes the microphone. Triple Point changes the temperature. Then come three animals: Milnesium stops a sound and brings it back, Pallium turns it inside out, and Sepia hides it.
+Six plug-ins that change what a sound is made of. Lapidary changes the microphone. Triple Point changes the temperature. Then come four animals: Milnesium stops a sound and brings it back, Pallium turns it inside out, Sepia hides it, and Pompilius gives it a room to live in.
 
 ## Lapidary
 
@@ -343,3 +343,88 @@ jet | Jet | How far the sound darts from its ink
 - It delays the sound by 48 ms at 48 kHz. The app makes up for it, but you will hear it when you play through it live.
 
 <div data-fxpresets="fx.sepia"></div>
+
+## Pompilius
+
+<div data-fx="fx.pompilius"></div>
+
+A nautilus, as a room. Its shell is a row of chambers wound into a spiral. Each is larger than the last by the same amount, and the animal lives in the outermost. Pompilius is a room built that way. The sound enters the smallest chamber and winds outward, and every chamber answers after its own time. *Nautilus pompilius* is the animal's Latin name.
+
+**What you hear.** A chamber 0.5 ms long rings as a note. One of a quarter of a second is an echo. The shell holds both and everything between, so one sound gets a ring, a room and its echoes from a single shape.
+
+**How it works.** With **Room** at 0 %, what leaves is exactly what came in.
+
+- **Ratio** is how much larger each chamber is than the one before it. It is also the interval between their notes: 4 : 3 is a perfect fourth, 5 : 4 a major third, 7 : 5 a tritone. A real shell widens by about 4 to 3 with each quarter turn. It is not the golden ratio, though it is often said to be.
+- **Chambers** is how many there are. A few small ones ring. Twenty or more make a room with echoes in it. None grows longer than two seconds.
+- **Smallest** is the note the first chamber rings on. The others follow from it, each lower by the ratio.
+- **Ring** is how long the large chambers take to fall away. The small ones are quicker.
+- **Pearl** is how bright the walls are. With little of it, the high end goes first.
+- **Winding** places each chamber where the spiral has turned to, so the sound goes round you as it goes out. At 0 % they all stand in the middle.
+- **Small or Large** turns up the chambers that ring or the ones that echo.
+
+**The liquid.** A nautilus floats by the liquid in its chambers, which a thin tube slowly draws out. **Liquid** fills them from the outermost in, and a chamber with liquid in it is darker and shorter. It never moves at once: **Tube** is how long it takes from empty to full. Set it to twenty seconds and change Liquid at the start of a verse.
+
+**The depth.** Pressure draws the walls in. As **Depth** goes down, every chamber shortens, and the room tightens and rises in pitch, by nearly an octave at 790 m.
+
+**It gives way.** Living shells in a pressure chamber held to 785 and 827 m, and then collapsed in an instant. At **800 m** this one does too. From the outside in, each chamber is crushed, its sound rising as it goes, and all of it lands together. Then there is nothing, and the shell grows again from the inside out. **It gives way** can also do this before every bar, every 2, 4 or 8 bars, or at a loud hit, and **Give way now** does it once, when you press it or automate it. **Crush** is how long it takes, and it always lands on the bar. **Grow** is how long the shell takes to grow again.
+
+**The hood.** A nautilus pulls itself in and shuts its hood over the opening. With **Hood** up, the room holds back while the sound goes on and comes out when it stops.
+
+### The animal is the window
+
+The window is a nautilus in three dimensions, hanging in open water. Its shell is cut open, so that you see its chambers. Each group of controls has a line to its part, and you can take hold of the parts themselves.
+
+| Take hold of | and drag |
+|---|---|
+| The shell | down to go deeper |
+| The hood | down to draw it in |
+| The chambers | up for more Liquid |
+| The tube that runs through them | up for a slower Tube |
+| The eye | up for Large, down for Small |
+| The arms | up for more Room |
+| The funnel, under its arms | up for a slower Crush |
+
+Hold [[Cmd]] while you drag for fine steps. Double-click a part to put its control back. Drag the water to turn the animal, and double-click the water to turn it back.
+
+- **Each chamber is lit by what sounds in it.** After a hit the light runs round the spiral from the middle, blue in the small chambers and amber in the large ones.
+- **The shell is the room you asked for.** It has as many chambers as the room, and widens by its ratio.
+- **The liquid** stands in the chambers as high as it is.
+- **As it goes down** it sinks, and the water darkens. When it gives way its chambers go dark from the outside in and the last air leaves it. Then they come back one by one.
+- Its arms wave three seconds to a round, and it bobs as much as **Drift** says.
+
+With **Settings > Appearance > Motion** on Reduced it hangs still, and its chambers still show what sounds in them.
+
+### Controls
+
+```fx fx.pompilius
+ratio | Ratio | Each chamber beside the one before it, 1.24 to 1.43. 4 : 3 as a shell has it
+chambers | Chambers | How many, 1 to 32
+first | Smallest | The note the smallest chamber rings on, G3 to C8
+ring | Ring | How long the large chambers ring, 0.05 to 40 s
+pearl | Pearl | How bright the walls are
+liquid | Liquid | How full it is, from the outermost chamber in
+tube | Tube | How long the liquid takes from empty to full, 0.05 to 60 s
+depth | Depth | 0 to 800 m. The deeper, the smaller and higher the room. At 800 m it gives way
+drift | Drift | How much it bobs, heard as a slight sway in pitch
+wind | Winding | How far round the sound goes from chamber to chamber
+tilt | Small or Large | -100: only the small chambers. 100: only the large ones
+hood | Hood | How far the room holds back while the sound goes on
+when | It gives way | Only at 800 m, before every bar, every 2, 4 or 8 bars, or at a loud hit
+now | Give way now | Each press crushes it once
+crush | Crush | How long it takes to be crushed, 50 ms to 8 s
+grow | Grow | How long it takes to grow again, 50 ms to 16 s
+room | Room | How loud the shell is
+body | Body | How loud the sound itself is
+```
+
+### How to use it
+
+- **A room for one voice or instrument:** start from *The Shell* and turn Chambers down until it is as large as you want.
+- **A room that keeps out of a singer's way:** Hood near 80 %. Preset *Voice, and Then the Room*.
+- **Notes from anything you hit or pluck:** a few small chambers, a long Ring, and Smallest on a note of the song. Preset *Strings Tuned in Fourths*.
+- **A drop:** put it on the drum bus, choose Every 4 bars, and give Crush a full bar. Preset *Falls on the One*.
+- **On a bus the tracks send to:** Body at 0 %, Room at 100 %. Preset *Shell on a Send*.
+- **Automate Depth** through a build, from 100 m to 800 m on the downbeat.
+- It adds no delay, so you can play through it live.
+
+<div data-fxpresets="fx.pompilius"></div>

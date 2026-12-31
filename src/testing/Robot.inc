@@ -4566,6 +4566,7 @@ private:
        #include "RobotPallium.inc"
        #include "RobotMesonych.inc"
        #include "RobotSepia.inc"
+       #include "RobotPompilius.inc"
     }
     te::EditItemID shotMidiClip;
 

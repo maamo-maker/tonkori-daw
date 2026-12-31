@@ -36,6 +36,7 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | MILNESIUM | Milnesium | fx.milnesium | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | PALLIUM | Pallium | fx.pallium | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | SEPIA | Sepia | fx.sepia | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| POMPILIUS | Pompilius | fx.pompilius | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | MESONYCH | Mesonych | inst.mesonych | 9 | To be searched in the Trademarks Database, then filed at first sale |
 
 The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
@@ -153,6 +154,17 @@ Chosen by the owner on 30 Dec 2026, before it entered code.
 Sepia is the cuttlefish's genus, and the brown ink that is named after it. For sound it does not say what the product does.
 The words inside it (Hide or Show, Under, Range, Quickness, Cell size, Outline, Wave, Ink, Jet) are plain words and are not
 filed.
+
+## Pompilius' name
+
+Chosen by the owner on 30 Dec 2026, before it entered code.
+- **The plug-in market** (web searches on 31 Dec 2026, one of them for KVR Audio): no audio product called Pompilius. An
+  effect called Pompeii is sold there; the names share four letters and not their sound or sense.
+- **Canadian Trademarks Database**: not searched yet, for the reason under Squilla. Search the name there (classes 9, 15, 41
+  and 42) before it is sold or filed.
+
+From Nautilus pompilius, the chambered nautilus. Numa Pompilius was a king of Rome. It does not say what the product does.
+The words inside it (Ratio, Chambers, Ring, Pearl, Liquid, Tube, Depth, Hood, Crush, Grow) are plain words and are not filed.
 
 ## Plain names
 

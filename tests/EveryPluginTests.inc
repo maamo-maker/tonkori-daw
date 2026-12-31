@@ -149,6 +149,7 @@ namespace everyplugintest
         if (id == "fx.milnesium") { Place w; w.set = { { "water", 0.0f }, { "dry", 0.0f }, { "steps", 1.0f / 6.0f } }; w.name = "dried out, and walking"; w.seconds = 3.0; in (w); }
         if (id == "fx.pallium") { Place w; w.set = { { "snow", 1.0f }, { "falls", 0.0f } }; w.name = "long enough for the ball to fall"; w.seconds = 4.5; in (w); }
         if (id == "fx.sepia") { Place w; w.key = true; w.set = { { "show", 0.0f }, { "under", 1.0f } }; w.name = "hiding from a key signal"; in (w); }
+        if (id == "fx.pompilius") { Place w; w.seconds = 1.5; w.held = "liquid"; w.name = "its liquid let in half way"; in (w); w.held = "now"; w.name = "pressed half way"; in (w); }
         if (id == "fx.space") in ({ { { "ir", 1.0f }, { "wallCoverage", 0.5f }, { "wallCover", 1.0f } }, "in a room of one's own" });
         if (id == "gen.function") in ({ { { "wave", 1.0f }, { "session", 0.0f } }, "timecode of its own" });
         if (id == "util.redither") { Place w; w.silent = true; w.name = "in silence"; w.set = { { "shape", 0.2f } }; in (w); }
