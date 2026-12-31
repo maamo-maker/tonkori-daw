@@ -1,6 +1,7 @@
 #include "Fx64.h"
 #include "FxProcessors.h"
 #include "MesonychDsp.h"
+#include "MesonychPanel.h"
 
 /*  Mesonych (a Tonkori original): a colossal squid, as a sub bass played from the keys, one note at a time. The DSP is
     MesonychDsp.h; this is the instrument: its controls, and the notes at their exact samples. Its window is the animal itself,
@@ -20,7 +21,7 @@ namespace tonkori::fx
             static Info info()
             {
                 Info i { "inst.mesonych", "Mesonych", "Instruments", "Tonkori original", "A colossal squid: a sub bass that stays whole under everything the filter does" };
-                i.kind = Info::Kind::instrument; i.libraryCategory = "Synth";
+                i.kind = Info::Kind::instrument; i.libraryCategory = "Synth"; i.width = mesonych3d::Panel::width; i.height = mesonych3d::Panel::height;
                 return i;
             }
 
@@ -79,9 +80,15 @@ namespace tonkori::fx
                 if (auto* midi = blockMidi()) for (const auto meta : *midi) { until (juce::jlimit (0, n, meta.samplePosition)); hear (meta.getMessage()); }
                 until (n);
                 for (int k = 0; k < juce::jmin (2, io.getNumChannels()); ++k) io.copyFrom (k, 0, mono.data(), n);
+
+                // for the window: how it is, and the loudest since it last looked
+                const auto s = engine.state(); constexpr auto plain = std::memory_order_relaxed; live.level.store ((float) s.level, plain); live.cutoff.store ((float) s.cutoff, plain); live.note.store ((float) s.note, plain); live.subHz.store ((float) s.subHz, plain); live.strikes.store (s.strikes, plain); live.held.store (s.held, plain);
+                if (const auto top = (float) io.getMagnitude (0, 0, n); top > live.peak.load (plain)) live.peak.store (top, plain);
             }
-            std::unique_ptr<juce::Component> createPanel() override { return std::make_unique<juce::Component>(); }
+            std::unique_ptr<juce::Component> createPanel() override { return std::make_unique<mesonych3d::Panel> (*this, live); }
             me::State now() const { return engine.state(); }
+
+            mesonych3d::Live live;
 
         private:
             me::Engine engine; std::vector<double> mono;

@@ -118,6 +118,7 @@ namespace tonkori::fx::creature
             const Box box { outBox.x0 * over, outBox.y0 * over, outBox.x1 * over, outBox.y1 * over };
             const int bw = box.x1 - box.x0, bh = box.y1 - box.y0;
             nearest.assign ((size_t) (bw * bh * 4), none); depth.assign ((size_t) (bw * bh * 4), 0.0f);
+            if (anyGlass) { solid.assign (nearest.size(), none); solidDepth.assign (nearest.size(), 0.0f); }
             for (std::uint32_t number = 0; number < (std::uint32_t) mesh.t.size(); ++number)
             {
                 const auto& t = mesh.t[number]; const auto &a = screen[t.a], &b = screen[t.b], &c = screen[t.c];
@@ -125,6 +126,7 @@ namespace tonkori::fx::creature
                 const float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
                 if (area == 0.0f || (area > 0.0f && ! twoSided (t))) continue;             // it faces away
                 const float inv = 1.0f / area;
+                const bool hard = anyGlass && ! seeThrough (t);
                 const int x0 = std::max (box.x0, (int) std::floor (std::min ({ a.x, b.x, c.x }))), x1 = std::min (box.x1 - 1, (int) std::floor (std::max ({ a.x, b.x, c.x })));
                 const int y0 = std::max (box.y0, (int) std::floor (std::min ({ a.y, b.y, c.y }))), y1 = std::min (box.y1 - 1, (int) std::floor (std::max ({ a.y, b.y, c.y })));
                 const float ex0 = (c.x - b.x) * inv, ey0 = (c.y - b.y) * inv, ex1 = (a.x - c.x) * inv, ey1 = (a.y - c.y) * inv;
@@ -136,12 +138,13 @@ namespace tonkori::fx::creature
                             if (l0 < 0 || l1 < 0 || l2 < 0) continue;
                             const float iw = l0 * a.iw + l1 * b.iw + l2 * c.iw; const size_t at = (size_t) (((y - box.y0) * bw + (x - box.x0)) * 4 + k);
                             if (iw > depth[at]) { depth[at] = iw; nearest[at] = number; }
+                            if (hard && iw > solidDepth[at]) { solidDepth[at] = iw; solid[at] = number; }
                         }
             }
             for (int oy = outBox.y0; oy < outBox.y1 && ! stopped(); ++oy)
                 for (int ox = outBox.x0; ox < outBox.x1; ++ox)
                 {
-                    V3 light; int covered = 0, most = 0; std::uint8_t part = 0; std::array<float, 9> own {};
+                    V3 light; float covered = 0.0f; int most = 0; std::uint8_t part = 0; std::array<float, 9> own {};
                     for (int j = 0; j < over; ++j)
                         for (int i = 0; i < over; ++i)
                         {
@@ -159,12 +162,20 @@ namespace tonkori::fx::creature
                                 std::array<float, 9> mine {}; V3 c = shaded (id, (float) x + cx / (float) same, (float) y + cy / (float) same, mine);
                                 // (no point counts for more than a bright surface: a spark one point wide would shimmer)
                                 c = { std::min (c.x, 6.0f), std::min (c.y, 6.0f), std::min (c.z, 6.0f) };
-                                light = light + c * (float) same; covered += same; for (size_t q = 0; q < 9; ++q) own[q] += mine[q] * (float) same;
+                                float there = 1.0f;
+                                if (anyGlass && seeThrough (mesh.t[id]))
+                                {
+                                    // what is behind it, or the water
+                                    const V3 lets = through; const auto under = solid[at + (size_t) k];
+                                    if (under != none) { std::array<float, 9> its {}; V3 u = shaded (under, (float) x + cx / (float) same, (float) y + cy / (float) same, its); u = { std::min (u.x, 6.0f), std::min (u.y, 6.0f), std::min (u.z, 6.0f) }; c = c + u * lets; shine (mine, its, lets); }
+                                    else there = std::max (1.0f - (lets.x + lets.y + lets.z) / 3.0f, std::min (1.0f, 0.9f * std::max ({ c.x, c.y, c.z })));       // (a light on it is there, however clear it is)
+                                }
+                                light = light + c * (float) same; covered += there * (float) same; for (size_t q = 0; q < 9; ++q) own[q] += mine[q] * (float) same;
                                 if (same > most) { most = same; part = mesh.t[id].part; }
                             }
                         }
                     const auto px = (size_t) (oy * out.w + ox); const float all = (float) (4 * over * over);
-                    out.argb[px] = covered == 0 ? 0u : pack (light * (1.0f / (float) covered), (float) covered / all, ox, oy);
+                    out.argb[px] = most == 0 ? 0u : pack (light * (1.0f / std::max (0.02f, covered)), covered / all, ox, oy);
                     out.part[px] = part; for (size_t q = 0; q < 9; ++q) out.lit[px][q] = (std::uint8_t) (clamp01 (own[q] / all) * 255.0f + 0.5f);
                 }
         }
@@ -174,6 +185,13 @@ namespace tonkori::fx::creature
         struct At { V3 p, n, rest, pu, pv, toEye; float u = 0, v = 0, ao = 1; bool sloped = false; };
         virtual V3 colour (const Triangle&, const At&, std::array<float, 9>& own) const = 0;
         virtual bool twoSided (const Triangle&) const { return false; }
+        /** A surface that is seen through: what is behind it (of the animal's own) shows in it, by how clear it is there. */
+        virtual bool seeThrough (const Triangle&) const { return false; }
+        /** How much of what is behind it a see-through surface lets by, and in what colour. */
+        virtual V3 clear (const Triangle&, const At&) const { return {}; }
+        /** What a point's own numbers are where something lies behind the glass: its lights shine through. */
+        virtual void shine (std::array<float, 9>& mine, const std::array<float, 9>& its, V3 lets) const { for (size_t q = 0; q < 9; ++q) mine[q] += its[q] * lets.y * 0.8f; }
+        bool anyGlass = false;                          // set by the animal: whether it has any
 
         int outW = 0, outH = 0, over = 1; View view_;
         Mesh mesh; std::vector<Spot> screen;
@@ -246,7 +264,7 @@ namespace tonkori::fx::creature
     private:
         static constexpr std::uint32_t none = 0xffffffffu; static constexpr int slice = 160;
         static constexpr float sx[4] { 0.375f, 0.875f, 0.125f, 0.625f }, sy[4] { 0.125f, 0.375f, 0.625f, 0.875f };
-        std::vector<std::uint32_t> nearest; std::vector<float> depth, far_; V3 lampRight, lampUp, lampAlong, lampMiddle; float lampHalf = 5.0f; int lampSize = 0;
+        std::vector<std::uint32_t> nearest, solid; std::vector<float> depth, solidDepth, far_; mutable V3 through; V3 lampRight, lampUp, lampAlong, lampMiddle; float lampHalf = 5.0f; int lampSize = 0;
         V3 onLamp (V3 p) const noexcept { p = p - lampMiddle; return { (dot (p, lampRight) / lampHalf * 0.5f + 0.5f) * (float) lampSize, (dot (p, lampUp) / lampHalf * 0.5f + 0.5f) * (float) lampSize, dot (p, lampAlong) }; }
 
         V3 shaded (std::uint32_t id, float px, float py, std::array<float, 9>& own) const
@@ -260,6 +278,7 @@ namespace tonkori::fx::creature
             q.u = va.u * l0 + vb.u * l1 + vc.u * l2; q.v = va.v * l0 + vb.v * l1 + vc.v * l2; q.ao = va.ao * l0 + vb.ao * l1 + vc.ao * l2; q.toEye = unit (eye - q.p);
             const float du1 = vb.u - va.u, dv1 = vb.v - va.v, du2 = vc.u - va.u, dv2 = vc.v - va.v, det = du1 * dv2 - du2 * dv1;
             if (std::abs (det) > 1.0e-12f) { const V3 e1 = vb.p - va.p, e2 = vc.p - va.p; const float k = 1.0f / det; q.pu = (e1 * dv2 - e2 * dv1) * k; q.pv = (e2 * du1 - e1 * du2) * k; q.sloped = true; }
+            if (anyGlass && seeThrough (t)) through = clear (t, q);
             return colour (t, q, own);
         }
     };

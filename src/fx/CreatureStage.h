@@ -123,7 +123,7 @@ namespace tonkori::fx::creature
             auto f = frameShown();
             if (f != nullptr)
             {
-                const auto at = juce::AffineTransform::translation ((float) f->x, (float) f->y).scaled (1.0f / f->scale), half = juce::AffineTransform::scale (2.0f).translated ((float) f->x, (float) f->y).scaled (1.0f / f->scale);
+                const auto at = juce::AffineTransform::translation ((float) f->x, (float) f->y).scaled (1.0f / f->scale).followedBy (f->moved), half = juce::AffineTransform::scale (2.0f).translated ((float) f->x, (float) f->y).scaled (1.0f / f->scale).followedBy (f->moved);
                 drawBehind (g, *f);
                 g.setOpacity (1.0f); g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
                 g.drawImageTransformed (f->colour, at);
@@ -188,12 +188,13 @@ namespace tonkori::fx::creature
             juce::Image colour; std::vector<std::uint8_t> part; std::vector<Lit> lit;
             mutable juce::Image litImage; mutable Part shownLit = Part::none;
             int x = 0, y = 0, w = 0, h = 0, halfW = 0, halfH = 0, id = nextId(); bool fine = false; float scale = 1.0f;
-            Face face; Camera camera;
-            juce::Point<float> at (V3 p) const { const auto q = camera.toScreen (p); return { q.x / scale, q.y / scale }; }
+            Face face; Camera camera; mutable juce::AffineTransform moved;         // moved: where it has been carried since, in the window's points
+            juce::Point<float> at (V3 p) const { const auto q = camera.toScreen (p); return juce::Point<float> (q.x / scale, q.y / scale).transformedBy (moved); }
             /** How many of the window's points one of space's is, there. */
             float sizeAt (V3 p) const { return camera.toScreen (p).iw * camera.scale / scale; }
             Part partAt (juce::Point<float> p) const
             {
+                if (! moved.isIdentity()) p = p.transformedBy (moved.inverted());
                 const int i = juce::roundToInt (std::floor ((p.x * scale - (float) x) * 0.5f)), j = juce::roundToInt (std::floor ((p.y * scale - (float) y) * 0.5f));
                 return i >= 0 && j >= 0 && i < halfW && j < halfH ? (Part) part[(size_t) (j * halfW + i)] : Part::none;
             }
@@ -217,10 +218,28 @@ namespace tonkori::fx::creature
         /** A part that is laid over the picture and not in it, if it is there. */
         virtual Part onTop (const Frame&, juce::Point<float>) const { return Part::none; }
         virtual juce::Colour lampColour() const { return juce::Colour (0xff78d7ff); }
+        using Laid = std::array<int, 12>;
+        /** What is laid over the picture is made anew when any of these numbers changes. Of itself: its own lights. */
+        virtual Laid laid() const { Laid to {}; for (size_t k = 0; k < 9; ++k) to[k] = juce::jlimit (0, 511, juce::roundToInt (lamp[k] * 255.0f)); return to; }
+        /** Fills it, at half the picture's size, from each point's nine numbers. */
+        virtual void layOn (const Frame& f, const Laid& to, juce::Image::BitmapData& d) const
+        {
+            std::array<juce::PixelARGB, 256> tone; const auto c = lampColour();
+            for (int i = 0; i < 256; ++i)
+            {
+                // (it goes from the light's colour to white as it gets brighter)
+                const float s = 1.0f - std::exp (-2.6f * (float) i / 255.0f), white = s * s * 0.75f; auto one = [&] (juce::uint8 v) { return s * mix ((float) v / 255.0f, 1.0f, white); };
+                const float r = one (c.getRed()), g = one (c.getGreen()), b = one (c.getBlue()), a = juce::jmax (r, g, b) * (col::lightTheme ? 1.0f : 0.92f), top = juce::jmax (a, r, g, b);
+                tone[(size_t) i].setARGB ((juce::uint8) (top * 255.0f), (juce::uint8) (r * 255.0f), (juce::uint8) (g * 255.0f), (juce::uint8) (b * 255.0f));
+            }
+            for (int y = 0; y < f.halfH; ++y)
+                for (int x = 0; x < f.halfW; ++x) { const auto& l = f.lit[(size_t) (y * f.halfW + x)]; int sum = 0; for (size_t k = 0; k < 9; ++k) sum += l[k] * to[k]; *reinterpret_cast<juce::PixelARGB*> (d.getPixelPointer (x, y)) = tone[(size_t) juce::jmin (255, sum >> 8)]; }
+        }
 
         Processor& proc;
         Pose pose; std::array<float, 9> lamp {};
         double clock = 0.0; juce::Random random { 277 };
+        juce::AffineTransform carried;                  // where the animal has been carried to: it bobs, it is thrown back
         Part hovered = Part::none, held = Part::none;
         bool watching = false; juce::Point<float> pointer;
         float turnYaw = 0.0f, turnPitch = 0.0f;
@@ -231,6 +250,7 @@ namespace tonkori::fx::creature
         {
             const std::lock_guard<std::mutex> l (lock);
             if (auto it = frames.find (shownKey); it != frames.end()) last = it->second; else if (last == nullptr && ! frames.empty()) last = frames.begin()->second;
+            if (last != nullptr) last->moved = carried;
             return last;
         }
         juce::Rectangle<int> animalArea() const { return { 60, 40, juce::jmax (10, getWidth() - 120), juce::jmax (10, getHeight() - 80) }; }
@@ -264,7 +284,7 @@ namespace tonkori::fx::creature
         std::atomic<bool> stop { false }, putDown { false }, patient { false };  // putDown: leave the fine work, something is needed at once; patient: nothing has moved for a moment
         int serial = 0, waterShown = 0, frameShownId = 0; std::uint64_t shownKey = 0, keyAsked = 0; float pixelScale = 2.0f;
         Look lookAsked; View viewAsked; juce::Point<int> sizeAsked; bool turningAsked = false; float scaleAsked = 0.0f; double poseSince = 0.0, lastTick = 0.0;
-        juce::Image glow; std::array<int, 9> glowFor {}; int glowOf = 0; bool glowLight = false;
+        juce::Image glow; std::array<int, 12> glowFor {}; int glowOf = 0; bool glowLight = false;
         bool moving = false, goHome = false; int settle = 0;
         juce::RangedAudioParameter* heldParam = nullptr; juce::Point<float> turnFrom; float from = 0.0f, dragged = 0.0f, lastY = 0.0f;
 
@@ -369,24 +389,13 @@ namespace tonkori::fx::creature
             for (int y = 0; y < f.halfH; ++y) for (int x = 0; x < f.halfW; ++x) if (alike ((Part) f.part[(size_t) (y * f.halfW + x)], which)) *d.getPixelPointer (x, y) = 255;
             return im;
         }
-        /** What its own lights do to it, as bright as they are now: one picture, made anew only when they or the pose change. */
+        /** What is laid over it, as it is now: one picture, made anew only when that or the pose changes. */
         void lightUp (const Frame& f)
         {
-            std::array<int, 9> to; for (size_t k = 0; k < 9; ++k) to[k] = juce::jlimit (0, 511, juce::roundToInt (lamp[k] * 255.0f));
-            if (glowOf == f.id && to == glowFor && glowLight == col::lightTheme && glow.isValid()) return;
+            const auto to = laid(); if (glowOf == f.id && to == glowFor && glowLight == col::lightTheme && glow.isValid()) return;
             glowOf = f.id; glowFor = to; glowLight = col::lightTheme;
             if (! glow.isValid() || glow.getWidth() != juce::jmax (1, f.halfW) || glow.getHeight() != juce::jmax (1, f.halfH)) glow = juce::Image (juce::Image::ARGB, juce::jmax (1, f.halfW), juce::jmax (1, f.halfH), true, juce::SoftwareImageType());
-            std::array<juce::PixelARGB, 256> tone; const auto c = lampColour();
-            for (int i = 0; i < 256; ++i)
-            {
-                // (it goes from the light's colour to white as it gets brighter)
-                const float s = 1.0f - std::exp (-2.6f * (float) i / 255.0f), white = s * s * 0.75f; auto one = [&] (juce::uint8 v) { return s * mix ((float) v / 255.0f, 1.0f, white); };
-                const float r = one (c.getRed()), g = one (c.getGreen()), b = one (c.getBlue()), a = juce::jmax (r, g, b) * (glowLight ? 1.0f : 0.92f), top = juce::jmax (a, r, g, b);
-                tone[(size_t) i].setARGB ((juce::uint8) (top * 255.0f), (juce::uint8) (r * 255.0f), (juce::uint8) (g * 255.0f), (juce::uint8) (b * 255.0f));
-            }
-            juce::Image::BitmapData d (glow, juce::Image::BitmapData::writeOnly);
-            for (int y = 0; y < f.halfH; ++y)
-                for (int x = 0; x < f.halfW; ++x) { const auto& l = f.lit[(size_t) (y * f.halfW + x)]; int sum = 0; for (size_t k = 0; k < 9; ++k) sum += l[k] * to[k]; *reinterpret_cast<juce::PixelARGB*> (d.getPixelPointer (x, y)) = tone[(size_t) juce::jmin (255, sum >> 8)]; }
+            juce::Image::BitmapData d (glow, juce::Image::BitmapData::writeOnly); layOn (f, to, d);
         }
 
         //==============================================================================
@@ -454,14 +463,14 @@ namespace tonkori::fx::creature
                 }
             return best;
         }
-        std::vector<int> ways; int waysOf = 0; std::vector<Way> waysNow;
+        std::vector<int> ways; int waysOf = 0; juce::AffineTransform waysAt; std::vector<Way> waysNow;
         void drawLinks (juce::Graphics& g)
         {
             auto f = frameShown();
-            if (f != nullptr && (waysOf != f->id || waysNow.size() != links.size()))
+            if (f != nullptr && (waysOf != f->id || waysNow.size() != links.size() || ! (waysAt == f->moved)))
             {
                 if (ways.size() != links.size()) ways.assign (links.size(), -1);
-                waysOf = f->id; waysNow.assign (links.size(), {}); for (size_t k = 0; k < links.size(); ++k) if (links[k].tie >= 0) { waysNow[k] = wayFor (*f, links[k], ways[k], waysNow); ways[k] = waysNow[k].choice; }
+                waysOf = f->id; waysAt = f->moved; waysNow.assign (links.size(), {}); for (size_t k = 0; k < links.size(); ++k) if (links[k].tie >= 0) { waysNow[k] = wayFor (*f, links[k], ways[k], waysNow); ways[k] = waysNow[k].choice; }
             }
             for (size_t k = 0; k < links.size(); ++k)
             {
@@ -499,23 +508,27 @@ namespace tonkori::fx::creature
             stage.setBounds (getLocalBounds()); stage.links.clear();
             for (int r = 0; r < 2; ++r)
             {
-                static constexpr int knobW = 72, menuW = 148, inside = 6; auto wide = [] (juce::Component* c) { return dynamic_cast<juce::ComboBox*> (c) != nullptr ? menuW : knobW; };
+                static constexpr int knobW = 72, menuW = 148, inside = 6; auto wide = [] (juce::Component* c) { return dynamic_cast<juce::ComboBox*> (c) != nullptr || dynamic_cast<Pair*> (c) != nullptr ? menuW : knobW; };
                 int need = 0; for (auto& grp : rows[r]) { for (auto* c : grp.items) need += wide (c); need += 2 * inside; }
                 const int gap = r == 1 ? 14 : juce::jmax (4, (getWidth() - 24 - need) / juce::jmax (1, (int) rows[r].size() - 1)); int x = 12; const int y = r == 0 ? 8 : getHeight() - TheStage::rowHeight + 4;
                 for (auto& grp : rows[r])
                 {
                     int w = 2 * inside; for (auto* c : grp.items) w += wide (c);
                     int at = x + inside;
-                    for (auto* c : grp.items) { const int cw = wide (c); if (cw == menuW) c->setBounds (at + 3, y + 46, cw - 8, 22); else c->setBounds (at + 1, y + 15, cw - 2, 84); at += cw; }
+                    for (auto* c : grp.items) { const int cw = wide (c); if (dynamic_cast<Pair*> (c) != nullptr) c->setBounds (at + 3, y + 28, cw - 8, 58); else if (cw == menuW) c->setBounds (at + 3, y + 46, cw - 8, 22); else c->setBounds (at + 1, y + 15, cw - 2, 84); at += cw; }
                     stage.links.push_back ({ grp.tie, { x, y, w, TheStage::rowHeight - 12 }, r == 0, grp.title }); x += w + gap;
                 }
             }
-            help.setBounds (getWidth() - 372, getHeight() - 26, 360, 16);
+            help.setBounds (helpAt());
         }
 
         TheStage stage;
 
     protected:
+        /** Two menus, one over the other, in the place of one. */
+        struct Pair : juce::Component { juce::Component *one = nullptr, *two = nullptr; void resized() override { if (one != nullptr) one->setBounds (0, 0, getWidth(), 22); if (two != nullptr) two->setBounds (0, 34, getWidth(), 22); } };
+        juce::Component* pair (juce::Component* one, juce::Component* two) { auto* p = pairs.add (new Pair()); p->one = one; p->two = two; p->addAndMakeVisible (one); p->addAndMakeVisible (two); addAndMakeVisible (p); return p; }
+        virtual juce::Rectangle<int> helpAt() const { return { getWidth() - 372, getHeight() - 26, 360, 16 }; }
         struct Grp { int tie; juce::String title; std::vector<juce::Component*> items; };
         std::vector<Grp> rows[2]; juce::String resting = "Drag a part to set it, the water to turn it";
         juce::Component* knob (const char* id, const char* label) { auto* k = knobs.add (new Knob (proc, id, label)); addAndMakeVisible (k); return k; }
@@ -527,6 +540,6 @@ namespace tonkori::fx::creature
         }
 
     private:
-        Processor& proc; juce::OwnedArray<Knob> knobs; juce::OwnedArray<Choice> menus; juce::Label help;
+        Processor& proc; juce::OwnedArray<Pair> pairs; juce::OwnedArray<Knob> knobs; juce::OwnedArray<Choice> menus; juce::Label help;
     };
 }
