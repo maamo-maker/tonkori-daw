@@ -96,7 +96,7 @@ namespace tonkori::fx::pompilius3d
 
             // ---- the light: from the surface, high and soft; the blue all round; a rim of it from behind
             float deep = 0.0f; const float ne = std::max (0.0f, dot (n, q.toEye)), nl = dot (n, toLamp), seen = lampOn (q.p + even * 0.05f, 0.045f, deep, over > 1 ? hash ((int) (q.p.x * 311.0f), (int) (q.p.y * 311.0f), (int) (q.p.z * 311.0f)) * 6.2832f : 0.4f), shade = seen * smooth (-0.10f, 0.25f, dot (even, toLamp));
-            const V3 lamp = light ? V3 { 1.75f, 1.75f, 1.68f } : V3 { 1.42f, 1.62f, 1.62f }, skyC = light ? V3 { 0.74f, 0.86f, 0.95f } : V3 { 0.28f, 0.56f, 0.80f }, below = light ? V3 { 0.46f, 0.56f, 0.66f } : V3 { 0.10f, 0.22f, 0.36f }, rim = light ? V3 { 0.75f, 0.90f, 1.0f } : V3 { 0.42f, 0.95f, 1.25f };
+            const V3 lamp = light ? V3 { 1.75f, 1.75f, 1.68f } : V3 { 1.42f, 1.62f, 1.62f }, skyC = light ? V3 { 0.74f, 0.86f, 0.95f } : V3 { 0.28f, 0.56f, 0.80f }, below = light ? V3 { 0.62f, 0.70f, 0.78f } : V3 { 0.20f, 0.36f, 0.52f }, rim = light ? V3 { 0.75f, 0.90f, 1.0f } : V3 { 0.42f, 0.95f, 1.25f };
             const V3 all = lamp * (std::max (0.0f, 0.14f + 0.86f * nl) * shade) + mix (below, skyC, 0.5f + 0.5f * n.y) * (0.95f * q.ao); const V3 H = unit (toLamp + q.toEye); const float nh = std::max (0.0f, dot (n, H)), mh = std::max (0.0f, dot (unit (even * 0.6f + n * 0.4f), H));
             const V3 R = n * (2.0f * dot (n, q.toEye)) - q.toEye; const float f0 = 0.030f + 0.75f * std::pow (std::min (0.92f, 1.0f - ne), 5.0f); const V3 sheen = lamp * ((0.050f * std::pow (nh, 40.0f) + 0.95f * std::pow (mh, 520.0f)) * shade) + mix (below, skyC * 1.3f, smooth (-0.5f, 0.7f, R.y)) * f0;
             const float away = clamp01 (0.6f - 0.7f * dot (even, toLamp)), edge = std::pow (1.0f - flat, 3.0f) * smooth (0.0f, 0.10f, flat); V3 total = base * all + base * V3 { std::exp (-0.8f * deep), std::exp (-1.8f * deep), std::exp (-2.0f * deep) } * lamp * (0.32f * thin * away) + sheen * glossy;
@@ -104,7 +104,7 @@ namespace tonkori::fx::pompilius3d
             {
                 // mother of pearl: thin sheets, whose colour goes with how it is looked at and where
                 const float along = fbm (q.p * 1.9f + V3 { 4, 2, 7 }, 3), layers = 0.55f + 1.7f * (1.0f - flat) + 1.5f * along + 0.35f * fbm (q.p * 7.0f, 2); const V3 sky_ = mix (below, skyC * 1.5f, smooth (-0.5f, 0.7f, R.y)) + lamp * (0.55f * std::pow (std::max (0.0f, dot (R, toLamp)), 9.0f) * (0.3f + 0.7f * shade));
-                total = mix (total, total * 0.55f + (film (layers) * 0.62f + V3 { 0.36f, 0.36f, 0.36f }) * sky_ * base, 0.75f * nacre_);
+                total = mix (total, total * 0.55f + (film (layers) * 0.62f + V3 { 0.36f, 0.36f, 0.36f }) * sky_ * base, 0.75f * nacre_); if (! light) total = total * mix (1.0f, 0.50f, inside);         // (dim in the dark, so that its own light is seen)
             }
             total = total + mix (base, V3 { 1, 1, 1 }, 0.35f) * rim * ((mat == Mat::shell && back ? 0.0f : 0.50f) * edge * (inside > 0.0f ? 0.25f : 1.0f));
 

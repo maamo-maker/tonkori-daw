@@ -77,14 +77,14 @@ namespace tonkori::fx::pompilius3d
             as (Mat::rim, Part::chambers, number);
             for (int side = 0; side < 2; ++side) b.surface (3, q2 (18), false, [&, side] (float u, float v, Vertex& q) { const float bow = 0.62f * each * (1.0f - v * v), thick = 0.040f * each * (1.0f + 0.4f * v); q.rest = { v, u, 2.0f }; V3 at = whorl (to + bow - 0.10f * each + thick * (u - 0.5f) * 2.0f, side == 0 ? 0.0f : pi, 0.955f * v, q_); at.z = -0.006f; return at; });
         }
-        as (Mat::wall, Part::chambers, rooms); b.surface (40, 20, false, [&] (float u, float v, Vertex& q) { const float a = pi + u * pi, bow = 0.62f * each * (1.0f - v * v); q.rest = { v, a, 0 }; return whorl (living + bow - 0.10f * each, a, 0.955f * v, q_); });
+        as (Mat::wall, Part::chambers, rooms - 1); b.surface (40, 20, false, [&] (float u, float v, Vertex& q) { const float a = pi + u * pi, bow = 0.62f * each * (1.0f - v * v); q.rest = { v, a, 0 }; return whorl (living + bow - 0.10f * each, a, 0.955f * v, q_); });
         as (Mat::tube, Part::tube);
         b.tube (14, 40 + rooms * 7, { 0, 0, 1 }, [&] (float s) { const float in = living - 0.05f + s * (last - living); V3 at = whorl (in, 0.0f, 0.10f, q_); at.z = 0.010f * reach (in, q_); return at; }, [&] (float s) { const float in = living - 0.05f + s * (last - living), t = (in - living) / each; return reach (in, q_) * (0.017f + 0.007f * std::pow (0.5f + 0.5f * std::cos (2.0f * pi * (t - 0.42f)), 8.0f)); });
         as (Mat::solid, Part::chambers, 40);        // before the first chamber there is only shell
         b.surface (20, 40, false, [&] (float u, float v, Vertex& q) { const float in = last + v * (end - last); q.rest = { u, v, 0 }; V3 at = whorl (in, u < 0.5f ? 0.0f : pi, std::abs (2.0f * u - 1.0f), q_); at.z = -0.002f; return at; });
 
         // (where the spiral begins it closes on itself)
-        { Xf x; x.t = { 0, 0, 0.0f }; const float r = reach (end - 0.6f, q_); b.ball (28, 20, x, { r, r, r * 0.55f }, [] (V3) { return 1.0f; }); }
+        { Xf x; x.t = { 0, 0, 0.0f }; const float r = 0.86f * reach (end - 0.5f, q_); b.ball (28, 20, x, { r, r, r * 0.45f }, [] (V3) { return 1.0f; }); }
 
         // ---- its body, in the chamber it lives in
         as (Mat::head, Part::arms, 1);

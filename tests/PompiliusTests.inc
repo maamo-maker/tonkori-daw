@@ -141,3 +141,5 @@ namespace pompiliustest
         }
     }
 }
+
+#include "PompiliusWindowTests.inc"

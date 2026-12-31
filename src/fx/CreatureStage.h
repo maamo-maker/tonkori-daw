@@ -61,6 +61,8 @@ namespace tonkori::fx::creature
 
         /** The parameter a part is, or nullptr for one that is none. */
         virtual const char* controlFor (Part) const = 0;
+        /** 1: dragged up, its control goes up; -1 where down is more (an animal pulled down to go deeper). */
+        virtual float sense (Part) const { return 1.0f; }
 
         //==============================================================================
         /** Whether what is shown is the finished picture: the fine kind of everything. */
@@ -158,7 +160,7 @@ namespace tonkori::fx::creature
             if (e.originalComponent != this) return;
             if (heldParam != nullptr)
             {
-                dragged += (lastY - e.position.y) / (e.mods.isCommandDown() || e.mods.isCtrlDown() ? 1500.0f : 220.0f); lastY = e.position.y;
+                dragged += sense (held) * (lastY - e.position.y) / (e.mods.isCommandDown() || e.mods.isCtrlDown() ? 1500.0f : 220.0f); lastY = e.position.y;
                 heldParam->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, from + dragged));
                 return;
             }
@@ -533,13 +535,14 @@ namespace tonkori::fx::creature
         std::vector<Grp> rows[2]; juce::String resting = "Drag a part to set it, the water to turn it";
         juce::Component* knob (const char* id, const char* label) { auto* k = knobs.add (new Knob (proc, id, label)); addAndMakeVisible (k); return k; }
         juce::Component* menu (const char* id, const char* tip) { auto* c = menus.add (new Choice (proc, id)); c->setTooltip (tip); addAndMakeVisible (c); return c; }
+        juce::Component* press (const char* id, const char* text, const char* tip) { auto* b = switches.add (new Toggle (proc, id, text)); b->setTooltip (tip); addAndMakeVisible (b); return b; }
         void hint (typename TheStage::Part part)
         {
-            juce::String t = resting; if (auto* id = stage.controlFor (part)) if (auto* p = proc.apvts.getParameter (id)) t = "Drag up or down: " + p->getName (40);
+            juce::String t = resting; if (auto* id = stage.controlFor (part)) if (auto* p = proc.apvts.getParameter (id)) t = (stage.sense (part) < 0.0f ? "Drag down for more: " : "Drag up or down: ") + p->getName (40);
             help.setText (t, juce::dontSendNotification);
         }
 
     private:
-        Processor& proc; juce::OwnedArray<Pair> pairs; juce::OwnedArray<Knob> knobs; juce::OwnedArray<Choice> menus; juce::Label help;
+        Processor& proc; juce::OwnedArray<Pair> pairs; juce::OwnedArray<Knob> knobs; juce::OwnedArray<Choice> menus; juce::OwnedArray<Toggle> switches; juce::Label help;
     };
 }
