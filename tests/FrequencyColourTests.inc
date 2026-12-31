@@ -1,4 +1,4 @@
-// The colours of what is sounding, everywhere sound is shown (group 254). The owner, 30 Dec: "add in comparisonics in everything
+// The colours of what is sounding, everywhere sound is shown (group 255). The owner, 30 Dec: "add in comparisonics in everything
 // relevant in the Tonkori application this includes plugins etc...". One palette (ui/FrequencyColour.h): here every plug-in's window
 // is drawn twice from the same moment, with the colours and without; what differs is where they are, and there they must run as the
 // pitches do. Then the parts whose colours move: a level's history, a goniometer, the meter bridge, a space.
@@ -65,7 +65,11 @@ namespace frequencycolourtest
                     if (e.info.id == "eq.match") { fx::matchEqCapture (*p, 0); everyplugintest::play (*p, 1.1); fx::matchEqCapture (*p, 1); everyplugintest::play (*p, 1.1); fx::matchEqCapture (*p, -1); fx::matchEqWait (*p, 8000); }
                     if (e.info.id == "fx.space") fx::spaceWaitForTest (*p, 8000);
                     std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditorIfNeeded()); if (ed == nullptr) continue; ed->setTopLeftPosition (30, 30); ed->addToDesktop (0); ed->setVisible (true); ++windows;
-                    for (int k = 0; k < 8; ++k) { everyplugintest::play (*p, 0.2); juce::MessageManager::getInstance()->runDispatchLoopUntil (50); }
+                    // (a history until it holds forty moments, however long the machine takes: half a second of it was three columns here and
+                    // none on a busy Mac, 31 Dec. TONKORI_EVERY_WAIT makes this machine as slow)
+                    static const int wait = juce::jmax (1, juce::SystemStats::getEnvironmentVariable ("TONKORI_EVERY_WAIT", "50").getIntValue()); fx::HistoryView* history = nullptr; every (*ed, [&] (juce::Component& c) { if (auto* h = dynamic_cast<fx::HistoryView*> (&c); h != nullptr && h->isShowing()) history = h; });
+                    const auto until = juce::Time::getMillisecondCounter() + 30000;
+                    for (int k = 0; k < 8 || (history != nullptr && history->moments() < 40 && juce::Time::getMillisecondCounter() < until); ++k) { everyplugintest::play (*p, 0.2); juce::MessageManager::getInstance()->runDispatchLoopUntil (wait); }
                     // the same moment, with and without
                     const auto on = shot (*ed, true), off = shot (*ed, false); std::vector<juce::Component*> all; every (*ed, [&] (juce::Component& c) { if (c.isShowing() && ! c.getBounds().isEmpty()) all.push_back (&c); });
                     auto place = [&] (juce::Component* c) { return ed->getLocalArea (c, c->getLocalBounds()); };
@@ -82,7 +86,7 @@ namespace frequencycolourtest
                         juce::String best = "nothing in colour"; for (auto& [c, k] : parts) if (dynamic_cast<fx::HistoryView*> (c) == nullptr) { const auto r = rises (k); if (r.isEmpty()) { best = {}; break; } best = r; }
                         if (best.isNotEmpty()) wrong.add (name + ": " + best);
                     }
-                    if (moving.contains (e.info.id)) { bool ok = false; for (auto& [c, k] : parts) ok = ok || (! k.at.empty() && (e.info.id == "fx.space" || dynamic_cast<fx::HistoryView*> (c) != nullptr)); if (! ok) wrong.add (name + ": its history has no colour"); }
+                    if (moving.contains (e.info.id)) { bool ok = false; for (auto& [c, k] : parts) ok = ok || (k.at.size() >= 8 && (e.info.id == "fx.space" || dynamic_cast<fx::HistoryView*> (c) != nullptr)); if (! ok) wrong.add (name + ": its history has no colour"); }
                     if (other.contains (e.info.id)) { int columnsSeen = 0; for (auto& [c, k] : parts) columnsSeen = std::max (columnsSeen, (int) k.at.size()); if (columnsSeen < 40) wrong.add (name + ": only " + juce::String (columnsSeen) + " columns of colour"); }
                     if (trace.contains (e.info.id)) { bool ok = false; for (auto& [c, k] : parts) ok = ok || dynamic_cast<fx::Goniometer*> (c) != nullptr; if (! ok) wrong.add (name + ": its trace has no colour"); }
                     p->editorBeingDeleted (ed.get()); ed = nullptr;
@@ -110,14 +114,15 @@ namespace frequencycolourtest
 
         // ===== a level's history: a low note, then a high one, then nothing
         {
-            double now = 1.0; fx::DynMeters::Snapshot s; s.in = s.out = -10.0f; fx::HistoryView h ([&] { return s; }, [&] { return now; }); h.setSize (480, 120); h.addToDesktop (0); h.setVisible (true); auto run = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
-            run (1500); now = 5.0; run (1500); now = -1.0; run (1000);
+            double now = 1.0; int ticks = 0; fx::DynMeters::Snapshot s; s.in = s.out = -10.0f; fx::HistoryView h ([&] { ++ticks; return s; }, [&] { return now; }); h.setSize (480, 120); h.addToDesktop (0); h.setVisible (true); // (so many moments of it, however long the machine takes: a busy Mac drew a third of what was asked for in a second)
+            auto run = [&] (int moments) { const int to = ticks + moments; for (const auto end = juce::Time::getMillisecondCounter() + 30000; ticks < to && juce::Time::getMillisecondCounter() < end;) juce::MessageManager::getInstance()->runDispatchLoopUntil (20); };
+            run (45); now = 5.0; run (45); now = -1.0; run (30);
             const auto on = shot (h, true), off = shot (h, false); const auto k = columns (on, off, h.getLocalBounds()); int low = 0, high = 0; bool order = true; for (auto& [x, v] : k.at) { if (std::abs (v - 1.0) < 0.4) { ++low; order = order && high == 0; } else if (std::abs (v - 5.0) < 0.4) ++high; }
             const bool quiet = k.at.empty() || k.at.back().first < 470;
             // what is taken away, in Dynamics: a red edge under a dimmed part, and none where nothing is
-            s.gr = -10.0f; run (700); int red = 0; { const auto im = shot (h, true); for (int x = 474; x < 479; ++x) for (int y = 50; y < 70; ++y) { const auto c = im.getPixelAt (x, y); red += c.getSaturation() > 0.5f && c.getBrightness() > 0.5f; } }
+            s.gr = -10.0f; run (20); int red = 0; { const auto im = shot (h, true); for (int x = 474; x < 479; ++x) for (int y = 50; y < 70; ++y) { const auto c = im.getPixelAt (x, y); red += c.getSaturation() > 0.5f && c.getBrightness() > 0.5f; } }
             check (red >= 4, "Frequency colours: over them, gain reduction has a red edge, where there is some (" + juce::String (red) + " pixels at 10 of 20 dB)");
-            check (low > 4 && high > 4 && order && quiet, "Frequency colours: a level's history keeps each moment's own (" + juce::String (low) + " columns of the low note, then " + juce::String (high) + " of the high one, and none for silence)");
+            check (low > 10 && high > 10 && order && quiet, "Frequency colours: a level's history keeps each moment's own (" + juce::String (low) + " columns of the low note, then " + juce::String (high) + " of the high one, and none for silence)");
         }
 
         // ===== the goniometers and the meter bridge
