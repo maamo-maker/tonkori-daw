@@ -627,6 +627,9 @@ namespace tonkori::power
             for (auto* t : te::getAudioTracks (edit))
             {
                 if (! isFrozen (*t)) continue;
+                // (its own plug-ins have just changed, as when something sends into it: it is about to be frozen again with what they
+                // are now. To unfreeze it here first was to lose the freeze, whenever this check came before that)
+                if (pendingChains.contains (t->itemID)) continue;
                 if (! routing::isBus (*t) && ! t->state.hasProperty (freezeWithProp))
                 {
                     // frozen by itself: if something plays into it now, its file doesn't hold that
