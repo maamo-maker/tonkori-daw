@@ -1340,7 +1340,8 @@ private:
                if (out.getChildFile ("FM OMF Media").exists()) return juce::String ("media left beside an embedded OMF");
                return juce::String();
            }, 8000);
-        S ("Import OMF (the one just exported, embedded media)", [this]
+        // (its media are unpacked on a thread: one slow Mac in twenty-odd runs was not done in six seconds)
+        SP ("Import OMF (the one just exported, embedded media)", [this]
            {
                tracksBefore = tracks().size();
                answer (out.getChildFile ("FM OMF.omf"));
@@ -1353,7 +1354,7 @@ private:
                const auto media = current().getParentDirectory().getChildFile ("FM OMF (OMF media)");
                if (media.findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty()) return juce::String ("the embedded media wasn't extracted");
                return juce::String();
-           }, 6000);
+           }, 6000, 30000);
         // Interchange (lane C): each list exported with its media and imported back; the AAF for Media Composer; the mix as MXF
         auto listStep = [this] (const juce::String& what, juce::CommandID cmd, const juce::String& fileName)
         {

@@ -139,6 +139,9 @@ namespace tonkori::fx
         /** region: which region of pitch carries the sound now (SpectrumTap::region), for its colour in the picture. */
         explicit HistoryView (std::function<DynMeters::Snapshot()> src, std::function<double()> region = {}) : source (std::move (src)), regionNow (std::move (region)) { startTimerHz (30); }
 
+        /** How many moments it holds (30 a second, on a machine that keeps up). */
+        int moments() const { return (int) hist.size(); }
+
         float grRange = 20.0f;   // dB shown for the gain reduction
 
         void paint (juce::Graphics& g) override
