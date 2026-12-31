@@ -48,14 +48,20 @@ double trCursor() { return mc.insertMarker().inSeconds(); }
 static bool trNear (double a, double b, double by = 0.002) { return std::abs (a - b) <= by; }
 static juce::String trS (double s) { return juce::String (s, 3) + " s"; }
 
-/** Presses Play and says where it started: the position a moment later, less the moment. */
+/** Presses Play and says where it started: the engine's own record of it, and where the playhead is a moment later has to agree with
+    that. (Until 30 Dec it was the position a moment later, less the time since the press: on a slow Mac the sixth of a second before
+    the first sound was taken for a start that much too early.) How long it took to begin is said, and is a fault when long. */
 double trPlayedFrom()
 {
-    const double t0 = juce::Time::getMillisecondCounterHiRes();
+    const double pressed = juce::Time::getMillisecondCounterHiRes();
     invoke (Cmd::playStop);
-    double p = pos(), t = t0;
-    for (int i = 0; i < 60; ++i) { toolsPump (10); p = pos(); t = juce::Time::getMillisecondCounterHiRes(); if (isPlaying() && i > 25) break; }
-    return p - (t - t0) * 0.001;
+    double p = pos(), since = 0.0;
+    for (int i = 0; i < 60; ++i) { toolsPump (10); p = pos(); since = (juce::Time::getMillisecondCounterHiRes() - pressed) * 0.001; if (isPlaying() && i > 25) break; }
+    if (! isPlaying()) { trNotes.add ("Play did not begin"); return p; }
+    const double from = edit()->getTransport().getTimeWhenStarted().inSeconds(), late = since - (p - from);
+    log ("        from " + trS (from) + ", " + juce::String (juce::roundToInt (1000.0 * late)) + " ms after the press");
+    if (late < -0.05 || late > 0.6) trNotes.add ("started at " + trS (from) + " and " + trS (since) + " after the press it was at " + trS (p));
+    return from;
 }
 
 void buildTransportScript()
