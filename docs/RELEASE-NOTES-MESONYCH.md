@@ -41,7 +41,8 @@ It starts from Pallium's branch (#128), so this pull request holds #127's and #1
 On the Linux test bench, before this pull request:
 - Group 278: 35 checks, all pass. It holds the picture to the same bytes each time, every part under the pointer, one gesture for each drag, and words that read at 6.3 to 1 or better in all 8 colour schemes.
 - Group 277 (Pallium), which shares the stage, all pass. Groups 115 (presets), 199 (every control moved while playing) and 224 (reset): all pass. The manual's own check: 0 faults.
-- @ASAN@
+- Groups 250 and 251, new on the main line, over every plug-in: no word cut, covered or faint in Mesonych's window, Bypass silent and without a click, and all 25 of its controls change what is heard.
+- The memory and undefined-behaviour checkers over group 278: all pass, no report. The sound engine alone, 300 runs of random settings, notes, block sizes and rates up to 384 kHz: always finite, and silent once it is told to be; 60 of them under the checkers: no report. The thread checker over the window: nothing in its own code; five reports inside the toolkit's own thread shutdown, which its other threads give too.
 - Cost of the sound: 2.7 % of one core of the test bench at 48 kHz, driven hard.
 - Cost of the picture: a second or two for the finished one after the window opens.
 
