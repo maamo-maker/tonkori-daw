@@ -1,11 +1,8 @@
 #pragma once
 
-#include <algorithm>
+#include "CreatureStudio.h"
 #include <array>
-#include <cmath>
-#include <cstdint>
 #include <functional>
-#include <vector>
 
 /*  The mantis shrimp itself, in three dimensions: Squilla's window is this animal. Standard C++ only, no JUCE.
 
@@ -20,44 +17,7 @@
 
 namespace tonkori::fx::squilla3d
 {
-    constexpr float pi = 3.14159265358979f;
-
-    struct V3
-    {
-        float x = 0, y = 0, z = 0;
-        V3 operator+ (V3 o) const noexcept { return { x + o.x, y + o.y, z + o.z }; }
-        V3 operator- (V3 o) const noexcept { return { x - o.x, y - o.y, z - o.z }; }
-        V3 operator* (float k) const noexcept { return { x * k, y * k, z * k }; }
-        V3 operator* (V3 o) const noexcept { return { x * o.x, y * o.y, z * o.z }; }
-        V3 operator-() const noexcept { return { -x, -y, -z }; }
-    };
-    inline float dot (V3 a, V3 b) noexcept { return a.x * b.x + a.y * b.y + a.z * b.z; }
-    inline V3 cross (V3 a, V3 b) noexcept { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
-    inline float length (V3 a) noexcept { return std::sqrt (dot (a, a)); }
-    inline V3 unit (V3 a) noexcept { const float l = length (a); return l > 1.0e-12f ? a * (1.0f / l) : V3 { 0, 1, 0 }; }
-    inline float clamp01 (float v) noexcept { return v < 0 ? 0.0f : (v > 1 ? 1.0f : v); }
-    inline float mix (float a, float b, float t) noexcept { return a + (b - a) * t; }
-    inline V3 mix (V3 a, V3 b, float t) noexcept { return a + (b - a) * t; }
-    inline float smooth (float a, float b, float x) noexcept { const float t = clamp01 ((x - a) / (b - a)); return t * t * (3.0f - 2.0f * t); }
-
-    /** A rotation (its three columns) and a move. */
-    struct Xf
-    {
-        V3 cx { 1, 0, 0 }, cy { 0, 1, 0 }, cz { 0, 0, 1 }, t;
-        V3 dir (V3 v) const noexcept { return cx * v.x + cy * v.y + cz * v.z; }
-        V3 point (V3 v) const noexcept { return dir (v) + t; }
-        Xf operator* (const Xf& o) const noexcept { return { dir (o.cx), dir (o.cy), dir (o.cz), point (o.t) }; }
-        /** A turn of this many radians about an axis through a point. */
-        static Xf about (V3 centre, V3 axis, float a) noexcept
-        {
-            const V3 u = unit (axis);
-            const float c = std::cos (a), s = std::sin (a);
-            auto turn = [&] (V3 v) { return v * c + cross (u, v) * s + u * (dot (u, v) * (1.0f - c)); };
-            Xf m { turn ({ 1, 0, 0 }), turn ({ 0, 1, 0 }), turn ({ 0, 0, 1 }), {} };
-            m.t = centre - m.dir (centre);
-            return m;
-        }
-    };
+    using namespace creature;
 
     /** What a surface is made of: the renderer has a colour and a finish for each. */
     enum class Mat : std::uint8_t
@@ -93,6 +53,8 @@ namespace tonkori::fx::squilla3d
         std::vector<Tri> t;
         /** Where each piece's vertices and triangles begin (the next one's begin where it ends). */
         std::array<std::uint32_t, pieces + 1> firstVert {}, firstTri {};
+        /** On each eye, two places either side of its band. */
+        std::array<std::array<std::uint32_t, 2>, 2> eyeAcross {};
     };
 
     /** How the animal stands: everything that moves. */
@@ -135,8 +97,10 @@ namespace tonkori::fx::squilla3d
         template <typename Fn>
         void surface (int nu, int nv, Mat mat, Part part, Fn&& fn, bool wrap = true)
         {
+            nu = std::max (nu, (int) ((float) nu * fine + 0.5f)); nv = std::max (nv, (int) ((float) nv * fine + 0.5f));
             const auto base = (std::uint32_t) mesh.v.size();
             const size_t firstT = mesh.t.size();
+            lastBase = base; lastAcross = nu; lastAlong = nv;
             for (int j = 0; j <= nv; ++j)
                 for (int i = 0; i <= nu; ++i)
                 {
@@ -195,6 +159,9 @@ namespace tonkori::fx::squilla3d
         }
 
         std::uint8_t index = 0;             // given to the triangles made from here on
+        float fine = 1.5f;                  // how much finer than asked every surface is made
+        /** A vertex of the surface made last. */
+        std::uint32_t lastVertex (float u, float v) const noexcept { return lastBase + (std::uint32_t) ((int) (v * (float) lastAlong + 0.5f) * (lastAcross + 1) + (int) (u * (float) lastAcross + 0.5f)); }
 
         /** A round limb along a line: line (v) its middle, wide (v) and deep (v) its half sizes, side the way it is wide. */
         template <typename Line, typename Wide, typename Deep>
@@ -261,8 +228,9 @@ namespace tonkori::fx::squilla3d
             }, false);
         }
 
-    private:
         Mesh& mesh;
+    private:
+        std::uint32_t lastBase = 0; int lastAcross = 1, lastAlong = 1;
     };
 
     //==============================================================================
@@ -449,12 +417,14 @@ namespace tonkori::fx::squilla3d
     {
         const V3 root { Joints::eye.x, Joints::eye.y, side * -Joints::eye.z };
         const V3 out = unit (V3 { 0.46f, 0.72f, side * 0.50f });
-        const V3 neck = root + out * 0.40f, centre = root + out * 0.60f;
+        const V3 neck = root + out * 0.42f, centre = root + out * 0.70f;
         b.limb (22, 14, Mat::stalk, Part::eyes, { 1, 0, 0 }, [=] (float v) { return mix (root - out * 0.10f, neck, v); },
-                [] (float v) { return mix (0.115f, 0.20f, smooth (0.2f, 1.0f, v)); }, [] (float v) { return mix (0.115f, 0.20f, smooth (0.2f, 1.0f, v)); });
-        // the cornea: wider than tall, its band across the middle (the renderer draws it from the place on the surface)
+                [] (float v) { return mix (0.13f, 0.25f, smooth (0.2f, 1.0f, v)); }, [] (float v) { return mix (0.13f, 0.25f, smooth (0.2f, 1.0f, v)); });
+        // the cornea: wider than tall, its band across the middle (the renderer draws it from the place on the surface). The
+        // eyes are larger than life: it is a friendly one
         const V3 wide = unit (V3 { 0.62f, -0.46f, -side * 0.40f });
-        b.ball (56, 40, Mat::cornea, Part::eyes, centre, out, wide, 0.262f, 0.300f, 0.345f);
+        b.ball (56, 40, Mat::cornea, Part::eyes, centre, out, wide, 0.375f, 0.415f, 0.460f);
+        b.mesh.eyeAcross[side < 0 ? 0 : 1] = { b.lastVertex (0.25f, 0.5f), b.lastVertex (0.75f, 0.5f) };
     }
 
     /** The striking limb's upper arm: fixed at the hip; it lifts a little as the spring fills. */
@@ -539,10 +509,10 @@ namespace tonkori::fx::squilla3d
     }
 
     /** The whole animal. About a tenth of a second's work, done once. */
-    inline Mesh build (bool spearer)
+    inline Mesh build (bool spearer, float fine = 1.5f)
     {
         Mesh m;
-        Builder b (m);
+        Builder b (m); b.fine = fine;
         auto begin = [&] (Piece p) { m.firstVert[(size_t) p] = (std::uint32_t) m.v.size(); m.firstTri[(size_t) p] = (std::uint32_t) m.t.size(); };
         begin (body);          buildBody (b);
         begin (eyeLeft);       buildEye (b, -1.0f);

@@ -1,0 +1,275 @@
+{
+ "plugin": "fx.pompilius",
+ "format": 1,
+ "presets": [
+  {
+   "name": "The Shell",
+   "category": "Starting Points",
+   "description": "Twenty-four chambers, each larger than the last by 4 to 3. The small ones ring as notes and the large ones answer as echoes.",
+   "basis": "A nautilus shell widens by about 4 to 3 with each quarter turn (Falbo, College Math. J. 2005); Tonkori's original set",
+   "tags": [
+    "start",
+    "room"
+   ],
+   "values": {
+    "ratio": 1.333,
+    "chambers": 24,
+    "first": 96,
+    "ring": 3,
+    "pearl": 65,
+    "wind": 80,
+    "room": 45
+   }
+  },
+  {
+   "name": "Small Shell, Close By",
+   "category": "Starting Points",
+   "description": "Only the small chambers: a ring round the sound, gone in half a second.",
+   "basis": "A nautilus shell widens by about 4 to 3 with each quarter turn (Falbo, College Math. J. 2005); Tonkori's original set",
+   "tags": [
+    "start",
+    "short"
+   ],
+   "values": {
+    "chambers": 10,
+    "first": 96,
+    "ring": 0.6,
+    "pearl": 70,
+    "wind": 60,
+    "room": 35
+   }
+  },
+  {
+   "name": "Voice, and Then the Room",
+   "category": "Vocals",
+   "description": "The room holds back while the voice sings and comes out in its pauses. Hood is how far it holds back.",
+   "basis": "A nautilus shell widens by about 4 to 3 with each quarter turn (Falbo, College Math. J. 2005); Tonkori's original set",
+   "tags": [
+    "lead",
+    "hood"
+   ],
+   "values": {
+    "chambers": 26,
+    "first": 100,
+    "ring": 1.8,
+    "pearl": 45,
+    "hood": 80,
+    "wind": 90,
+    "room": 45
+   }
+  },
+  {
+   "name": "Falls on the One",
+   "category": "Drums",
+   "description": "Every two bars the whole room is crushed and lands on the bar, then grows again.",
+   "basis": "A living nautilus shell holds to about 800 m, then gives way at once (Kanie et al., Paleobiology 1980); Tonkori's original set",
+   "tags": [
+    "collapse",
+    "bars"
+   ],
+   "values": {
+    "when": 2,
+    "crush": 0.9,
+    "grow": 1.2,
+    "ring": 6,
+    "pearl": 70,
+    "room": 55
+   }
+  },
+  {
+   "name": "Snare Winds Outward",
+   "category": "Drums",
+   "description": "Each hit goes round the spiral from the smallest chamber to the largest. Listen in stereo.",
+   "basis": "A nautilus shell widens by about 4 to 3 with each quarter turn (Falbo, College Math. J. 2005); Tonkori's original set",
+   "tags": [
+    "wide",
+    "spiral"
+   ],
+   "values": {
+    "first": 91,
+    "chambers": 22,
+    "ring": 2,
+    "pearl": 60,
+    "wind": 100,
+    "tilt": 20,
+    "room": 50
+   }
+  },
+  {
+   "name": "A Hard Hit Breaks It",
+   "category": "Drums",
+   "description": "Soft hits fill the shell. A loud one crushes it, and it grows again.",
+   "basis": "A living nautilus shell holds to about 800 m, then gives way at once (Kanie et al., Paleobiology 1980); Tonkori's original set",
+   "tags": [
+    "collapse",
+    "hits"
+   ],
+   "values": {
+    "when": 5,
+    "crush": 0.25,
+    "grow": 0.8,
+    "ring": 5,
+    "pearl": 65,
+    "room": 60
+   }
+  },
+  {
+   "name": "Bass, Large Rooms Only",
+   "category": "Bass",
+   "description": "Only the large chambers answer, dark and short, so the notes themselves stay clean.",
+   "basis": "A nautilus shell widens by about 4 to 3 with each quarter turn (Falbo, College Math. J. 2005); Tonkori's original set",
+   "tags": [
+    "low",
+    "dark"
+   ],
+   "values": {
+    "tilt": 75,
+    "chambers": 24,
+    "first": 96,
+    "ring": 1.4,
+    "pearl": 30,
+    "wind": 45,
+    "room": 28
+   }
+  },
+  {
+   "name": "Strings Tuned in Fourths",
+   "category": "Guitars",
+   "description": "Eight small chambers a perfect fourth apart ring along with what you play. Smallest sets the top note.",
+   "basis": "A nautilus shell widens by about 4 to 3 with each quarter turn (Falbo, College Math. J. 2005); Tonkori's original set",
+   "tags": [
+    "notes",
+    "ring"
+   ],
+   "values": {
+    "ratio": 1.333,
+    "chambers": 8,
+    "first": 88,
+    "ring": 9,
+    "pearl": 80,
+    "tilt": -40,
+    "wind": 70,
+    "room": 40
+   }
+  },
+  {
+   "name": "Slow Thirds",
+   "category": "Keys & Synths",
+   "description": "Chambers a major third apart, ringing for twelve seconds, that sway a little.",
+   "basis": "A nautilus shell widens by about 4 to 3 with each quarter turn (Falbo, College Math. J. 2005); Tonkori's original set",
+   "tags": [
+    "long",
+    "notes"
+   ],
+   "values": {
+    "ratio": 1.25,
+    "chambers": 28,
+    "first": 91,
+    "ring": 12,
+    "pearl": 80,
+    "drift": 35,
+    "wind": 100,
+    "room": 50
+   }
+  },
+  {
+   "name": "Pearl Hall",
+   "category": "Strings & Orchestral",
+   "description": "Thirty chambers, close together and bright: a hall with no walls you could point to.",
+   "basis": "A nautilus shell widens by about 4 to 3 with each quarter turn (Falbo, College Math. J. 2005); Tonkori's original set",
+   "tags": [
+    "hall",
+    "wide"
+   ],
+   "values": {
+    "ratio": 1.27,
+    "chambers": 30,
+    "first": 103,
+    "ring": 4,
+    "pearl": 72,
+    "drift": 18,
+    "wind": 90,
+    "room": 32
+   }
+  },
+  {
+   "name": "Shell on a Send",
+   "category": "Buses & Groups",
+   "description": "The shell alone, without the sound itself. Put it on a bus and send the tracks there.",
+   "basis": "A nautilus shell widens by about 4 to 3 with each quarter turn (Falbo, College Math. J. 2005); Tonkori's original set",
+   "tags": [
+    "send",
+    "room"
+   ],
+   "values": {
+    "body": 0,
+    "room": 100,
+    "chambers": 28,
+    "first": 100,
+    "ring": 5,
+    "pearl": 62,
+    "wind": 100
+   }
+  },
+  {
+   "name": "Dialogue in the Next Room",
+   "category": "Post & Dialogue",
+   "description": "A dark, short room with its large chambers full, and less of the voice itself.",
+   "basis": "A nautilus floats by the liquid in its chambers, moved by a thin tube (Denton and Gilpin-Brown, 1966); Tonkori's original set",
+   "tags": [
+    "dark",
+    "distance"
+   ],
+   "values": {
+    "chambers": 20,
+    "first": 96,
+    "ring": 0.7,
+    "pearl": 18,
+    "liquid": 55,
+    "wind": 25,
+    "room": 75,
+    "body": 40
+   }
+  },
+  {
+   "name": "Going Under",
+   "category": "Creative",
+   "description": "Deep, half full and dark. Automate Depth down to 800 m, where it gives way.",
+   "basis": "A living nautilus shell holds to about 800 m, then gives way at once (Kanie et al., Paleobiology 1980); Tonkori's original set",
+   "tags": [
+    "deep",
+    "automate"
+   ],
+   "values": {
+    "depth": 640,
+    "liquid": 45,
+    "tube": 10,
+    "ring": 7,
+    "pearl": 50,
+    "drift": 40,
+    "room": 65,
+    "body": 80
+   }
+  },
+  {
+   "name": "Crushed Before Every Bar",
+   "category": "Creative",
+   "description": "The room rises in pitch, falls in on itself at the end of each bar, and leaves nothing on the one.",
+   "basis": "A living nautilus shell holds to about 800 m, then gives way at once (Kanie et al., Paleobiology 1980); Tonkori's original set",
+   "tags": [
+    "collapse",
+    "bars"
+   ],
+   "values": {
+    "when": 1,
+    "crush": 1.1,
+    "grow": 0.35,
+    "ring": 14,
+    "pearl": 78,
+    "wind": 100,
+    "room": 70,
+    "body": 85
+   }
+  }
+ ]
+}

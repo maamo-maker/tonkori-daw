@@ -15,6 +15,7 @@
 #include "../src/fx/SquillaPanel.h"
 #include <set>
 #include "../src/ui/Theme.h"
+#include <thread>
 
 namespace squillawindowtest
 {
@@ -80,7 +81,7 @@ namespace squillawindowtest
             juce::StringArray bad;
             for (bool spearer : { false, true })
             {
-                const auto& m = s3::meshFor (spearer);
+                const auto& m = *s3::meshFor (spearer);
                 const juce::String who = spearer ? "Spearer: " : "Smasher: ";
                 int odd = 0, bent = 0; float low = 9.0f, left = 0.0f, right = 0.0f, dark = 1.0f;
                 for (auto& v : m.v)
@@ -96,7 +97,7 @@ namespace squillawindowtest
                 if (std::abs (left + right) > 0.001f) bad.add (who + "left and right differ");
                 if (partsThere.size() != 11) bad.add (who + juce::String ((int) partsThere.size()) + " parts of 11");
                 if (dark > 0.3f) bad.add (who + "nothing is hidden from the sky (" + juce::String (dark, 2) + ")");
-                if (m.t.size() < 80000 || m.t.size() > 200000) bad.add (who + juce::String ((int) m.t.size()) + " triangles");
+                if (m.t.size() < 200000 || m.t.size() > 400000) bad.add (who + juce::String ((int) m.t.size()) + " triangles");
             }
             check (bad.isEmpty(), "Squilla's animal: the model is sound, for a Smasher and a Spearer: every place finite, every normal one long, all 11 parts, left like right, none of it under the sand"
                                       + (bad.isEmpty() ? juce::String() : " (not: " + bad.joinIntoString ("; ") + ")"));
@@ -108,6 +109,10 @@ namespace squillawindowtest
         const auto schemeWas = [] { juce::String n; for (auto& p : tonkori::ui::palettes()) if (p.bg == tonkori::ui::colours::bg.getARGB()) n = p.name; return n.isEmpty() ? juce::String ("Ink") : n; }();
         auto scheme = [&] (const juce::String& name) { if (auto* p = tonkori::ui::findPalette (name)) tonkori::ui::applyPalette (*p); laf.refreshColours(); };
         scheme ("Ink");
+
+        // (the sea floor in two passes here: what is tested is the same)
+        struct Few { int n = s3::floorPasses().exchange (2); ~Few() { s3::floorPasses() = n; } } few;
+        auto floorThere = s3::seaForAll();
 
         // ===== the picture
         {
@@ -142,7 +147,7 @@ namespace squillawindowtest
                        + juce::String (juce::roundToInt (100.0 * red (deep) / red (home))) + " % of it left)");
 
             // smooth: along the outline of the tail's fringe there are points between hair and water, not only the one or the other
-            s3::Renderer r (s3::meshFor (false));
+            s3::Renderer r (*s3::meshFor (false)); r.sea = floorThere;
             s3::View v; v.zoom = 3.4f;
             r.setView (v, 640, 380);
             r.setPose ({}, s3::everything); r.project (s3::everything);
@@ -155,6 +160,36 @@ namespace squillawindowtest
             for (auto c : a.argb) { const auto cover = c >> 24; if (cover == 255) ++solid; else if (cover > 0) ++part; }
             check (a.argb == b.argb && a.part == b.part && solid > 20000 && part > solid / 40,
                    "Squilla's picture: the same to the byte each time, and its edges and hairs are smooth (" + juce::String (part) + " points partly covered beside " + juce::String (solid) + " covered)");
+        }
+
+        // ===== the sea floor
+        {
+            s3::View v; v.zoom = 3.36f; s3::SeaFloor f; f.sea = floorThere;
+            auto drawn = [&] (int passes) { f.begin (v, 480, 290, {}, false); for (int k = 0; k < passes; ++k) f.pass(); tonkori::fx::creature::Canvas c; f.settle (c); return c; };
+            const auto a = drawn (2), b = drawn (2);
+            // a pass put down half way and taken up again is the same pass
+            std::atomic<bool> halt { false }; f.begin (v, 480, 290, {}, false); f.stop = &halt;
+            std::thread hand ([&] { for (int k = 0; k < 40; ++k) { juce::Thread::sleep (3); halt = true; juce::Thread::sleep (1); halt = false; } });
+            while (f.passes() < 2) f.pass();
+            hand.join(); f.stop = nullptr;
+            tonkori::fx::creature::Canvas c; f.settle (c);
+            auto alike = [] (const auto& p, const auto& q) { for (size_t i = 0; i < p.c.size(); ++i) if (p.c[i].x != q.c[i].x || p.c[i].y != q.c[i].y || p.c[i].z != q.c[i].z) return false; return p.c.size() == q.c.size(); };
+            int odd = 0; double sum = 0; for (auto& q : a.c) { if (! (std::isfinite (q.x) && std::isfinite (q.y) && std::isfinite (q.z)) || q.x < 0 || q.y < 0 || q.z < 0) ++odd; sum += q.x + q.y + q.z; }
+            double even = 0; for (auto q : floorThere->net.t) even += q; even /= (double) floorThere->net.t.size();
+            check (alike (a, b) && alike (a, c) && odd == 0 && sum > 1000.0 && std::abs (even - 1.0) < 0.06, "Squilla's sea floor: the same to the bit each time, also when a pass is put down half way and taken up again; the net of light gives back the light it gathers (" + juce::String (even, 3) + " of it)");
+        }
+
+        // ===== quick first, then fine
+        {
+            Window w; const bool wasFine = w.stage->waitForPicture (30000);
+            const int bodies = w.stage->bodiesDrawn();
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            w.stage->turnTo (0.3f, 0.05f);
+            while (w.stage->bodiesDrawn() == bodies && juce::Time::getMillisecondCounterHiRes() - t0 < 20000.0) juce::Thread::sleep (2);
+            const double took = juce::Time::getMillisecondCounterHiRes() - t0;
+            const bool rough = ! w.stage->finished();
+            for (int k = 0; k < 12; ++k) w.stage->step (0.033);                              // the hand rests
+            check (wasFine && rough && w.stage->waitForPicture (30000) && took < 2500.0, "Squilla's window: turned, it follows the hand with a quick picture (" + juce::String (juce::roundToInt (took)) + " ms), and draws the fine one when the hand rests");
         }
 
         // ===== the hands
@@ -253,8 +288,8 @@ namespace squillawindowtest
             beats (3);
             const int arms = w.stage->armsDrawn(), bodies = w.stage->bodiesDrawn();
             beats (12);
-            check (w.stage->armsDrawn() == arms && w.stage->bodiesDrawn() == bodies && bodies == 1 && arms <= 44,
-                   "Squilla's window: three hits draw the arms in every place they go (" + juce::String (arms) + " small pictures); twelve more draw none, and the body is drawn once ("
+            check (w.stage->armsDrawn() == arms && w.stage->bodiesDrawn() == bodies && bodies == 2 && arms <= 88,
+                   "Squilla's window: three hits draw the arms in every place they go (" + juce::String (arms) + " small pictures); twelve more draw none, and the body is drawn twice, quickly and finely ("
                        + juce::String (w.stage->bodiesDrawn()) + ")");
         }
 
@@ -291,20 +326,21 @@ namespace squillawindowtest
                                         + juce::String (worst, 1) + " to 1, " + where + "; 4.5 asked)" + (faint.isEmpty() ? juce::String() : " (not: " + faint.joinIntoString ("; ").substring (0, 300) + ")"));
         }
 
-        // ===== closing while it draws
+        // ===== closing while it draws, or while the sea floor is being made
         {
+            floorThere = nullptr;
             double longest = 0.0;
-            for (int k = 0; k < 6; ++k)
+            for (int k = 0; k < 12; ++k)
             {
                 Window w;
                 w.stage->createComponentSnapshot (w.stage->getLocalBounds(), true, 2.0f);
                 w.stage->turnTo (0.2f * (float) k, 0.1f);
-                juce::Thread::sleep (15 * k);
+                juce::Thread::sleep (45 * k);
                 const double t0 = juce::Time::getMillisecondCounterHiRes();
                 w.close();
                 longest = juce::jmax (longest, juce::Time::getMillisecondCounterHiRes() - t0);
             }
-            check (longest < 400.0, "Squilla's window: it shuts at once, whatever it is drawing (the longest of six: " + juce::String (longest, 1) + " ms)");
+            check (longest < 400.0, "Squilla's window: it shuts at once, whatever it is drawing (the longest of twelve: " + juce::String (longest, 1) + " ms)");
         }
     }
 }

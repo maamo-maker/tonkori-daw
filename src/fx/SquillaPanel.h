@@ -19,8 +19,10 @@
     band of the abdomen is lit for each layer; the tail lights as the ceiling takes the peaks down. The eyes, each on its
     own as in life, watch the pointer.
 
-    The drawing is done on a thread of its own. A picture of the still body is kept, and each place the moving parts have
-    been in, so while music plays almost nothing is drawn anew; while the window cannot be seen, nothing is. */
+    The drawing is done on a thread of its own, twice over: a quick picture at once, so it follows the hand and the sound,
+    and a fine one as soon as there is time. The sea floor gets finer pass by pass. A picture of the still body is kept, and
+    each place the moving parts have been in, so while music plays almost nothing is drawn anew; while the window cannot be
+    seen, nothing is. */
 
 namespace tonkori::fx::squilla3d
 {
@@ -31,14 +33,46 @@ namespace tonkori::fx::squilla3d
         std::atomic<float> spring { 1.0f }, energy { 0.0f }, voice { 0.0f }, takenDb { 0.0f };
     };
 
-    /** The animal, made once for each way it strikes, by whoever asks first. */
-    inline const Mesh& meshFor (bool spearer)
+    /** Waits for a door, or until told to stop. */
+    inline bool enter (std::mutex& door, const std::atomic<bool>* stop)
     {
-        auto made = [] (bool sp) { auto m = build (sp); Renderer::hideFromSky (m); return m; };
-        if (spearer) { static const Mesh thin = made (true); return thin; }
-        static const Mesh blunt = made (false);
-        return blunt;
+        while (! door.try_lock()) { if (stop != nullptr && stop->load()) return false; juce::Thread::sleep (2); }
+        return true;
     }
+    /** The animal, made once for each way it strikes, by whoever asks first. (`stop`: a window that closes meanwhile gets
+        nothing, and waits for nothing.) */
+    inline const Mesh* meshFor (bool spearer, const std::atomic<bool>* stop = nullptr)
+    {
+        static std::mutex door; static std::unique_ptr<const Mesh> made[2];
+        if (! enter (door, stop)) return nullptr;
+        const std::lock_guard<std::mutex> g (door, std::adopt_lock);
+        auto& k = made[spearer ? 1 : 0];
+        if (k == nullptr)
+        {
+            auto m = std::make_unique<Mesh> (build (spearer));
+            Renderer::hideFromSky (*m, build (spearer, 0.7f), stop);
+            if (stop != nullptr && stop->load()) return nullptr;
+            k = std::move (m);
+        }
+        return k.get();
+    }
+    /** The sea floor's things, made once for all of Squilla's windows and let go with the last. */
+    inline std::shared_ptr<const Sea> seaForAll (const std::atomic<bool>* stop = nullptr)
+    {
+        static std::mutex door; static std::weak_ptr<const Sea> there;
+        if (! enter (door, stop)) return nullptr;
+        const std::lock_guard<std::mutex> g (door, std::adopt_lock);
+        auto k = there.lock();
+        if (k == nullptr)
+        {
+            auto made = std::make_shared<Sea>(); made->make (stop);
+            if (stop != nullptr && stop->load()) return nullptr;
+            k = made; there = k;
+        }
+        return k;
+    }
+    /** How many passes the sea floor gets. (A test may ask for less.) */
+    inline std::atomic<int>& floorPasses() { static std::atomic<int> n { 24 }; return n; }
 
     //==============================================================================
     class Stage : public juce::Component, private juce::Thread, private juce::AsyncUpdater, private juce::Timer
@@ -56,7 +90,7 @@ namespace tonkori::fx::squilla3d
         ~Stage() override
         {
             stopTimer();
-            stop = true;
+            stop = true; putDown = true;
             signalThreadShouldExit();
             notify();
             stopThread (4000);
@@ -76,6 +110,16 @@ namespace tonkori::fx::squilla3d
             for (int k = 0; k < groups; ++k) if (s->sprites[k].count (keyFor ((Group) k, pose)) == 0) return false;
             return true;
         }
+        /** Whether what is shown is the finished picture: the fine kind of everything. */
+        bool finished() const
+        {
+            auto s = scene();
+            if (s == nullptr || ! s->fine || ! pictureReady()) return false;
+            const std::lock_guard<std::mutex> g (lock);
+            if (floor == nullptr || floor->serial != serial || floor->passes < floorPasses().load()) return false;
+            for (int k = 0; k < groups; ++k) if (auto it = s->sprites[k].find (keyFor ((Group) k, pose)); it == s->sprites[k].end() || ! it->second->fine) return false;
+            return true;
+        }
         /** The picture as it should be now, waited for (a test's, or a picture for the manual). */
         bool waitForPicture (int ms)
         {
@@ -83,7 +127,9 @@ namespace tonkori::fx::squilla3d
             const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
             while (juce::Time::getMillisecondCounter() < until)
             {
-                if (auto s = scene(); s != nullptr && s->fine && pictureReady()) { repaint(); return true; }
+                if (finished()) { repaint(); return true; }
+                if (! moving) patient = true;
+                notify();
                 juce::Thread::sleep (5);
             }
             return false;
@@ -166,7 +212,13 @@ namespace tonkori::fx::squilla3d
             }
             const float k = 1.0f / s->scale;
             const auto fit = juce::AffineTransform::scale (k);
-            g.setImageResamplingQuality (std::abs (px * k - 1.0f) < 0.01f ? juce::Graphics::lowResamplingQuality : juce::Graphics::mediumResamplingQuality);
+            {
+                std::shared_ptr<const Floor> f;
+                { const std::lock_guard<std::mutex> l (lock); f = floor; }
+                if (f != nullptr) { g.setImageResamplingQuality (juce::Graphics::highResamplingQuality); g.drawImageTransformed (f->image, juce::AffineTransform::scale (1.0f / f->scale)); }
+            }
+            g.setImageResamplingQuality (std::abs (px * k - 1.0f) < 0.01f ? juce::Graphics::lowResamplingQuality : juce::Graphics::highResamplingQuality);
+            g.setOpacity (1.0f);
             g.drawImageTransformed (s->colour, fit);
 
             // the parts that are lit
@@ -280,6 +332,7 @@ namespace tonkori::fx::squilla3d
             int x = 0, y = 0, w = 0, h = 0;
             std::vector<std::uint8_t> part;
             Pose pose;                                              // what was drawn, so a line to it ends on it
+            bool fine = false;
         };
         /** Everything drawn for one way of looking at the animal. */
         struct Scene
@@ -299,15 +352,20 @@ namespace tonkori::fx::squilla3d
             float side() const { return camera.eye.z < 0 ? -1.0f : 1.0f; }                                                      // the side of the animal that is nearer
         };
 
+        /** The sea floor, seen from here. */
+        struct Floor { juce::Image image; float scale = 1.0f; int serial = 0, passes = 0; };
         struct Ask { int serial = 0, w = 0, h = 0; float scale = 1.0f; bool fine = true, spearer = false; View view; Look look; Pose pose; };
 
         Processor& proc;
         Live& live;
         mutable std::mutex lock;
         std::shared_ptr<Scene> now;             // guarded by lock
+        std::shared_ptr<const Floor> floor;     // guarded by lock
         Ask wanted;                             // guarded by lock
         std::atomic<int> bodies { 0 }, arms { 0 };
         std::atomic<bool> stop { false };       // the picture being drawn is no longer wanted at all (the window is closing)
+        std::atomic<bool> putDown { false }, patient { false };         // leave the fine work, something is needed at once; nothing has moved for a moment
+        double movedAt = 0.0;
         int serial = 0;
         float pixelScale = 2.0f;
         Look lookAsked; bool spearerAsked = false, fineAsked = false; View viewAsked; juce::Point<int> sizeAsked;
@@ -322,7 +380,7 @@ namespace tonkori::fx::squilla3d
         juce::Point<float> glance[2], lookAt[2]; float roll[2] { 0, 0 }, rollTo[2] { 0, 0 };
         bool watching = false; juce::Point<float> pointer;
         std::array<int, groups> keyShown {}, keyAsked {};
-        int serialShown = 0;
+        const void* sceneShown = nullptr;
 
         // the hand
         Part hovered = Part::none, held = Part::none;
@@ -379,7 +437,11 @@ namespace tonkori::fx::squilla3d
             if (fresh) { ++serial; sizeAsked = size; fineAsked = fine; spearerAsked = spearer; lookAsked = look; viewAsked = view; }
             bool moved = fresh;
             for (int k = 0; k < groups; ++k) { const int key = keyFor ((Group) k, pose); moved = moved || key != keyAsked[(size_t) k]; keyAsked[(size_t) k] = key; }
+            const double now_ = juce::Time::getMillisecondCounterHiRes();
+            if (moved) { movedAt = now_; patient = false; }
+            else if (! patient.load() && now_ - movedAt > 140.0) { patient = true; notify(); }          // (time for the fine pictures)
             if (! moved) return;
+            putDown = true;
             {
                 const std::lock_guard<std::mutex> g (lock);
                 wanted = { serial, size.x, size.y, scale, fine, spearer, view, look, pose };
@@ -438,67 +500,140 @@ namespace tonkori::fx::squilla3d
             Renderer::ShadowMap whole, bodyOnly;            // on the body, everything's shadow; on what moves, only the body's
             std::vector<float> sand;
             const Mesh* mesh = nullptr;
+            const auto sea = seaForAll (&stop);
+            if (sea == nullptr) return;
+            SeaFloor bed; bed.sea = sea; Canvas canvas; bool begun = false;
             int drawnSerial = 0;
             while (! threadShouldExit())
             {
+                putDown = stop.load();
                 Ask a;
                 { const std::lock_guard<std::mutex> g (lock); a = wanted; }
                 if (a.serial == 0) { wait (-1); continue; }
-                bool did = false;
+                const float bedScale = juce::jmin (a.scale, 1.5f);
+                auto bedSize = [&] (float k) { return juce::Point<int> (juce::roundToInt ((float) a.w / a.scale * k), juce::roundToInt ((float) a.h / a.scale * k)); };
+                // ---- 1. a new view: all of it at once, roughly
                 if (a.serial != drawnSerial)
                 {
-                    const auto& m = meshFor (a.spearer);
-                    if (threadShouldExit()) return;
-                    if (mesh != &m)
+                    const auto* m = meshFor (a.spearer, &stop);
+                    if (m == nullptr || threadShouldExit()) return;
+                    if (mesh != m)
                     {
-                        mesh = &m;
-                        draw = std::make_unique<Renderer> (m);
-                        draw->stop = &stop;
+                        mesh = m;
+                        draw = std::make_unique<Renderer> (*m); draw->sea = sea;
                         draw->setPose ({}, everything);
                         draw->drawShadow (whole, everything, Renderer::toLight);
                         draw->drawShadow (bodyOnly, bit (body), Renderer::toLight);
                         sand = draw->shadeOnSand (everything);
                     }
-                    auto s = std::make_shared<Scene>();
-                    s->serial = a.serial; s->w = a.w; s->h = a.h; s->scale = a.scale; s->fine = a.fine; s->spearer = a.spearer; s->view = a.view;
-                    draw->setView (a.view, a.w, a.h);
-                    draw->project (bit (body));
-                    s->picture.size (a.w, a.h);
-                    draw->draw (s->picture, { 0, 0, a.w, a.h }, bit (body), a.look, whole, &sand, nullptr);
+                    draw->stop = bed.stop = &stop;
+                    const auto half = bedSize (0.5f);
+                    bed.begin (a.view, half.x, half.y, a.look, true); bed.pass();
                     if (threadShouldExit()) return;
-                    s->colour = asImage (s->picture, { 0, 0, a.w, a.h });
-                    s->part = s->picture.part;
-                    for (int k = glowScales; k < glows; ++k) if (k != glowEyes) s->masks[(size_t) k] = maskOf (s->picture, { 0, 0, a.w, a.h }, (std::uint8_t) k);
-                    s->camera = *draw;
-                    place (*s);
-                    for (int k = 0; k < groups; ++k) makeSprite (*s, *draw, (Group) k, a, bodyOnly);
+                    bed.settle (canvas);
+                    auto f = floorImage (canvas, 0.5f, a.serial, 0);
+                    auto s = makeScene (*draw, a, whole, sand, 1);
+                    for (int k = 0; k < groups; ++k) makeSprite (*s, *draw, (Group) k, a, bodyOnly, false);
                     if (threadShouldExit()) return;
-                    { const std::lock_guard<std::mutex> g (lock); now = s; }
-                    drawnSerial = a.serial;
+                    { const std::lock_guard<std::mutex> g (lock); now = s; floor = f; }
+                    drawnSerial = a.serial; begun = false;
                     ++bodies;
-                    did = true;
+                    triggerAsyncUpdate();
+                    continue;
                 }
-                else if (auto s = scene())
-                    for (int k = 0; k < groups; ++k) did = makeSprite (*s, *draw, (Group) k, a, bodyOnly) || did;
+                auto s = scene();
+                // ---- 2. a place a moving part has not been in: quickly
+                bool did = false;
+                draw->stop = &stop;
+                for (int k = 0; k < groups; ++k) did = makeSprite (*s, *draw, (Group) k, a, bodyOnly, false) || did;
                 if (threadShouldExit()) return;
-                if (did) triggerAsyncUpdate();
-                else wait (-1);
+                if (did) { triggerAsyncUpdate(); continue; }
+                if (! a.fine) { wait (-1); continue; }
+
+                // ---- 3. and when there is time, finely: the body, what moves, and the sea floor pass by pass
+                draw->stop = bed.stop = &putDown;
+                if (! s->fine)
+                {
+                    auto n = makeScene (*draw, a, whole, sand, 2);
+                    if (threadShouldExit()) return;
+                    if (putDown.load()) continue;
+                    n->fine = true;
+                    { const std::lock_guard<std::mutex> g (lock); for (int k = 0; k < groups; ++k) n->sprites[k] = s->sprites[k]; now = n; }
+                    ++bodies; triggerAsyncUpdate(); continue;
+                }
+                if (patient.load())
+                {
+                    for (int k = 0; k < groups && ! did && ! putDown.load(); ++k) did = makeSprite (*s, *draw, (Group) k, a, bodyOnly, true);
+                    if (threadShouldExit()) return;
+                    if (did) { triggerAsyncUpdate(); continue; }
+                    if (putDown.load()) continue;
+                }
+                const int passes = juce::jmax (1, floorPasses().load());
+                if (! begun) { const auto full = bedSize (bedScale); bed.begin (a.view, full.x, full.y, a.look, false); begun = true; }
+                if (bed.passes() < passes)
+                {
+                    bed.pass();
+                    if (threadShouldExit()) return;
+                    if (putDown.load()) continue;
+                    if (const int n = bed.passes(); n == 2 || n == 6 || n == 12 || n >= passes)
+                    {
+                        bed.settle (canvas);
+                        auto f = floorImage (canvas, bedScale, a.serial, n);
+                        { const std::lock_guard<std::mutex> g (lock); floor = f; }
+                        floorNew = true; triggerAsyncUpdate();
+                    }
+                    continue;
+                }
+                wait (-1);
             }
         }
+        std::atomic<bool> floorNew { false };
 
-        bool makeSprite (Scene& s, Renderer& draw, Group g, const Ask& a, const Renderer::ShadowMap& shadow)
+        static std::shared_ptr<const Floor> floorImage (const Canvas& c, float scale, int serial_, int passes)
+        {
+            auto f = std::make_shared<Floor>(); f->scale = scale; f->serial = serial_; f->passes = passes;
+            f->image = juce::Image (juce::Image::ARGB, juce::jmax (1, c.w), juce::jmax (1, c.h), false, juce::SoftwareImageType());
+            juce::Image::BitmapData d (f->image, juce::Image::BitmapData::writeOnly);
+            for (int y = 0; y < c.h; ++y)
+                for (int x = 0; x < c.w; ++x)
+                {
+                    const auto q = Renderer::pack (c.c[(size_t) (y * c.w + x)], 1.0f, x, y);
+                    reinterpret_cast<juce::PixelARGB*> (d.getPixelPointer (x, y))->setARGB (255, (juce::uint8) (q >> 16), (juce::uint8) (q >> 8), (juce::uint8) q);
+                }
+            return f;
+        }
+        std::shared_ptr<Scene> makeScene (Renderer& draw, const Ask& a, const Renderer::ShadowMap& whole, const std::vector<float>& sand, int over)
+        {
+            auto s = std::make_shared<Scene>();
+            s->serial = a.serial; s->w = a.w; s->h = a.h; s->scale = a.scale; s->spearer = a.spearer; s->view = a.view;
+            draw.setView (a.view, a.w, a.h, over);
+            draw.project (bit (body));
+            s->picture.size (a.w, a.h);
+            draw.draw (s->picture, { 0, 0, a.w, a.h }, bit (body), a.look, whole, &sand, nullptr);
+            if (draw.stopped()) return s;
+            s->colour = asImage (s->picture, { 0, 0, a.w, a.h });
+            s->part = s->picture.part;
+            for (int k = glowScales; k < glows; ++k) if (k != glowEyes) s->masks[(size_t) k] = maskOf (s->picture, { 0, 0, a.w, a.h }, (std::uint8_t) k);
+            s->camera = Camera (a.view, a.w, a.h);
+            place (*s);
+            return s;
+        }
+
+        /** Draws a moving group where it is now, if it has not been there (or, `fine_`, not finely). */
+        bool makeSprite (Scene& s, Renderer& draw, Group g, const Ask& a, const Renderer::ShadowMap& shadow, bool fine_)
         {
             const int key = keyFor (g, a.pose);
             {
                 const std::lock_guard<std::mutex> l (lock);
-                if (s.sprites[g].find (key) != s.sprites[g].end()) return false;
+                if (auto it = s.sprites[g].find (key); it != s.sprites[g].end() && (it->second->fine || ! fine_)) return false;
             }
             const auto wants = piecesOf (g);
+            draw.setView (a.view, s.w, s.h, fine_ ? 2 : 1);
             draw.setPose (poseFor (g, a.pose), wants);
             draw.project (wants);
             const auto box = draw.extent (wants);
             auto sp = std::make_shared<Sprite>();
-            sp->pose = poseFor (g, a.pose);
+            sp->pose = poseFor (g, a.pose); sp->fine = fine_;
             if (! box.empty())
             {
                 if (moverPicture.w != s.w || moverPicture.h != s.h) moverPicture.size (s.w, s.h);
@@ -513,6 +648,7 @@ namespace tonkori::fx::squilla3d
                     sp->club = maskOf (moverPicture, box, glowClub); sp->club.x -= box.x0; sp->club.y -= box.y0;
                 }
             }
+            if (draw.stopped()) return false;
             const std::lock_guard<std::mutex> l (lock);
             if (s.sprites[g].size() > 48) s.sprites[g].clear();             // the eyes can be anywhere: only so many places are kept
             s.sprites[g][key] = sp;
@@ -603,7 +739,7 @@ namespace tonkori::fx::squilla3d
         {
             auto s = scene();
             if (s == nullptr) return;
-            if (s->serial != serialShown) { serialShown = s->serial; repaint(); }
+            if (s.get() != sceneShown || floorNew.exchange (false)) { sceneShown = s.get(); repaint(); }
             for (int k = 0; k < groups; ++k) { repaintGroup (*s, (Group) k); keyShown[(size_t) k] = keyFor ((Group) k, pose); repaintGroup (*s, (Group) k); }
         }
 
@@ -771,15 +907,15 @@ namespace tonkori::fx::squilla3d
         {
             const auto c = col::lightTheme ? col::bg : col::bg.darker (0.5f);
             const float h = (float) rowHeight + 26.0f, w = (float) getWidth(), bottom = (float) getHeight();
-            auto veil = [&] (float from0, float to, juce::Rectangle<float> r)
+            auto veil = [&] (float from0, float to, float middle, float there, juce::Rectangle<float> r)
             {
                 juce::ColourGradient v (c.withAlpha (0.92f), 0, from0, c.withAlpha (0.0f), 0, to, false);
-                v.addColour (0.55, c.withAlpha (0.76f));
+                v.addColour (middle, c.withAlpha (there));
                 g.setGradientFill (v);
                 g.fillRect (r);
             };
-            veil (0.0f, h, { 0, 0, w, h });
-            veil (bottom, bottom - h, { 0, bottom - h, w, h });
+            veil (0.0f, h, 0.55f, 0.76f, { 0, 0, w, h });
+            veil (bottom, bottom - h - 26.0f, 0.68f, col::lightTheme ? 0.78f : 0.84f, { 0, bottom - h - 26.0f, w, h + 26.0f });        // (the sand under the titles there is bright)
         }
 
         void drawLinks (juce::Graphics& g, const Scene& s) const
