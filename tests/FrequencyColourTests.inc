@@ -65,7 +65,11 @@ namespace frequencycolourtest
                     if (e.info.id == "eq.match") { fx::matchEqCapture (*p, 0); everyplugintest::play (*p, 1.1); fx::matchEqCapture (*p, 1); everyplugintest::play (*p, 1.1); fx::matchEqCapture (*p, -1); fx::matchEqWait (*p, 8000); }
                     if (e.info.id == "fx.space") fx::spaceWaitForTest (*p, 8000);
                     std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditorIfNeeded()); if (ed == nullptr) continue; ed->setTopLeftPosition (30, 30); ed->addToDesktop (0); ed->setVisible (true); ++windows;
-                    for (int k = 0; k < 8; ++k) { everyplugintest::play (*p, 0.2); juce::MessageManager::getInstance()->runDispatchLoopUntil (50); }
+                    // (a history until it holds forty moments, however long the machine takes: half a second of it was three columns here and
+                    // none on a busy Mac, 31 Dec. TONKORI_EVERY_WAIT makes this machine as slow)
+                    static const int wait = juce::jmax (1, juce::SystemStats::getEnvironmentVariable ("TONKORI_EVERY_WAIT", "50").getIntValue()); fx::HistoryView* history = nullptr; every (*ed, [&] (juce::Component& c) { if (auto* h = dynamic_cast<fx::HistoryView*> (&c); h != nullptr && h->isShowing()) history = h; });
+                    const auto until = juce::Time::getMillisecondCounter() + 30000;
+                    for (int k = 0; k < 8 || (history != nullptr && history->moments() < 40 && juce::Time::getMillisecondCounter() < until); ++k) { everyplugintest::play (*p, 0.2); juce::MessageManager::getInstance()->runDispatchLoopUntil (wait); }
                     // the same moment, with and without
                     const auto on = shot (*ed, true), off = shot (*ed, false); std::vector<juce::Component*> all; every (*ed, [&] (juce::Component& c) { if (c.isShowing() && ! c.getBounds().isEmpty()) all.push_back (&c); });
                     auto place = [&] (juce::Component* c) { return ed->getLocalArea (c, c->getLocalBounds()); };
@@ -82,7 +86,7 @@ namespace frequencycolourtest
                         juce::String best = "nothing in colour"; for (auto& [c, k] : parts) if (dynamic_cast<fx::HistoryView*> (c) == nullptr) { const auto r = rises (k); if (r.isEmpty()) { best = {}; break; } best = r; }
                         if (best.isNotEmpty()) wrong.add (name + ": " + best);
                     }
-                    if (moving.contains (e.info.id)) { bool ok = false; for (auto& [c, k] : parts) ok = ok || (! k.at.empty() && (e.info.id == "fx.space" || dynamic_cast<fx::HistoryView*> (c) != nullptr)); if (! ok) wrong.add (name + ": its history has no colour"); }
+                    if (moving.contains (e.info.id)) { bool ok = false; for (auto& [c, k] : parts) ok = ok || (k.at.size() >= 8 && (e.info.id == "fx.space" || dynamic_cast<fx::HistoryView*> (c) != nullptr)); if (! ok) wrong.add (name + ": its history has no colour"); }
                     if (other.contains (e.info.id)) { int columnsSeen = 0; for (auto& [c, k] : parts) columnsSeen = std::max (columnsSeen, (int) k.at.size()); if (columnsSeen < 40) wrong.add (name + ": only " + juce::String (columnsSeen) + " columns of colour"); }
                     if (trace.contains (e.info.id)) { bool ok = false; for (auto& [c, k] : parts) ok = ok || dynamic_cast<fx::Goniometer*> (c) != nullptr; if (! ok) wrong.add (name + ": its trace has no colour"); }
                     p->editorBeingDeleted (ed.get()); ed = nullptr;
