@@ -5,6 +5,8 @@
 #include "FiguresStrips.h"
 #include "FiguresMaster.h"
 #include "FiguresSpatial.h"
+#include "FiguresTime.h"
+#include "FiguresMeters.h"
 
 namespace tonkori::fx::figure
 {
@@ -37,6 +39,21 @@ namespace tonkori::fx::figure
         if (id == "spatial.ms") return std::make_unique<Differential>();
         if (id == "spatial.spot") return std::make_unique<Wavefronts>();
         if (id == "immersive.binaural") return std::make_unique<Listener>();
+        if (id == "fx.delay") return std::make_unique<WireDelay>();
+        if (id == "fx.echo") return std::make_unique<TapeLoop>();
+        if (id == "fx.flanger") return std::make_unique<Interferometer>();
+        if (id == "fx.reverb") return std::make_unique<Plate>();
+        if (id == "fx.space") return std::make_unique<Hall>();
+        if (id == "meter.loudness") return std::make_unique<Balance>();
+        if (id == "meter.level") return std::make_unique<Mercury>();
+        if (id == "meter.phase") return std::make_unique<LightFigures>();
+        if (id == "meter.surround") return std::make_unique<Dome>();
+        if (id == "meter.modulometer") return std::make_unique<Movement>();
+        if (id == "meter.dc") return std::make_unique<Compass>();
+        if (id == "meter.wordlength") return std::make_unique<Weights>();
+        if (id == "gen.tone") return std::make_unique<TuningFork>();
+        if (id == "gen.function") return std::make_unique<Yoke>();
+        if (id == "util.redither") return std::make_unique<Sieve>();
         return {};
     }
 }

@@ -140,15 +140,15 @@ namespace tonkori::fx::figure
         void run() override
         {
             Painter painter; painter.stop = &stop; Ear ear; Live live; live.ctx = &proc; live.rawOf = [] (const void* c, const char* id) { return static_cast<const Processor*> (c)->raw (id); }; live.placeOf = [] (const void* c, const char* id) { auto* p = const_cast<Processor*> (static_cast<const Processor*> (c))->apvts.getParameter (id); return p != nullptr ? p->getValue() : 0.5f; }; live.curveOf = [] (const void* c, float hz) { return (float) static_cast<const Processor*> (c)->curveNowDb ((double) hz); };
-            std::vector<float> before; Look look; float scale = 0, y0 = 9, p0 = 9; int w = 0, h = 0; bool rough = false, first = true; double last = juce::Time::getMillisecondCounterHiRes(); int rested = 0;
+            std::vector<float> before; Look look; float scale = 0, y0 = 9, p0 = 9; int w = 0, h = 0, version = 0; bool rough = false, first = true; double last = juce::Time::getMillisecondCounterHiRes(); int rested = 0;
             while (! threadShouldExit())
             {
                 if (! seen.load()) { wait (-1); last = juce::Time::getMillisecondCounterHiRes(); continue; }
                 const double t0 = juce::Time::getMillisecondCounterHiRes(); const float want = juce::jlimit (1.0f, 1.75f, pixel.load()); const auto l = lookNow(); const int ww = juce::roundToInt ((float) wide.load() * want), hh = juce::roundToInt ((float) high.load() * want); const float y1 = yaw.load(), p1 = pitch.load();
                 live.dt = (float) juce::jlimit (0.001, 0.1, (t0 - last) / 1000.0); live.seconds += live.dt; last = t0; if (auto* k = proc.watch (true)) ear.hear (*k, juce::jmax (8000.0, proc.rateNow()), live); live.turn = proc.gainNowDb(); if (ear.still > 6) live.turn = 0; proc.tellFigure (live.of); fig->move (live);
-                if (ww != w || hh != h || ! (l == look) || y1 != y0 || p1 != p0 || first)
+                if (ww != w || hh != h || ! (l == look) || y1 != y0 || p1 != p0 || fig->scene.version != version || first)
                 {
-                    first = false; w = ww; h = hh; look = l; scale = want; y0 = y1; p0 = p1; auto v = fig->scene.view; v.yaw += y1; v.pitch += p1; allDone = false; painter.begin (fig->scene, v, w, h, look);
+                    first = false; version = fig->scene.version; w = ww; h = hh; look = l; scale = want; y0 = y1; p0 = p1; auto v = fig->scene.view; v.yaw += y1; v.pitch += p1; allDone = false; painter.begin (fig->scene, v, w, h, look);
                 }
                 bool changed = before.size() != fig->state.size(); if (! changed) for (size_t i = 0; i < before.size(); ++i) changed = changed || std::abs (before[i] - fig->state[i]) > 0.0015f; if (changed) before = fig->state;
                 const bool more = ! painter.finished(); if (more) painter.pass(); if (threadShouldExit()) return; rested = changed ? 0 : rested + 1; const bool settle = rough && rested > 3;

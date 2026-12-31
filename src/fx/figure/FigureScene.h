@@ -246,7 +246,8 @@ namespace tonkori::fx::figure
     struct Scene
     {
         std::vector<Body> bodies; std::vector<Lamp> lamps;      // at most three lamps
-        View view; float floor = 0.0f; bool hasFloor = true; Stuff ground = of::matt ({ 0.06f, 0.06f, 0.06f }, 0.42f); float gloss = 0.35f; float pool = 6.0f;   // pool: how wide the light on the floor is
+        View view; float floor = 0.0f; bool hasFloor = true; Stuff ground = of::matt ({ 0.06f, 0.06f, 0.06f }, 0.42f); float gloss = 0.35f; float pool = 6.0f; int version = 0;   // version: one more when something that stands still has been made anew
+          // pool: how wide the light on the floor is
         int add (Stuff s, int part = 0, bool moves = false) { bodies.push_back ({}); auto& b = bodies.back(); b.stuff = s; b.part = part; b.moves = moves; return (int) bodies.size() - 1; }
         Maker make (int body) { return Maker (bodies[(size_t) body].shape); }
         /** A new still body, to be shaped at once. */
