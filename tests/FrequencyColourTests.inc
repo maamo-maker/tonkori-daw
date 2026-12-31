@@ -71,13 +71,9 @@ namespace frequencycolourtest
                     const auto until = juce::Time::getMillisecondCounter() + 30000;
                     for (int k = 0; k < 8 || (history != nullptr && history->moments() < 40 && juce::Time::getMillisecondCounter() < until); ++k) { everyplugintest::play (*p, 0.2); juce::MessageManager::getInstance()->runDispatchLoopUntil (wait); }
                     // the same moment, with and without
-                    auto on = shot (*ed, true), off = shot (*ed, false); std::vector<juce::Component*> all; every (*ed, [&] (juce::Component& c) { if (c.isShowing() && ! c.getBounds().isEmpty()) all.push_back (&c); });
+                    const auto on = shot (*ed, true), off = shot (*ed, false); std::vector<juce::Component*> all; every (*ed, [&] (juce::Component& c) { if (c.isShowing() && ! c.getBounds().isEmpty()) all.push_back (&c); });
                     auto place = [&] (juce::Component* c) { return ed->getLocalArea (c, c->getLocalBounds()); };
                     std::vector<std::pair<juce::Component*, Columns>> parts;
-                    // (what fills as time goes by is given time: a slow Mac had not one step of it in the half second above)
-                    const auto coming = [&] { for (auto* c : all) if (dynamic_cast<fx::HistoryView*> (c) != nullptr) if (auto k = columns (on, off, place (c)); k.changed > 20 && ! k.at.empty()) return true; return false; };
-                    if (moving.contains (e.info.id) && e.info.id != "fx.space")
-                        for (int more = 0; more < 20 && ! coming(); ++more) { everyplugintest::play (*p, 0.2); juce::MessageManager::getInstance()->runDispatchLoopUntil (150); on = shot (*ed, true); off = shot (*ed, false); }
                     for (auto* c : all) if (auto k = columns (on, off, place (c)); k.changed > 20) { bool inner = false; for (auto* o : all) if (o != c && c->isParentOf (o) && place (o).contains (k.where)) inner = true; if (! inner) parts.push_back ({ c, k }); }
                     // (a panel that holds two displays is not one of them)
                     parts.erase (std::remove_if (parts.begin(), parts.end(), [&] (auto& a) { for (auto& b : parts) if (b.first != a.first && a.first->isParentOf (b.first)) return true; return false; }), parts.end());
