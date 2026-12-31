@@ -3530,6 +3530,8 @@ public:
 
 private:
     ArrangeView& owner;
+    tonkori::ui::spectral::Inks regionInks;
+    std::map<te::EditItemID, std::pair<std::shared_ptr<tonkori::ui::spectral::Analysis>, double>> lastColours;                // a stretched clip's, and how long the file they are of is
     std::map<te::EditItemID, tonkori::ui::thumbhold::Holder<te::SmartThumbnail>> thumbs;      // the last ready waveform held through a trim (ThumbHold.h)
 
     enum class Zone { none, body, range, trimStart, trimEnd, fadeIn, fadeOut, split, gainLine, gainPoint, xfade, video, envLine, envPoint };
@@ -3892,17 +3894,17 @@ private:
             g.setFont (font (11.0f, true));
             juce::String title = c.getName();
             if (muted) title = "(muted) " + title;
-            if (ac && ac->getIsReversed()) title = "\xe2\x97\x80 " + title;       // ◀
+            if (ac && ac->getIsReversed()) title = juce::String::fromUTF8 ("\xe2\x97\x80 ") + title;       // ◀
             if (ac && ! fades::areFadesOn (*ac)) title += "   fades off";
             if (ac && tonkori::stretch::isStretched (*ac))
             {
-                title += "   \xe2\x86\x94 " + juce::String (tonkori::stretch::getPercent (*ac), 1) + " %";      // ↔
+                title += juce::String::fromUTF8 ("   \xe2\x86\x94 ") + juce::String (tonkori::stretch::getPercent (*ac), 1) + " %";      // ↔
                 if (std::abs (ac->getPitchChange()) > 1e-4f)
                     title += "  " + juce::String (ac->getPitchChange() > 0 ? "+" : "") + juce::String (ac->getPitchChange(), 2) + " st";
             }
             if (c.state.hasProperty (tonkori::takes::fromLaneProp) && ! isTake)
                 title += "   take " + c.state.getProperty (tonkori::takes::fromLaneProp).toString();
-            if (tonkori::clipgroups::idOf (c).isNotEmpty()) title = "\xe2\x96\xa3 " + title;      // ▣ in a clip group
+            if (tonkori::clipgroups::idOf (c).isNotEmpty()) title = juce::String::fromUTF8 ("\xe2\x96\xa3 ") + title;      // ▣ in a clip group
             const auto count = layerCountArea (c, r);
             g.drawText (title, header.reduced (5, 0).withTrimmedRight (count.isEmpty() ? 0.0f : 26.0f).toNearestInt(), juce::Justification::centredLeft, true);
             if (! count.isEmpty())
@@ -4095,11 +4097,33 @@ private:
         auto rect = juce::Rectangle<int> (left, (int) area.getY() + 1, right - left, (int) area.getHeight() - 2);
         g.setColour (base.brighter (0.35f).withAlpha (0.92f * alpha));
 
-        // Frequency colours: narrow strips, each in the colour of the audio under it.
-        if (vs.waveMode != spectral::Mode::trackColour && vs.spectralCache != nullptr
-             && ! c.usesTimeStretchedProxy() && ! c.getIsReversed())
-            if (auto an = vs.spectralCache->get (c.getOriginalFile()); an != nullptr && an->complete)
+        // Frequency colours: narrow strips, each in the colour of the audio under it. A stretched or a reversed clip is drawn from the
+        // file made for it, and coloured from that one too (until 30 Dec such clips stayed in the track's colour); while a new one is
+        // looked at, the colours of the last are drawn at their places in it.
+        if (vs.waveMode != spectral::Mode::trackColour && vs.spectralCache != nullptr)
+        {
+            const bool made = c.usesTimeStretchedProxy() || c.getIsReversed();
+            // (the made file is asked for once it is whole. Asked for while it was being written there was nothing yet, and with no reason
+            // to draw the clip again its colours never came)
+            auto an = ! made || thumb->isFullyLoaded() ? vs.spectralCache->get (made ? picked.file : c.getOriginalFile(), made) : nullptr;
+            double asLast = 1.0;
+            if (made)
             {
+                auto& last = lastColours[c.itemID];
+                const double length = thumb->getTotalLength();
+                if (an != nullptr && an->complete) last = { an, length };
+                else if (last.first != nullptr && length > 0.0) { an = last.first; asLast = last.second / length; }
+            }
+            else lastColours.erase (c.itemID);
+
+            if (an != nullptr && an->complete)
+            {
+                // (each region's colour as it reads on this clip's own ground: on a pale one, darker)
+                const auto& inks = regionInks.on (colours::lane.overlaidWith (base.withAlpha (0.28f)), 2.2f);
+                auto inkOf = [&] (const spectral::Segment& s)
+                {
+                    return vs.waveMode == spectral::Mode::comparisonics && s.level >= 30 ? spectral::Inks::at (inks, spectral::spectralPosition (s)) : spectral::colourFor (s, vs.waveMode);
+                };
                 const int strip = 3;
                 const auto srcLen = sourceRange.getLength().inSeconds();
                 for (int x = rect.getX(); x < rect.getRight(); x += strip)
@@ -4107,14 +4131,15 @@ private:
                     const int w = juce::jmin (strip, rect.getRight() - x);
                     const double u0 = (double) (x - rect.getX()) / rect.getWidth(), u1 = (double) (x + w - rect.getX()) / rect.getWidth();
                     const auto s0 = sourceRange.getStart().inSeconds() + u0 * srcLen, s1 = sourceRange.getStart().inSeconds() + u1 * srcLen;
-                    const auto* seg = an->at (0.5 * (s0 + s1));
-                    g.setColour ((seg ? spectral::colourFor (*seg, vs.waveMode) : base.brighter (0.35f)).withAlpha (0.95f * alpha));
+                    const auto* seg = an->at (0.5 * (s0 + s1) * asLast);
+                    g.setColour ((seg ? inkOf (*seg) : base.brighter (0.35f)).withAlpha (0.95f * alpha));
                     const te::TimeRange sub { te::TimePosition::fromSeconds (s0), te::TimePosition::fromSeconds (s1) };
                     auto col = juce::Rectangle<int> (x, rect.getY(), w, rect.getHeight());
                     drawChannels (g, *thumb, shown, col, sub, gain);
                 }
                 return;
             }
+        }
 
         drawChannels (g, *thumb, shown, rect, sourceRange, gain);
     }
@@ -5167,7 +5192,12 @@ private:
                                                                   "Show Field Recorder Matches", "Choose Field Recordings Folder..." }));
             }
             m.addSeparator();
-            if (ac) vs.addCommands (m, { "Spectral Editor..." });
+            if (ac && vs.openSpectral)
+            {
+                // on the clip that was clicked, whichever others are selected with it
+                te::Clip::Ptr clicked (hit.clip);
+                m.addItem ("Spectral Editor...", [clicked, vsp = &vs] { if (auto* a = dynamic_cast<te::AudioClipBase*> (clicked.get()); a != nullptr && vsp->openSpectral) vsp->openSpectral (*a); });
+            }
             if (ac != nullptr && ac->getActiveChannelConfiguration().getNumChannels() > 1)
                 m.addSubMenu ("Split channels", vs.commandMenu ({ "Split Channels to Tracks, Front Pair in Stereo", "Split Channels to Mono Tracks" }));
             vs.addCommands (m, { "Consolidate", "Export Selected Clips as Files..." });

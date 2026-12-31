@@ -735,6 +735,7 @@ private:
     void performSourceDest (bool insert);
     void jumpSimilar (int delta);
     void setWaveMode (tonkori::ui::spectral::Mode);
+    void setSpectraColours (bool on);
     void insertPluginOnSelectedTrack();
     void insertInstrumentTrack();
     void checkForNewPlugins();
@@ -862,12 +863,12 @@ private:
     std::unique_ptr<tonkori::spectral::Keeper> spectralKeeper;     // every clip plays what its list of regions says
     std::unique_ptr<ToolWindow> spectralWindow;
     void spectralSessionOpened();
-    void showSpectralEditor();
     std::unique_ptr<tonkori::notes::NotePreview> notePreview;       // a note that is held in it, heard (engine/NoteVoice.h)
     std::unique_ptr<tonkori::ui::NotesDock> notesDock;               // the notes of an audio clip, under the arrangement (MainNotesDock.inc)
     void showNotes();
     void closeNotes();
     bool notesShowing();
+    void showSpectralEditor (te::AudioClipBase* clicked = nullptr);
     // Clip > Split Channels, and a movie's sound on tracks (MainSplitChannels.inc)
     void splitChannels (bool frontPairInStereo);
     juce::String placeMovieSound (const juce::File& file, const juce::String& name, te::TimePosition start, int how);

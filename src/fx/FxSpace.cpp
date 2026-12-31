@@ -492,6 +492,7 @@ namespace tonkori::fx
             }
             juce::String status() const { const juce::ScopedLock sl (statusLock); return statusText; }
             std::vector<float> envelope() const { const juce::ScopedLock sl (statusLock); return shownEnvelope; }
+            std::vector<float> envelopeRegions() const { const juce::ScopedLock sl (statusLock); return shownRegions; }     // which region of pitch each of them is (-1: none)
 
             /** Tests: wait for the engine built from the current settings. */
             bool waitForEngine (int ms)
@@ -524,7 +525,7 @@ namespace tonkori::fx
             static constexpr double quietBelow = 1.0e-7;                  // -140 dBFS
             juce::CriticalSection statusLock;
             juce::String statusText { "Preparing..." };
-            std::vector<float> shownEnvelope;
+            std::vector<float> shownEnvelope, shownRegions;
             juce::String shapeKey;
             float lowCutSet = -1, highCutSet = -1;
             std::atomic<bool> libraryRequested { false }, saveRequested { false };
@@ -646,10 +647,21 @@ namespace tonkori::fx
                         for (size_t i = n * (size_t) k / 200; i < n * (size_t) (k + 1) / 200; ++i) m = juce::jmax (m, std::abs (irc[i]));
                     e->envelope.push_back ((float) m);
                 }
+                // which region of pitch rings at each of them; brought up to the same level first, as the end of a space is very soft
+                std::vector<float> regions;
+                spectral::Measurer measurer; measurer.setRate (rate);
+                for (int k = 0; k < 200 && n > 0; ++k)
+                {
+                    const auto from = (juce::int64) (n * (size_t) k / 200) - (k == 0 ? 0 : spectral::Measurer::size / 4);
+                    double most = 0.0; auto at = [&] (int i) { const auto j = from + i; return j >= 0 && j < (juce::int64) n ? paths[0][(size_t) j] : 0.0; };
+                    for (int i = 0; i < spectral::Measurer::size; ++i) most = juce::jmax (most, std::abs (at (i)));
+                    regions.push_back (most < 1.0e-9 ? -1.0f : (float) spectral::spectralPosition (measurer.measure ([&] (int i) { return (float) (at (i) / most); })));
+                }
                 {
                     const juce::ScopedLock sl (statusLock);
                     statusText = what + ", " + juce::String (e->seconds, 2) + " s";
                     shownEnvelope = e->envelope;
+                    shownRegions = std::move (regions);
                 }
                 while (! threadShouldExit() && pending.load() != nullptr) juce::Thread::sleep (5);   // the last one not yet taken
                 delete pending.exchange (e.release());
@@ -776,7 +788,7 @@ namespace tonkori::fx
                 Info i { "fx.halo", "Parhelion", "Creative & Multi-FX", "Tonkori original",
                          "Sympathetic strings: tuned strings ring with whatever passes through, in your key or in the pitches the music is using" };
                 i.formerly = { "Halo" };
-                i.width = 860; i.height = 520;
+                i.width = 860; i.height = 590;
                 return i;
             }
 
@@ -1099,6 +1111,8 @@ namespace tonkori::fx
                         const double rt = q.decay * (wl * q.lowMult + wh * q.highMult + (1 - wl - wh));
                         if (f == 20) p.startNewSubPath (x (f), y (rt)); else p.lineTo (x (f), y (rt));
                     }
+                    const auto hues = [&] (float alpha) { return spectral::octaves (r.getX(), r.getRight(), 20.0, 20000.0, col::bg, alpha); };
+                    if (spectral::inSpectra()) { auto fill = p; fill.lineTo (r.getRight(), fill.getCurrentPosition().y); fill.lineTo (r.getRight(), r.getBottom()); fill.lineTo (r.getX(), r.getBottom()); fill.closeSubPath(); juce::Graphics::ScopedSaveState s (g); juce::Path well; well.addRoundedRectangle (r, 4.0f); g.reduceClipRegion (well); g.setGradientFill (hues (0.5f)); g.fillPath (fill); }
                     g.setColour (col::accent);
                     g.strokePath (p, juce::PathStrokeType (2.0f));
                     g.setColour (col::textDim);
@@ -1172,7 +1186,14 @@ namespace tonkori::fx
                 }
                 p.lineTo (r.getRight(), r.getBottom());
                 p.closeSubPath();
-                g.setColour (col::accent.withAlpha (0.35f));
+                // the space as a waveform has it: each moment of it in the colour of what still rings (the highs go first)
+                if (const auto regions = proc.envelopeRegions(); spectral::inSpectra() && regions.size() == e.size())
+                {
+                    juce::ColourGradient hues; hues.point1 = r.getTopLeft(); hues.point2 = r.getTopRight(); hues.isRadial = false;
+                    for (size_t i = 0; i < regions.size(); ++i) hues.addColour ((double) i / (double) (regions.size() - 1), (regions[i] < 0.0f ? col::textFaint : spectral::regionOn (regions[i], col::bg)).withAlpha (0.65f));
+                    g.setGradientFill (hues);
+                }
+                else g.setColour (col::accent.withAlpha (0.35f));
                 g.fillPath (p);
                 g.setColour (col::accent);
                 g.strokePath (p, juce::PathStrokeType (1.2f));
@@ -1276,7 +1297,7 @@ namespace tonkori::fx
             void resized() override
             {
                 auto r = getLocalBounds().reduced (10);
-                view = r.removeFromTop (juce::jmax (140, r.getHeight() - 290));
+                view = r.removeFromTop (juce::jmax (140, r.getHeight() - 360));          // (the sections as tall as a knob needs)
                 r.removeFromTop (4);
                 auto row = r.removeFromTop (22);
                 const int w = row.getWidth() / 12;

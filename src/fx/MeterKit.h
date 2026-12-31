@@ -20,6 +20,7 @@ namespace tonkori::fx
         void prepare (double rate, int channels)
         {
             numCh = juce::jlimit (1, maxCh, channels);
+            scopeRate.store (rate);
             for (auto& c : ch) c.prepare (rate);
             for (auto& t : tp) t.prepare();
             kCorr = 1.0 - std::exp (-1.0 / (0.3 * rate));
@@ -74,6 +75,7 @@ namespace tonkori::fx
         static constexpr int scopeSize = 8192;
         std::array<std::atomic<float>, scopeSize> scopeL {}, scopeR {};     // read by the panel while the audio thread writes (relaxed: plain loads and stores)
         std::atomic<int> scopeWrite { 0 };
+        std::atomic<double> scopeRate { 48000.0 };
 
         /** dB on a scale (sine-peak equivalent), peaks taken since the last call. */
         float readDb (tm::Scale s, int c)
@@ -129,7 +131,9 @@ namespace tonkori::fx
             g.setFont (mono (9.0f));
             const float range = maxDb - minDb;
             const float step = range > 50 ? 6.0f : (range > 24 ? 3.0f : 1.0f);
-            auto yFor = [&] (float db) { return r.getBottom() - 14 - (r.getHeight() - 14) * juce::jlimit (0.0f, 1.0f, (db - minDb) / range); };
+            // (six points above the top of the scale: its number is as tall as the others)
+            constexpr float head = 6.0f;
+            auto yFor = [&] (float db) { return r.getBottom() - 14 - (r.getHeight() - 14 - head) * juce::jlimit (0.0f, 1.0f, (db - minDb) / range); };
             for (float d = std::ceil (minDb / step) * step; d <= maxDb + 0.01f; d += step)
             {
                 const float y = yFor (d);
@@ -143,7 +147,7 @@ namespace tonkori::fx
             const float gap = 3.0f, w = (r.getWidth() - gap * (n - 1)) / n;
             for (int c = 0; c < n; ++c)
             {
-                auto b = juce::Rectangle<float> (r.getX() + c * (w + gap), r.getY(), w, r.getHeight() - 14);
+                auto b = juce::Rectangle<float> (r.getX() + c * (w + gap), r.getY() + head, w, r.getHeight() - 14 - head);
                 g.setColour (col::bg);
                 g.fillRect (b);
                 const float v = values[(size_t) c];
@@ -207,6 +211,7 @@ namespace tonkori::fx
                 peak = juce::jmax (peak, std::abs (l), std::abs (r));
             }
             gainSmoothed = juce::jmax (peak, gainSmoothed * 0.97f);
+            ear.hear (meter.scopeRate.load(), [&] (int i) { const int k = (w - spectral::Measurer::size + i) & (MultiMeter::scopeSize - 1); return 0.5f * (meter.scopeL[(size_t) k].load (std::memory_order_relaxed) + meter.scopeR[(size_t) k].load (std::memory_order_relaxed)); });
             repaint();
         }
 
@@ -231,6 +236,8 @@ namespace tonkori::fx
             g.drawText ("S", juce::Rectangle<float> (c.x + rad + 2, c.y - 6, 12, 12), juce::Justification::centred);
 
             const float sc = rad / juce::jmax (0.05f, gainSmoothed * 1.1f);
+            // the trace in the colour of what is sounding
+            const auto trace = spectral::inSpectra() && ear.heard() >= 0.0 ? spectral::regionOn (ear.heard(), col::bg.darker (0.2f)) : col::play;
             if (mode == 0)
             {
                 if (lines)
@@ -241,12 +248,12 @@ namespace tonkori::fx
                         const juce::Point<float> q (c.x + pts[i].x * sc, c.y - pts[i].y * sc);
                         if (i == 0) p.startNewSubPath (q); else p.lineTo (q);
                     }
-                    g.setColour (col::play.withAlpha (0.55f));
+                    g.setColour (trace.withAlpha (0.55f));
                     g.strokePath (p, juce::PathStrokeType (0.8f));
                 }
                 else
                 {
-                    g.setColour (col::play.withAlpha (0.6f));
+                    g.setColour (trace.withAlpha (0.6f));
                     for (auto& p : pts) g.fillRect (c.x + p.x * sc, c.y - p.y * sc, 1.5f, 1.5f);
                 }
             }
@@ -269,13 +276,14 @@ namespace tonkori::fx
                     if (b == 0) p.startNewSubPath (c); p.lineTo (q);
                 }
                 p.closeSubPath();
-                g.setColour (col::play.withAlpha (0.45f));
+                g.setColour (trace.withAlpha (0.45f));
                 g.fillPath (p);
             }
         }
 
     private:
         MultiMeter& meter;
+        spectral::Ear ear;
         std::vector<juce::Point<float>> pts;
         float gainSmoothed = 0.1f;
     };
@@ -298,8 +306,7 @@ namespace tonkori::fx
             g.setFont (mono (9.0f));
             g.drawText ("-1", r.reduced (4, 0), juce::Justification::centredLeft);
             g.drawText ("+1", r.reduced (4, 0), juce::Justification::centredRight);
-            g.setColour (col::text);
-            g.drawText (juce::String (value, 2), r, juce::Justification::centred);
+            plated (g, juce::String (value, 2), r, juce::Justification::centred, col::text, col::bg);
         }
     private:
         float value = 0;
