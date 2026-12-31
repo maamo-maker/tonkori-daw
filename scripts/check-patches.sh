@@ -15,6 +15,7 @@ try() {     # try <the dependency's tree> <the folder of its patches>
     git -C "$root/$1" worktree remove --force "$tmp"
 }
 try libs/libaaf patches/libaaf
+try libs/demucs.cpp patches/demucs
 try libs/tracktion_engine/modules/juce patches/juce
 try libs/tracktion_engine patches
 [ $bad = 0 ] && echo "check-patches: all apply"

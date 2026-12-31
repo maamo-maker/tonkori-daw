@@ -1,6 +1,7 @@
 #include "Separator.h"
 #include "engine/Resample.h"
 #include "stems/StemFiles.h"
+#include "stems/StemNet.h"
 #include <model.hpp>
 #include <condition_variable>
 #include <mutex>
@@ -155,10 +156,110 @@ namespace tonkori::stems
             std::function<bool (const float*, const float*, int)> write;
         };
 
-        /** Demucs, run by demucs.cpp. */
+        /** Demucs: demucs.cpp loads it, cuts the audio, takes the spectrum and puts the stems together; the network between them is one graph
+            (StemNet.h), on the graphics processor where that gives what the processors give, and sooner. */
         struct Demucs : public Model
         {
             demucscpp::demucs_model net;
+            struct Stopped {};
+
+            /** Where the network runs, looked for once for each Mac, model and version of the app. */
+            void place (const juce::File& folder, const juce::String& file)
+            {
+                net.heart = [this] (demucscpp::demucs_segment_buffers& b) { return compute (b); };
+                const auto forced = juce::SystemStats::getEnvironmentVariable ("TONKORI_STEMS_ON", {});       // (the tests' own: graphics, processors, layers)
+                if (forced == "layers") { net.heart = nullptr; return; }
+                std::string why;
+                if (forced != "processors") graphics = StemNet::make (net, StemNet::On::graphics, why);
+                if (graphics != nullptr && forced.isEmpty())
+                {
+                    const auto notes = folder.getChildFile ("Graphics.txt");
+                    const auto mark = file + ", " + juce::String (graphics->device()) + ", " + juce::SystemStats::getOperatingSystemName() + ", 1: ";
+                    auto lines = juce::StringArray::fromLines (notes.loadFileAsString());
+                    juce::String known;
+                    for (auto& l : lines) if (l.startsWith (mark)) known = l.fromFirstOccurrenceOf (mark, false, false);
+                    if (known.isEmpty())
+                    {
+                        const auto t = trial();
+                        known = (t.right() && t.sooner() ? "yes" : "no") + juce::String (" (") + juce::String (t.under, 1) + " dB apart, " + juce::String (t.graphics, 0) + " ms beside " + juce::String (t.processors, 0) + ")";
+                        lines.removeEmptyStrings();
+                        lines.add (mark + known);
+                        notes.replaceWithText (lines.joinIntoString ("\n") + "\n");
+                    }
+                    if (known.startsWith ("yes")) { idle.clear(); first = nullptr; }                     // (what the trial needed goes)
+                    else graphics = nullptr;
+                }
+            }
+
+            /** The same stretch of made-up sound on both. */
+            struct Trial
+            {
+                double under = 0, graphics = 0, processors = 0;                            // the difference against the sound, dB; milliseconds
+                bool right() const { return under < -60.0; }
+                /** One graphics processor against as many workers as the Mac has fast cores, about. */
+                bool sooner() const { return graphics * juce::jlimit (1, 8, juce::SystemStats::getNumPhysicalCpus()) < 1.5 * processors; }
+            };
+            Trial trial() const
+            {
+                Trial t;
+                demucscpp::demucs_segment_buffers a (2, demucscpp::TIME_BRANCH_LEN_IN, net.is_4sources ? 4 : 6), b (2, demucscpp::TIME_BRANCH_LEN_IN, net.is_4sources ? 4 : 6);
+                juce::Random r (3);
+                for (Eigen::Index i = 0; i < a.x.size(); ++i) a.x.data()[i] = (r.nextFloat() - 0.5f) * (i % 97 == 0 ? 12.0f : 1.0f);
+                for (Eigen::Index i = 0; i < a.xt.size(); ++i) a.xt.data()[i] = std::sin (0.013f * (float) i) + 2.0f * (r.nextFloat() - 0.5f);
+                b.x = a.x; b.xt = a.xt;
+                if (! graphics->run (a)) return t;                                         // (its programs are made at the first)
+                auto at = juce::Time::getMillisecondCounterHiRes();
+                if (! graphics->run (a)) return t;
+                t.graphics = juce::Time::getMillisecondCounterHiRes() - at;
+                auto own = onProcessors();
+                if (own == nullptr) return t;
+                at = juce::Time::getMillisecondCounterHiRes();
+                const bool ran = own->run (b);
+                t.processors = juce::Time::getMillisecondCounterHiRes() - at;
+                giveBack (own);
+                if (ran) t.under = juce::jmax (apart (b.x_out, a.x_out), apart (b.xt_out, a.xt_out));
+                return t;
+            }
+            static double apart (const Eigen::Tensor3dXf& is, const Eigen::Tensor3dXf& other)
+            {
+                double d = 0, e = 0;
+                for (Eigen::Index i = 0; i < is.size(); ++i) { const double q = is.data()[i] - other.data()[i]; d += q * q; e += (double) is.data()[i] * is.data()[i]; }
+                return 10.0 * std::log10 ((d + 1.0e-30) / (e + 1.0e-30));
+            }
+
+            bool compute (demucscpp::demucs_segment_buffers& b) const
+            {
+                const auto* stop = asked;
+                if (graphics != nullptr && ! failed)
+                {
+                    if (graphics->run (b, stop)) return true;
+                    if (stop != nullptr && *stop) throw Stopped {};
+                    failed = true;                                                         // (the processors go on with it)
+                }
+                bool ran = false;
+                if (auto own = onProcessors()) { ran = own->run (b, stop); giveBack (own); }
+                if (stop != nullptr && *stop) throw Stopped {};
+                return ran;                                                                // (if not, demucs.cpp's own layers do it)
+            }
+
+            /** A graph for this worker: they share the weights, each has room of its own. */
+            std::shared_ptr<StemNet> onProcessors() const
+            {
+                const std::lock_guard<std::mutex> l (lock);
+                if (! idle.empty()) { auto n = idle.back(); idle.pop_back(); return n; }
+                std::string why;
+                auto n = StemNet::make (net, StemNet::On::processors, why, 1, first.get());
+                if (first == nullptr) first = n;
+                return n;
+            }
+            void giveBack (const std::shared_ptr<StemNet>& n) const { const std::lock_guard<std::mutex> l (lock); idle.push_back (n); }
+
+            std::shared_ptr<StemNet> graphics;
+            mutable std::shared_ptr<StemNet> first;                                        // (for its weights)
+            mutable std::vector<std::shared_ptr<StemNet>> idle;
+            mutable std::mutex lock;
+            mutable std::atomic<bool> failed { false };
+            static inline thread_local const std::atomic<bool>* asked = nullptr;           // this worker's Cancel
 
             bool run (const juce::AudioBuffer<float>& in, std::vector<juce::AudioBuffer<float>>& sources, const std::atomic<bool>& stop) const override
             {
@@ -176,7 +277,8 @@ namespace tonkori::stems
                     if ((mono.array() - mono.mean()).square().sum() <= 1.0e-24f) return true;
                 }
                 // a cancel is heard inside the model too, at each of its layers (the model reports after every one)
-                struct Stopped {};
+                asked = &stop;
+                const juce::ScopeGuard done { [] { asked = nullptr; } };
                 try
                 {
                     const Eigen::Tensor3dXf out = demucscpp::demucs_inference (net, seg, [&stop] (float, const std::string&) { if (stop) throw Stopped {}; });
@@ -312,7 +414,7 @@ namespace tonkori::stems
         const auto make = job.model ? job.model : ModelMaker ([folder] (const ModelFile& f, juce::String& error) -> std::shared_ptr<Model>
         {
             auto m = std::make_shared<Demucs>();
-            if (demucscpp::load_demucs_model (folder.getChildFile (f.file).getFullPathName().toStdString(), &m->net)) return m;
+            if (demucscpp::load_demucs_model (folder.getChildFile (f.file).getFullPathName().toStdString(), &m->net)) { m->place (folder, f.file); return m; }
             error = juce::String ("Could not load ") + f.file;
             return {};
         });
