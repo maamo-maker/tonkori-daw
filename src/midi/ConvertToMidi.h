@@ -1,7 +1,7 @@
 #pragma once
 // Convert Melody / Harmony / Drums to MIDI: analyses an audio clip and puts the notes on a new
 // instrument track right under it, with an instrument that plays them straight away
-// (Tonkori's synth for melody and harmony, a small drum kit for drums).
+// (Tonkori's synth for melody and harmony, a drum kit of twelve sounds for drums).
 
 #include <JuceHeader.h>
 #include "midi/AudioToMidi.h"
@@ -19,7 +19,7 @@ namespace tonkori::a2m
     };
 
     //==============================================================================
-    /** A small synthesised drum kit (kick, snare, closed hat), written once into the session folder. */
+    /** A synthesised drum kit, one sound for each part the drum finder hears, written once into the session folder. */
     inline juce::File drumKitFolder (te::Edit& edit)
     {
         auto base = te::EditFileOperations (edit).getEditFile().getParentDirectory();
@@ -71,6 +71,70 @@ namespace tonkori::a2m
             hpv = 0.25 * (hpv + noise - pv); pv = noise;
             return (float) (0.9 * hpv * 2.2 * std::exp (-t * 45.0));
         }, 0.15);
+
+        // the rest of the kit: metal is six square waves that agree on no pitch, with hiss, through a high-pass
+        const double twoPi = juce::MathConstants<double>::twoPi;
+        struct HighPass { double x = 0, y = 0, a; double operator() (double v) { y = a * (y + v - x); x = v; return y; } };
+        const auto metal = [twoPi] (double t, double tune)
+        {
+            double m = 0;
+            for (double f : { 205.3, 304.4, 369.6, 522.7, 540.0, 800.0 }) m += std::sin (twoPi * f * tune * t) >= 0 ? 1.0 : -1.0;
+            return m / 6.0;
+        };
+        const auto cymbal = [&] (const char* name, double tune, double hiss, double cut, double level, std::function<double (double)> shape, double seconds)
+        {
+            HighPass one { 0, 0, cut }, two { 0, 0, cut };
+            write (name, [&, one, two] (double t, juce::Random& r) mutable
+            {
+                const double v = two (one (metal (t, tune) * (1.0 - hiss) + (r.nextFloat() * 2.0 - 1.0) * hiss));
+                return (float) (level * v * shape (t) * juce::jmin (1.0, t / 0.0005) * juce::jmin (1.0, (seconds - t) / 0.02));
+            }, seconds);
+        };
+        cymbal ("Open hat", 1.0, 0.55, 0.45, 1.3, [] (double t) { return std::exp (-t * 5.0); }, 0.8);
+        cymbal ("Pedal hat", 0.95, 0.5, 0.45, 0.9, [] (double t) { return std::exp (-t * 38.0); }, 0.15);
+        cymbal ("Crash", 1.35, 0.75, 0.6, 1.1, [] (double t) { return 0.6 * std::exp (-t * 2.2) + 0.4 * std::exp (-t * 14.0); }, 2.4);
+        cymbal ("Ride", 1.75, 0.3, 0.55, 0.65, [] (double t) { return 0.35 * std::exp (-t * 2.4) + 0.65 * std::exp (-t * 26.0); }, 1.6);
+        const auto tom = [&] (const char* name, double hz)
+        {
+            double phase = 0;
+            write (name, [&, phase] (double t, juce::Random& r) mutable
+            {
+                phase += twoPi * hz * (1.0 + 0.7 * std::exp (-t * 32.0)) / fs;
+                return (float) (0.8 * (std::sin (phase) * std::exp (-t * 6.5) + 0.12 * (r.nextFloat() * 2.0 - 1.0) * std::exp (-t * 90.0)) * juce::jmin (1.0, t / 0.0008) * juce::jmin (1.0, (0.7 - t) / 0.02));
+            }, 0.7);
+        };
+        tom ("Low tom", 82.0);
+        tom ("Mid tom", 118.0);
+        tom ("High tom", 165.0);
+        write ("Side stick", [twoPi] (double t, juce::Random&)
+        {
+            return (float) (0.55 * (std::sin (twoPi * 1720.0 * t) * std::exp (-t * 150.0) + 0.6 * std::sin (twoPi * 480.0 * t) * std::exp (-t * 95.0)) * juce::jmin (1.0, t / 0.0004));
+        }, 0.12);
+        double low = 0, band = 0;
+        write ("Clap", [&low, &band, twoPi, fs] (double t, juce::Random& r)
+        {
+            double hands = 0;
+            for (double at : { 0.0, 0.010, 0.021 }) if (t >= at) hands = juce::jmax (hands, std::exp (-(t - at) * 190.0));
+            if (t >= 0.031) hands = juce::jmax (hands, 0.8 * std::exp (-(t - 0.031) * 20.0));
+            const double f = 2.0 * std::sin (0.5 * twoPi * 1150.0 / fs), v = r.nextFloat() * 2.0 - 1.0;      // a band around 1.2 kHz
+            low += f * band;
+            band += f * (v - low - 0.7 * band);
+            return (float) (0.9 * band * hands);
+        }, 0.4);
+    }
+
+    /** The kit's sounds and the key each is on, in the drum finder's order. */
+    inline const std::vector<std::pair<const char*, int>>& drumKit()
+    {
+        static const std::vector<std::pair<const char*, int>> kit = []
+        {
+            const char* files[] = { "Kick", "Snare", "Side stick", "Clap", "Hat", "Open hat", "Pedal hat", "Low tom", "Mid tom", "High tom", "Crash", "Ride" };
+            const DrumSettings ds;
+            std::vector<std::pair<const char*, int>> k;
+            for (int d = 0; d < drumKinds; ++d) k.push_back ({ files[d], ds.key[(size_t) d] });
+            return k;
+        }();
+        return kit;
     }
 
     //==============================================================================
@@ -121,15 +185,14 @@ namespace tonkori::a2m
             if (auto p = edit.getPluginCache().createNewPlugin (te::SamplerPlugin::xmlTypeName, {}))
                 if (auto* sampler = dynamic_cast<te::SamplerPlugin*> (p.get()))
                 {
-                    const std::pair<const char*, int> kit[] = { { "Kick", 36 }, { "Snare", 38 }, { "Hat", 42 } };
                     int i = 0;
-                    for (auto& [name, key] : kit)
+                    for (auto& [name, key] : drumKit())
                     {
                         const auto f = folder.getChildFile (juce::String (name) + ".wav");
                         if (sampler->addSound (f.getFullPathName(), name, 0.0, 0.0, -6.0f).isEmpty())
                         {
                             sampler->setSoundParams (i, key, key, key);
-                            sampler->setSoundOpenEnded (i, true);
+                            sampler->setSoundOpenEnded (i, key != 46);       // an open hat stops when the hat is closed: its note says when
                             ++i;
                         }
                     }

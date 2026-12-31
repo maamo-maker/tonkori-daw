@@ -569,6 +569,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M5Tests.inc"
 #include "M6Tests.inc"
 #include "M7Tests.inc"
+#include "MidiDetectorsTests.inc"
 #include "M8Tests.inc"
 #include "M9Tests.inc"
 #include "M10Tests.inc"
@@ -1883,6 +1884,11 @@ int main (int argc, char* argv[])
             if (only.contains ("241")) stemsLongGroup();             // (the full run does it near the start: see there)
             if (only.contains ("242")) stretchLongGroup();
             if (only.contains ("243")) wholeFilesGroup();
+            if (all || only.contains ("270"))
+            {
+                std::cout << "[270] Convert to MIDI hears chords, a whole kit and a lead: on recordings of instruments it never learnt from" << std::endl;
+                mididetectors::tests();
+            }
             if (all || only.contains ("239"))
             {
                 std::cout << "[239] Backups and autosaves: each session lists, goes back to and tidies up its own" << std::endl;

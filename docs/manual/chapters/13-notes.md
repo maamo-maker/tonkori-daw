@@ -152,9 +152,11 @@ Right-click an audio clip and choose **Convert to MIDI**, or use the Clip menu.
 
 | Choice | For | It finds |
 |---|---|---|
-| Melody | One voice: a vocal, a bass, a lead line | The line, with the Tonkori Notes pitch tracker |
-| Harmony | Chords and several voices: piano, guitar, pads, bass | Notes from a bass's open E to the piano's top C, with starts placed on the attacks |
-| Drums | A kit | Kick (C1), snare (D1) and closed hi-hat (F♯1), including hits that sound together |
+| Melody | One line: a vocal, a bass or a solo, alone or in front of a band | The line, one note at a time |
+| Harmony | Chords and several voices: piano, guitar, strings, pads, a band | Every note, from the piano's lowest to its highest, each from its start to its end |
+| Drums | A kit, alone or in a song | Kick, snare, side stick, clap, three hats, three toms, crash and ride, each as hard as it was played |
+
+The app listens with two small networks of its own. They are part of the app: nothing is downloaded and nothing leaves your Mac.
 
 The notes land on a new track right under the clip, at the same place on the timeline, with an instrument that plays them at once. Swap the instrument from the track's plug-ins.
 

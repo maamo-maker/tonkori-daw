@@ -234,7 +234,7 @@ static void convertInEditTests (te::Engine& engine, const juce::File& dir)
            "Convert to MIDI: 4 kicks and 4 hats (no snare invented), the first kick at 1.25 s on the timeline");
     auto* newTrack = te::getAudioTracks (*edit)[1];
     auto* sampler = newTrack->pluginList.findFirstPluginOfType<te::SamplerPlugin>();
-    check (sampler != nullptr && sampler->getNumSounds() == 3, "Convert to MIDI: the drum track gets a kit (kick, snare, hat)");
+    check (sampler != nullptr && sampler->getNumSounds() == a2m::drumKinds, "Convert to MIDI: the drum track gets a kit, a sound for every part it can hear (" + juce::String ((int) a2m::drumKinds) + ")");
     juce::MessageManager::getInstance()->runDispatchLoopUntil (300);   // the sampler loads its sounds
     auto out = renderTracks (engine, *edit, { newTrack }, dir.getChildFile ("a2m_render.wav"), fs, 4.0);
     float pk = 0;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <set>
 #include "notes/Poly.h"
 #include <list>
 #include <map>
@@ -17,7 +18,7 @@
     Each voice's difference is kept, so a new edit costs what that voice costs, whatever was edited before. */
 namespace tonkori::notes
 {
-    constexpr int voicesVersion = 1;                   // of what is found, and of how it is taken apart
+    constexpr int voicesVersion = 2;                   // of what is found, and of how it is taken apart (2: Convert to MIDI's new note finder)
 
     /** What was found: the voices with their harmonics, their lines one after another in one analysis, and the notes. */
     struct Voices
@@ -69,7 +70,7 @@ namespace tonkori::notes
         inOrder (v.notes);
     }
 
-    inline bool findVoices (const MonoSource& x, double rate, Voices& v, const KeepGoing& go = {}, int most = 6)
+    inline bool findVoices (const MonoSource& x, double rate, Voices& v, const KeepGoing& go = {}, int most = 0)
     {
         if (! poly::analyse (x, rate, v.found, go, most)) return false;
         // a note that rang out before the next one was played ends where it did: 45 dB under its loudest, for 50 ms (what comes after that is
@@ -186,7 +187,7 @@ namespace tonkori::notes
 
     /** One voice taken out of the recording. `out`: what the recording changes by when it is gone. `alone`: its sound; where another voice's harmonic
         lies on one of its own that is played anew, as loud as it is (`whole`), or is its share of what is there (then the two add up to the recording). */
-    inline bool takeOut (const std::function<bool (juce::int64 start, int n, juce::AudioBuffer<float>& to)>& read, int channels, juce::int64 length, const Voices& v, int voice, bool whole, Stretch* out, Stretch* alone, const KeepGoing& go = {})
+    inline bool takeOut (const std::function<bool (juce::int64 start, int n, juce::AudioBuffer<float>& to)>& read, int channels, juce::int64 length, const Voices& v, int voice, bool whole, Stretch* out, Stretch* alone, const KeepGoing& go = {}, const std::set<int>& unheard = {})
     {
         using namespace poly;
         if (voice < 0 || voice >= (int) v.found.notes.size()) return false;
@@ -195,7 +196,7 @@ namespace tonkori::notes
         const int size = z.size, bins = z.bins, first = me.firstFrame, last = me.lastFrame();
         const double rate = v.found.fs, binHz = rate / size;
         std::vector<const PolyNote*> beside;                         // those that sound with it
-        for (auto& n : v.found.notes) if (&n != &me && ! n.f0.empty() && n.firstFrame <= last && n.lastFrame() >= first) beside.push_back (&n);
+        for (auto& n : v.found.notes) if (&n != &me && unheard.count ((int) (&n - v.found.notes.data())) == 0 && ! n.f0.empty() && n.firstFrame <= last && n.lastFrame() >= first) beside.push_back (&n);
         const auto from = z.start (first), to = z.start (last) + size;
         juce::AudioBuffer<float> dry (channels, (int) (to - from)), gone (channels, dry.getNumSamples()), own (channels, dry.getNumSamples());
         if (! read (from, dry.getNumSamples(), dry)) return false;
@@ -326,9 +327,9 @@ namespace tonkori::notes
     }
 
     /** What a voice's edits change: what it is to be, less what it was. `parts`: its notes, in order, and copies of them. False when stopped, or
-        when `why` says so. */
+        when `why` says so. `unheard`: voices (from 0) that were found and are not notes: what lies at their harmonics is the others'. */
     inline bool changeOf (const std::function<bool (juce::int64 start, int n, juce::AudioBuffer<float>& to)>& read, int channels, juce::int64 length, const Voices& v, int voice, std::vector<Note> parts, Engine engine,
-                          Stretch& change, const KeepGoing& go = {}, juce::String* why = nullptr)
+                          Stretch& change, const KeepGoing& go = {}, juce::String* why = nullptr, const std::set<int>& unheard = {})
     {
         const double rate = v.found.fs;
         const bool one = parts.size() == 1 && ! parts[0].copy && ! parts[0].pitchEdited() && ! parts[0].timeEdited() && parts[0].inside.empty() && parts[0].fadeIn <= 0 && parts[0].fadeOut <= 0;
@@ -336,12 +337,12 @@ namespace tonkori::notes
         {
             // louder, softer or gone: all of its share
             const double g = parts[0].mute ? 0.0 : std::pow (10.0, parts[0].gainDb / 20.0);
-            if (! takeOut (read, channels, length, v, voice, g < 1.0, g < 1.0 ? &change : nullptr, g < 1.0 ? nullptr : &change, go)) return false;
+            if (! takeOut (read, channels, length, v, voice, g < 1.0, g < 1.0 ? &change : nullptr, g < 1.0 ? nullptr : &change, go, unheard)) return false;
             change.audio.applyGain ((float) std::abs (1.0 - g));
             return true;
         }
         Stretch out, alone;
-        if (! takeOut (read, channels, length, v, voice, true, &out, &alone, go)) return false;
+        if (! takeOut (read, channels, length, v, voice, true, &out, &alone, go, unheard)) return false;
 
         // what sounds of it before and after the note (the window it was measured with, the end of its ring) belongs to its first and its last part
         const double first = (double) alone.at / rate, last = (double) alone.end() / rate;
@@ -410,6 +411,63 @@ namespace tonkori::notes
         std::map<int, std::vector<Note>> all;
         for (auto& n : notes) if (n.voice > 0) all[n.voice - 1].push_back (n);
         for (auto it = all.begin(); it != all.end();) if (std::none_of (it->second.begin(), it->second.end(), [] (const Note& n) { return n.edited() || n.copy; })) it = all.erase (it); else ++it;
+        return all;
+    }
+
+    /** Notes that were written down from another finding, for the voices that are found now: each edit goes to the note at its pitch and its time.
+        A note's parts and copies stay together, and keep their ids. What was found and is in none of them is added as it is; `lost` counts the
+        edited voices that no note answers to. */
+    inline std::vector<Note> carried (const std::vector<Note>& notes, const Voices& v, int* lost = nullptr)
+    {
+        struct Old { double start = 1.0e9, end = 0, pitch = 0; bool edited = false; std::vector<const Note*> parts; };
+        std::map<int, Old> old;
+        for (auto& n : notes)
+        {
+            auto& o = old[n.voice];
+            o.start = juce::jmin (o.start, n.start); o.end = juce::jmax (o.end, n.end); o.edited = o.edited || n.edited() || n.copy;
+            o.pitch += n.centre - n.seat;
+            o.parts.push_back (&n);
+        }
+        struct Pair { double shared; bool edited; const Old* o; size_t to; };
+        std::vector<Pair> pairs;
+        for (auto& [number_, o] : old)
+            for (size_t i = 0; i < v.notes.size(); ++i)
+            {
+                const auto& f = v.notes[i];
+                const double both = juce::jmin (o.end, f.end) - juce::jmax (o.start, f.start), shorter = juce::jmin (o.end - o.start, f.end - f.start);
+                if (std::abs (o.pitch / (double) o.parts.size() - f.centre) < 0.6 && both > 0.5 * shorter) pairs.push_back ({ both, o.edited, &o, i });
+            }
+        std::stable_sort (pairs.begin(), pairs.end(), [] (const Pair& a, const Pair& b) { return a.edited != b.edited ? a.edited : a.shared > b.shared; });
+        std::map<const Old*, size_t> to;
+        std::vector<char> taken (v.notes.size(), 0);
+        for (auto& p : pairs) if (! taken[p.to] && to.find (p.o) == to.end()) { taken[p.to] = 1; to[p.o] = p.to; }
+
+        std::vector<Note> all;
+        int gone = 0;
+        for (auto& [number_, o] : old)
+        {
+            const auto it = to.find (&o);
+            if (it == to.end()) { gone += o.edited ? 1 : 0; continue; }
+            const auto& f = v.notes[it->second];
+            for (auto* p : o.parts)
+            {
+                auto n = *p;
+                n.voice = f.voice;
+                // its outer ends are the found note's; where it was split stays
+                n.start = p->start <= o.start + 1.0e-6 ? f.start : juce::jmax (f.start, p->start);
+                n.end = p->end >= o.end - 1.0e-6 ? f.end : juce::jmin (f.end, p->end);
+                if (n.end - n.start < 0.01) continue;
+                if (o.parts.size() == 1) n.centre = f.centre + p->seat;
+                n.firstFrame = f.firstFrame; n.lastFrame = f.lastFrame;
+                if (n.start > f.start) n.firstFrame = juce::jlimit (f.firstFrame, f.lastFrame, frameIn (v.lines, f, n.start));
+                if (n.end < f.end) n.lastFrame = juce::jlimit (n.firstFrame, f.lastFrame, frameIn (v.lines, f, n.end) - 1);
+                all.push_back (n);
+            }
+        }
+        for (size_t i = 0; i < taken.size(); ++i) if (! taken[i]) { all.push_back (v.notes[i]); all.back().id = 0; }
+        number (all);
+        inOrder (all);
+        if (lost != nullptr) *lost = gone;
         return all;
     }
 
