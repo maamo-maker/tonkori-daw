@@ -29,6 +29,7 @@ namespace tonkori::ui
             { "demucs.cpp", "MIT", "Separate Stems", "https://github.com/sevagh/demucs.cpp" },
             { "Demucs v4, the weights", "MIT", "Separate Stems", "https://github.com/facebookresearch/demucs" },
             { "Eigen", "MPL-2.0", "used by Separate Stems", "https://eigen.tuxfamily.org" },
+            { "ggml", "MIT", "used by Separate Stems and Speech-to-Text", "https://github.com/ggml-org/ggml" },
             { "whisper.cpp", "MIT", "Speech-to-Text", "https://github.com/ggml-org/whisper.cpp" },
             { "Whisper, the weights", "MIT", "Speech-to-Text", "https://github.com/openai/whisper" },
             { "llama.cpp", "MIT", "Tonkori LLM's engine, in a helper program of its own", "https://github.com/ggml-org/llama.cpp" },

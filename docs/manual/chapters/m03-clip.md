@@ -396,6 +396,8 @@ The models are fetched once, about 390 MB for Best, and each is checked before u
 | Disk | What the working files take, what the finished stems take, and what is free. The working files are removed when the job is done, is cancelled or fails |
 | Time | A first guess. After you have separated half a minute or more, it goes by how fast your Mac was |
 
+**On the graphics processor.** The first time a model runs on your Mac, the app tries it on the graphics processor for a few seconds, beside the ordinary processors. If the result is the same and comes sooner, that model runs there from then on, and the processors stay free for what you play. If not, it runs as before. The stems are the same either way.
+
 **When it won't fit.** If the disk has no room for the whole clip at once, the dialog says so and the button reads **Work in Sections**: the clip is separated a stretch at a time, and the stretches are joined with crossfades. If it won't fit that way either, the button stays grey and the dialog says how much space to free.
 
 **While it works**, the window shows how far it is and about how long is left. **Cancel** stops it within two seconds at any stage, and the session is as it was.
