@@ -183,6 +183,7 @@ namespace tonkori::a2m
         float again = 0.46f;            // what it takes to strike a key that is still sounding
         float held = 0.16f;             // and how much more, where it has not faded at all and no end was heard
         float above = 0.035f;            // how much surer an octave, a twelfth or two octaves over a note struck with it must be
+        float plain = 0.70f;            // how sure one must be that is no louder than the harmonics of such a note on either side of it (5 dB over them)
         float sure = 0.22f;             // sounding for sure
         float on = 0.62f;               // still sounding
         float end = 0.65f;              // an end this likely, with the key fading, ends it
@@ -286,10 +287,16 @@ namespace tonkori::a2m
                     float below = 0;
                     for (int away : { 12, 19, 24 })
                         for (int j = f - 1; j <= f + 1; ++j) below = juce::jmax (below, h.at (j, k - away, Heard::starts));
+                    bool harmonic = false;                        // its own harmonics would stand out from the lower note's
+                    if (! h.loud.empty())
+                        for (auto& [away, under, over] : { std::array<int, 3> { 19, 12, 24 }, { 24, 19, 28 }, { 28, 24, 31 }, { 31, 28, 34 }, { 34, 31, 36 }, { 36, 34, 38 } })
+                            if (k >= away && k - away + over < Heard::keys && juce::jmax (h.at (f - 1, k - away, Heard::starts), h.at (f, k - away, Heard::starts), h.at (f + 1, k - away, Heard::starts)) > 0.5f)
+                                harmonic = harmonic || h.loudest (f + 1, f + 6, k) < 5.0f + 0.5f * (h.loudest (f + 1, f + 6, k - away + under) + h.loudest (f + 1, f + 6, k - away + over));
                     float faded = 0;                              // 0: as strong as ever just before; 1: gone, or an end was heard
                     if (open) for (int j = f - 4; j <= f; ++j) faded = juce::jmax (faded, 1.0f - h.at (j, k, sounding), h.at (j, k, Heard::ends));
-                    const float need = (open ? juce::jmax (r.start, r.again + r.held * (1.0f - faded)) : r.start) + r.above * below;
-                    const bool begins = s >= need ? most >= r.on : (! open && held >= r.sure + 0.5f * r.above * below);
+                    const float usual = (open ? juce::jmax (r.start, r.again + r.held * (1.0f - faded)) : r.start) + r.above * below;
+                    const float need = harmonic ? juce::jmax (usual, r.plain) : usual;
+                    const bool begins = s >= need ? most >= r.on : (! open && ! harmonic && held >= r.sure + 0.5f * r.above * below);
                     if (begins)
                     {
                         const double at = f + peakBetween (b, s, a);

@@ -5,16 +5,18 @@
 #include <array>
 
 /*  Tonkori Notes, polyphonic: the notes of a chord, a piano part or a whole mix, each one editable inside the
-    sound it sits in (the idea RipX and Melodyne DNA made known; this engine is Tonkori's own).
+    sound it sits in. The engine is Tonkori's own.
 
-    Finding the notes: the note finder of Convert to MIDI (midi/AudioToMidi.h) gives each note's start, end and pitch. Then, in a finer spectrum (4096-point
-    Hann, hop 512), each note's fundamental is followed frame by frame (within half a semitone, so vibrato and
-    slides are kept) and the level of each of its first 24 harmonics measured (parabolic peak interpolation).
+    Finding the notes: the note finder of Convert to MIDI (midi/AudioToMidi.h) gives each note's start, end and pitch.
+    Then, in a finer spectrum (4096-point Hann, hop 512), each note's fundamental is followed frame by frame (within
+    half a semitone, so vibrato and slides are kept) and the level of each of its first 24 harmonics measured (parabolic
+    peak interpolation). The frames are as long in time at every rate: 8192 points at 96 kHz, and so on.
 
     A note's share of the sound: in each frame, every note expects energy around each of its harmonics, shaped by
     the analysis window's main lobe. Where notes overlap (a C's third harmonic and a G's second), a bin is shared
     in proportion to what each expects; energy no note claims (a drum, noise, breath) stays where it is. The note's
-    mask is its share.
+    mask is its share. This is done in each channel with the note as loud as it is in that channel (its level there beside its level
+    in the mono mix, where it was found), so a note on one side is taken out of that side, and played again there.
 
     Editing (per note): level, each harmonic's level (its colour), mute, and pitch.
       - Level, harmonics and mute act on the note's own share of the spectrum: the rest of the sound is untouched.
@@ -28,7 +30,27 @@
 
 namespace tonkori::notes::poly
 {
-    constexpr int fftOrder = 12, fftSize = 1 << fftOrder, hopSize = fftSize / 8, bins = fftSize / 2 + 1, maxHarm = 24;
+    constexpr int maxHarm = 24;
+
+    /** The frames of the finer spectrum: 85 ms long every 11 ms, at any rate. */
+    struct Frames
+    {
+        int order = 12, size = 4096, hop = 512, bins = 2049;
+
+        static Frames at (double rate)
+        {
+            Frames z;
+            for (int s = spread (rate); s > 1; s /= 2) ++z.order;
+            z.size = 1 << z.order; z.hop = z.size / 8; z.bins = z.size / 2 + 1;
+            return z;
+        }
+
+        int count (juce::int64 n) const { return n <= 0 ? 0 : (int) ((n + hop - 1) / hop) + size / hop; }
+
+        /** Frame f covers samples [f * hop - size + hop, ...): frames start before the audio so every sample is
+            covered by the full overlap (perfect reconstruction to the first sample). */
+        juce::int64 start (int f) const { return (juce::int64) f * hop - (size - hop); }
+    };
 
     /** A list that is made once and then shared by everything that copies the note it belongs to. */
     template <typename T>
@@ -81,6 +103,7 @@ namespace tonkori::notes::poly
     struct Analysis
     {
         double fs = 48000.0;
+        Frames size;
         int frames = 0;
         std::vector<PolyNote> notes;
         /** The time of frame f's window centre, and the (fractional) frame whose centre is at t. */
@@ -89,56 +112,62 @@ namespace tonkori::notes::poly
     };
 
     //==============================================================================
-    inline const std::vector<float>& hann()
+    /** The Hann window of a frame, and what its overlapped squares add up to (a constant: the hop divides the window). */
+    struct Hann
     {
-        static const std::vector<float> w = []
+        std::vector<float> w;
+        float norm = 1;
+
+        static const Hann& of (const Frames& z)
         {
-            std::vector<float> v ((size_t) fftSize);
-            for (int i = 0; i < fftSize; ++i) v[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) fftSize);
-            return v;
-        }();
-        return w;
-    }
+            static const auto all = []
+            {
+                std::array<Hann, 4> a;
+                for (int s = 0; s < 4; ++s)
+                {
+                    const int size = 4096 << s;
+                    a[(size_t) s].w.resize ((size_t) size);
+                    double sum = 0;
+                    for (int i = 0; i < size; ++i)
+                    {
+                        const auto v = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) size);
+                        a[(size_t) s].w[(size_t) i] = v;
+                        sum += (double) v * v;
+                    }
+                    a[(size_t) s].norm = (float) (sum / (size / 8));
+                }
+                return a;
+            }();
+            return all[(size_t) (z.order - 12)];
+        }
+    };
 
-    inline int numFrames (juce::int64 n) { return n <= 0 ? 0 : (int) ((n + hopSize - 1) / hopSize) + fftSize / hopSize; }
+    inline double Analysis::frameTime (int f) const { return ((double) size.start (f) + size.size * 0.5) / fs; }
+    inline double Analysis::frameAt (double t) const { return (t * fs - size.size * 0.5 + (size.size - size.hop)) / size.hop; }
 
-    /** Frame f covers samples [f * hop - fftSize + hop, ...): frames start before the audio so every sample is
-        covered by the full overlap (perfect reconstruction to the first sample). */
-    inline juce::int64 frameStart (int f) { return (juce::int64) f * hopSize - (fftSize - hopSize); }
-
-    inline double Analysis::frameTime (int f) const { return ((double) frameStart (f) + fftSize * 0.5) / fs; }
-    inline double Analysis::frameAt (double t) const { return (t * fs - fftSize * 0.5 + (fftSize - hopSize)) / hopSize; }
-
-    /** One frame's spectrum, in place: fftSize samples in b (which has room for twice as many), interleaved re/im after it
+    /** One frame's spectrum, in place: its samples in b (which has room for twice as many), interleaved re/im after it
         (JUCE's real-only layout). */
-    inline void forward (juce::dsp::FFT& fft, float* b)
+    inline void forward (juce::dsp::FFT& fft, const Frames& z, float* b)
     {
-        const auto& w = hann();
-        for (int i = 0; i < fftSize; ++i) b[i] *= w[(size_t) i];
-        std::fill (b + fftSize, b + 2 * fftSize, 0.0f);
+        const auto& w = Hann::of (z).w;
+        for (int i = 0; i < z.size; ++i) b[i] *= w[(size_t) i];
+        std::fill (b + z.size, b + 2 * z.size, 0.0f);
         fft.performRealOnlyForwardTransform (b, true);
     }
 
     /** And back: weighted overlap-add (analysis and synthesis Hann, divided by the summed squared window) onto `out`. */
-    inline void inverseAdd (juce::dsp::FFT& fft, float* b, float* out)
+    inline void inverseAdd (juce::dsp::FFT& fft, const Frames& z, float* b, float* out)
     {
-        // the overlapped squared windows add up to a constant (the hop divides the window): their sum over a hop
-        static const float norm = []
-        {
-            double sum = 0;
-            for (auto v : hann()) sum += (double) v * v;
-            return (float) (sum / hopSize);
-        }();
-        const auto& w = hann();
+        const auto& h = Hann::of (z);
         fft.performRealOnlyInverseTransform (b);
-        for (int i = 0; i < fftSize; ++i) out[i] += b[i] * w[(size_t) i] / norm;
+        for (int i = 0; i < z.size; ++i) out[i] += b[i] * h.w[(size_t) i] / h.norm;
     }
 
     inline float magAt (const float* fr, int k)       { return std::hypot (fr[2 * k], fr[2 * k + 1]); }
 
     /** The magnitude of a sinusoid near fractional bin `pos`: the highest of the bins around it, refined by
         parabolic interpolation in dB. Returns the peak magnitude and writes its fractional bin. */
-    inline float peakNear (const float* fr, double pos, double* where = nullptr)
+    inline float peakNear (const float* fr, int bins, double pos, double* where = nullptr)
     {
         const int k0 = juce::jlimit (1, bins - 2, (int) std::floor (pos - 1.0)), k1 = juce::jlimit (1, bins - 2, (int) std::ceil (pos + 1.0));
         int best = k0; float bm = 0;
@@ -169,8 +198,10 @@ namespace tonkori::notes::poly
         a.fs = fs;
         std::vector<a2m::Event> events;
         if (! a2m::harmony (x, fs, events, keepGoing ? a2m::Going ([&] (double) { return keepGoing(); }) : a2m::Going(), maxVoices)) return false;
-        a.frames = numFrames (x.length);
-        const double binHz = fs / fftSize;
+        const auto z = a.size = Frames::at (fs);
+        const int bins = z.bins;
+        a.frames = z.count (x.length);
+        const double binHz = fs / z.size;
 
         // the frames whose window centre is inside each note; then the audio once through, each frame measured for the notes in it
         struct Open { PolyNote note; int last = 0; std::vector<float> f0; std::vector<std::array<float, maxHarm>> amp; };
@@ -188,8 +219,8 @@ namespace tonkori::notes::poly
         std::vector<size_t> byStart (notes.size());
         for (size_t i = 0; i < byStart.size(); ++i) byStart[i] = i;
         std::stable_sort (byStart.begin(), byStart.end(), [&] (size_t p, size_t q) { return notes[p].note.firstFrame < notes[q].note.firstFrame; });
-        juce::dsp::FFT fft (fftOrder);
-        std::vector<float> spectrum ((size_t) fftSize * 2);
+        juce::dsp::FFT fft (z.order);
+        std::vector<float> spectrum ((size_t) z.size * 2);
         std::vector<size_t> now;
         size_t next = 0;
         for (int f = byStart.empty() ? a.frames : notes[byStart[0]].note.firstFrame; f < a.frames; ++f)
@@ -204,8 +235,8 @@ namespace tonkori::notes::poly
                 continue;
             }
             float* fr = spectrum.data();
-            x.read (frameStart (f), fftSize, fr);
-            forward (fft, fr);
+            x.read (z.start (f), z.size, fr);
+            forward (fft, z, fr);
             for (const auto i : now)
             {
                 auto& note = notes[i];
@@ -227,14 +258,14 @@ namespace tonkori::notes::poly
                 }
                 // refine on the strongest of the first harmonics
                 double where = 0;
-                peakNear (fr, bestF / binHz, &where);
+                peakNear (fr, bins, bestF / binHz, &where);
                 if (std::abs (where * binHz / bestF - 1.0) < 0.03) bestF = where * binHz;
                 std::array<float, maxHarm> amps {};
                 for (int h = 1; h <= maxHarm; ++h)
                 {
                     const double pos = h * bestF / binHz;
                     if (pos >= bins - 3) break;
-                    amps[(size_t) h - 1] = peakNear (fr, pos);
+                    amps[(size_t) h - 1] = peakNear (fr, bins, pos);
                 }
                 note.f0.push_back ((float) bestF);
                 note.amp.push_back (amps);
@@ -269,9 +300,70 @@ namespace tonkori::notes::poly
         return a;
     }
 
-    /** What a note expects at bin k in frame f (its harmonics through the window's lobe), with which harmonic
-        it is mostly. */
-    inline float expected (const PolyNote& n, int f, int k, double binHz, int* harmonic = nullptr)
+    /** How loud a note is in one channel, beside the mono mix: each harmonic, and as a whole. */
+    struct Seat
+    {
+        std::array<float, maxHarm> harmonic;
+        float whole = 1.0f;
+        Seat() { harmonic.fill (1.0f); }
+    };
+
+    /** The seats of the notes sounding in a frame (`seats`: for each note, its channels one after another), from the channels'
+        spectra and that of their mono mix. A harmonic that lies on another note's says nothing about this one: it sits where the
+        note's other harmonics do. */
+    inline void seat (const std::vector<const PolyNote*>& sounding, int f, double binHz, int bins, const std::vector<std::vector<float>>& channels,
+                      const float* mono, std::vector<Seat>& seats)
+    {
+        const auto chans = channels.size();
+        const float most = 4.0f * (float) chans;
+        seats.assign (sounding.size() * chans, {});
+        std::vector<double> there (chans), alone (chans);
+        std::vector<float> level (chans);
+        for (size_t i = 0; i < sounding.size(); ++i)
+        {
+            const auto& n = *sounding[i];
+            const double f0 = n.f0[(size_t) (f - n.firstFrame)];
+            std::fill (there.begin(), there.end(), 0.0);
+            std::fill (alone.begin(), alone.end(), 0.0);
+            double thereMono = 0, aloneMono = 0;
+            std::array<bool, maxHarm> shared {};
+            for (int h = 1; h <= maxHarm; ++h)
+            {
+                const double pos = h * f0 / binHz;
+                if (pos >= bins - 3) { for (int q = h; q <= maxHarm; ++q) shared[(size_t) q - 1] = true; break; }
+                for (auto* o : sounding)
+                {
+                    if (o == &n) continue;
+                    const double of = o->f0[(size_t) (f - o->firstFrame)], near = std::round (h * f0 / of);
+                    if (near >= 1.0 && near <= maxHarm && std::abs (near * of - h * f0) < 3.0 * binHz) { shared[(size_t) h - 1] = true; break; }
+                }
+                const float m = peakNear (mono, bins, pos);
+                thereMono += m;
+                if (! shared[(size_t) h - 1]) aloneMono += m;
+                for (size_t c = 0; c < chans; ++c)
+                {
+                    level[c] = peakNear (channels[c].data(), bins, pos);
+                    there[c] += level[c];
+                    if (! shared[(size_t) h - 1]) alone[c] += level[c];
+                    seats[i * chans + c].harmonic[(size_t) h - 1] = m > 1.0e-9f ? juce::jmin (most, level[c] / m) : 1.0f;
+                }
+            }
+            for (size_t c = 0; c < chans; ++c)
+            {
+                auto& s = seats[i * chans + c];
+                const bool enough = aloneMono > 0.02 * thereMono;
+                const double over = enough ? aloneMono : thereMono;
+                // (28 dB down is what the notes beside it leave there in the window's skirts: it is not there)
+                const auto there_ = [] (float v) { return v < 0.1f ? juce::jmax (0.0f, (v - 0.04f) / 0.6f) : v; };
+                s.whole = over > 1.0e-9 ? there_ (juce::jmin (most, (float) ((enough ? alone[c] : there[c]) / over))) : 1.0f;
+                for (int h = 0; h < maxHarm; ++h) s.harmonic[(size_t) h] = shared[(size_t) h] || s.whole == 0.0f ? s.whole : there_ (s.harmonic[(size_t) h]);
+            }
+        }
+    }
+
+    /** What a note expects at bin k in frame f (its harmonics through the window's lobe), in the channel it has that seat in, with
+        which harmonic it is mostly. */
+    inline float expected (const PolyNote& n, int f, int k, double binHz, const Seat& seat, int* harmonic = nullptr)
     {
         const int i = f - n.firstFrame;
         if (i < 0 || i >= (int) n.f0.size()) return 0.0f;
@@ -280,7 +372,7 @@ namespace tonkori::notes::poly
         float total = 0, best = 0;
         for (int h = juce::jmax (1, (int) std::floor (h0 - 1.0)); h <= juce::jmin (maxHarm, (int) std::ceil (h0 + 1.0)); ++h)
         {
-            const float e = n.amp[(size_t) i][(size_t) h - 1] * lobe (k - h * f0 / binHz);
+            const float e = n.amp[(size_t) i][(size_t) h - 1] * seat.harmonic[(size_t) h - 1] * lobe (k - h * f0 / binHz);
             total += e;
             if (e > best) { best = e; if (harmonic) *harmonic = h; }
         }
@@ -309,8 +401,10 @@ namespace tonkori::notes::poly
         std::vector<const PolyNote*> edited;
         for (auto& n : a.notes) if (n.edited() && ! n.f0.empty()) edited.push_back (&n);
         if (edited.empty() || len <= 0) return true;
-        const double fs = a.fs, binHz = fs / fftSize;
-        const int frames = numFrames (len);
+        const auto& z = a.size;
+        const int size = z.size, hop = z.hop, bins = z.bins;
+        const double fs = a.fs, binHz = fs / size;
+        const int frames = z.count (len);
 
         // the runs of frames where an edited note sounds: their windows overlap inside a run, and not from one to the next
         std::vector<char> active ((size_t) frames, 0);
@@ -325,28 +419,36 @@ namespace tonkori::notes::poly
         std::vector<int> now;                                   // sounding in this frame, in the analysis's order
 
         // a note at a new pitch is played again from its harmonics: how far each has got
-        struct Voice { const PolyNote* n; juce::int64 from, to; std::array<double, maxHarm> phase {}; };
+        struct Voice { const PolyNote* n; juce::int64 from, to; std::array<double, maxHarm> phase {}; std::vector<float> seats; };
         std::vector<Voice> voices;
-        const auto centre = [] (const PolyNote& n, int i) { return (double) frameStart (n.firstFrame + i) + fftSize * 0.5; };
+        std::map<const PolyNote*, size_t> voiceOf;
+        const auto centre = [&z] (const PolyNote& n, int i) { return (double) z.start (n.firstFrame + i) + z.size * 0.5; };
         for (auto* n : edited)
             if (! n->muted && std::abs (n->shift) >= 1.0e-6)
+            {
+                voiceOf[n] = voices.size();
                 voices.push_back ({ n, juce::jmax ((juce::int64) 0, (juce::int64) std::ceil (centre (*n, 0))),
-                                    juce::jmin (len - 1, (juce::int64) std::floor (centre (*n, (int) n->f0.size() - 1))), {} });
+                                    juce::jmin (len - 1, (juce::int64) std::floor (centre (*n, (int) n->f0.size() - 1))), {},
+                                    std::vector<float> (n->f0.size() * (size_t) chans, 1.0f) });
+            }
 
-        juce::dsp::FFT fft (fftOrder);
-        constexpr int hold = fftSize + 16 * hopSize;            // what is worked on at a time: a window, and what is finished behind it
+        juce::dsp::FFT fft (z.order);
+        const int hold = size + 16 * hop;            // what is worked on at a time: a window, and what is finished behind it
         juce::AudioBuffer<float> dry (chans, hold), wet (chans, hold);
-        std::vector<float> spectrum ((size_t) fftSize * 2), difference ((size_t) fftSize * 2);
-        std::vector<const PolyNote*> sounding, changing;
+        std::vector<std::vector<float>> spectrum ((size_t) chans, std::vector<float> ((size_t) size * 2));
+        std::vector<float> mono ((size_t) (chans > 1 ? 2 * bins : 0)), difference ((size_t) size * 2);
+        std::vector<Seat> seats;
+        std::vector<const PolyNote*> sounding;
+        std::vector<size_t> changing;                           // places in `sounding`
 
         for (int first = 0; first < frames;)
         {
             if (! active[(size_t) first]) { ++first; continue; }
             // one run: up to where the next active frame's window no longer touches this one's
             int last = first;
-            for (int f = first + 1; f < frames && f - last <= fftSize / hopSize; ++f) if (active[(size_t) f]) last = f;
+            for (int f = first + 1; f < frames && f - last <= size / hop; ++f) if (active[(size_t) f]) last = f;
 
-            juce::int64 base = frameStart (first);              // the sample at the buffers' beginning (before the audio's own, it is silence)
+            juce::int64 base = z.start (first);              // the sample at the buffers' beginning (before the audio's own, it is silence)
             juce::int64 done = base;                            // up to here it has been handed on
             int filled = 0;
             const auto fill = [&] (int upTo)
@@ -374,7 +476,7 @@ namespace tonkori::notes::poly
                         const double begins = centre (*n, 0);
                         for (auto t = juce::jmax (from, v.from); t <= v.to && t < end; ++t)
                         {
-                            const double pos = ((double) t - begins) / hopSize;
+                            const double pos = ((double) t - begins) / hop;
                             const int i = juce::jlimit (0, nf - 1, (int) std::floor (pos));
                             const int j = juce::jmin (nf - 1, i + 1);
                             const double u = juce::jlimit (0.0, 1.0, pos - i);
@@ -388,13 +490,15 @@ namespace tonkori::notes::poly
                                 if (hz >= fs * 0.45) break;
                                 // the level the note's envelope has at the new frequency (formants kept)
                                 const double ai = envelopeAt (*n, i, hz), aj = envelopeAt (*n, j, hz);
-                                const double amp = ((1.0 - u) * ai + u * aj) * 4.0 / fftSize * gain * juce::Decibels::decibelsToGain (n->harmDb[(size_t) h - 1]);
+                                const double amp = ((1.0 - u) * ai + u * aj) * 4.0 / size * gain * juce::Decibels::decibelsToGain (n->harmDb[(size_t) h - 1]);
                                 v.phase[(size_t) h - 1] += juce::MathConstants<double>::twoPi * hz / fs;
                                 x += amp * std::sin (v.phase[(size_t) h - 1]);
                             }
                             x *= edge * edge * (3.0 - 2.0 * edge);   // smoothstep
-                            // spread over the channels as the note sat in them (equal here: the analysis is the mono mix)
-                            for (int ch = 0; ch < chans; ++ch) wet.getWritePointer (ch)[t - base] += (float) x;
+                            // in each channel as loud as the note was there
+                            const auto* si = v.seats.data() + (size_t) i * (size_t) chans;
+                            const auto* sj = v.seats.data() + (size_t) j * (size_t) chans;
+                            for (int ch = 0; ch < chans; ++ch) wet.getWritePointer (ch)[t - base] += (float) (x * (si[ch] + u * ((double) sj[ch] - si[ch])));
                         }
                     }
                     juce::AudioBuffer<float> part (wet.getArrayOfWritePointers(), chans, (int) (from - base), (int) (end - from));
@@ -407,8 +511,8 @@ namespace tonkori::notes::poly
             for (int f = first; f <= last; ++f)
             {
                 if (keepGoing && f % 32 == 0 && ! keepGoing()) return false;
-                const auto s0 = frameStart (f);
-                if (s0 - base + fftSize > hold)
+                const auto s0 = z.start (f);
+                if (s0 - base + size > hold)
                 {
                     if (! finish (s0)) return false;
                     const int keep = filled - (int) (s0 - base);
@@ -418,7 +522,7 @@ namespace tonkori::notes::poly
                     filled = juce::jmax (0, keep);
                 }
                 const int at = (int) (s0 - base);
-                if (! fill (at + fftSize)) return false;
+                if (! fill (at + size)) return false;
                 if (! active[(size_t) f]) continue;
 
                 now.erase (std::remove_if (now.begin(), now.end(), [&] (int i) { return a.notes[(size_t) i].lastFrame() < f; }), now.end());
@@ -428,29 +532,44 @@ namespace tonkori::notes::poly
                     if (a.notes[(size_t) i].lastFrame() >= f) now.insert (std::upper_bound (now.begin(), now.end(), i), i);
                 }
                 sounding.clear(); changing.clear();
-                for (int i : now) { const auto& n = a.notes[(size_t) i]; sounding.push_back (&n); if (n.edited()) changing.push_back (&n); }
+                for (int i : now) { const auto& n = a.notes[(size_t) i]; if (n.edited()) changing.push_back (sounding.size()); sounding.push_back (&n); }
+
+                std::fill (mono.begin(), mono.end(), 0.0f);
+                for (int ch = 0; ch < chans; ++ch)
+                {
+                    auto& s = spectrum[(size_t) ch];
+                    std::copy (dry.getReadPointer (ch, at), dry.getReadPointer (ch, at) + size, s.begin());
+                    forward (fft, z, s.data());
+                    for (size_t k = 0; k < mono.size(); ++k) mono[k] += s[k] / (float) chans;
+                }
+                // where each note sits in the channels (one channel: as it was found)
+                if (chans > 1) seat (sounding, f, binHz, bins, spectrum, mono.data(), seats);
+                else seats.assign (sounding.size(), {});
+                for (const auto s : changing)
+                    if (const auto it = voiceOf.find (sounding[s]); it != voiceOf.end())
+                        for (int ch = 0; ch < chans; ++ch)
+                            voices[it->second].seats[(size_t) (f - sounding[s]->firstFrame) * (size_t) chans + (size_t) ch] = seats[s * (size_t) chans + (size_t) ch].whole;
 
                 // per channel: the difference spectrum (masked share, scaled or taken out), then back to time
                 for (int ch = 0; ch < chans; ++ch)
                 {
-                    std::copy (dry.getReadPointer (ch, at), dry.getReadPointer (ch, at) + fftSize, spectrum.begin());
-                    forward (fft, spectrum.data());
-                    const float* X = spectrum.data();
+                    const float* X = spectrum[(size_t) ch].data();
                     float* out = difference.data();
                     std::fill (difference.begin(), difference.end(), 0.0f);
-                    // JUCE's real-only layout: bin k at [2k, 2k+1] for k = 0..fftSize/2, mirrored above
+                    // JUCE's real-only layout: bin k at [2k, 2k+1] for k = 0..size/2, mirrored above
                     for (int k = 1; k < bins - 1; ++k)
                     {
                         const float mag = magAt (X, k);
                         float claimed = 0;
-                        for (auto* n : sounding) claimed += expected (*n, f, k, binHz);
+                        for (size_t s = 0; s < sounding.size(); ++s) claimed += expected (*sounding[s], f, k, binHz, seats[s * (size_t) chans + (size_t) ch]);
                         if (claimed <= 0) continue;
                         const float denom = juce::jmax (mag, claimed);
                         float delta = 0;                    // the factor the bin changes by (output = X * (1 + delta))
-                        for (auto* n : changing)
+                        for (const auto s : changing)
                         {
+                            const auto* n = sounding[s];
                             int h = 1;
-                            const float e = expected (*n, f, k, binHz, &h);
+                            const float e = expected (*n, f, k, binHz, seats[s * (size_t) chans + (size_t) ch], &h);
                             if (e <= 0) continue;
                             const float share = juce::jlimit (0.0f, 1.0f, e / denom);
                             float g;
@@ -461,13 +580,13 @@ namespace tonkori::notes::poly
                         out[2 * k] = X[2 * k] * delta;
                         out[2 * k + 1] = X[2 * k + 1] * delta;
                         // the mirrored half
-                        out[2 * (fftSize - k)] = out[2 * k];
-                        out[2 * (fftSize - k) + 1] = -out[2 * k + 1];
+                        out[2 * (size - k)] = out[2 * k];
+                        out[2 * (size - k) + 1] = -out[2 * k + 1];
                     }
-                    inverseAdd (fft, out, wet.getWritePointer (ch, at));
+                    inverseAdd (fft, z, out, wet.getWritePointer (ch, at));
                 }
             }
-            if (! finish (frameStart (last) + fftSize)) return false;
+            if (! finish (z.start (last) + size)) return false;
             first = last + 1;
         }
         return true;

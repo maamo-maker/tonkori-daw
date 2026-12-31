@@ -123,6 +123,10 @@ Each clip gets a new file and keeps its place, fades and gain. **Run it in a pro
 
 The original stays in the Clip List. Use it to free the CPU from a heavy plug-in, or to put an effect on one word.
 
+### {{Clip > Notes...}}
+
+Opens the notes of the selected audio clip under the arrangement. See [Notes under the arrangement](#notes).
+
 ### {{Clip > Spectral Editor...}}
 
 The clip's sound as a picture, time across and pitch upwards, to turn down or heal one part of it. See [Spectral editing](#spectral).

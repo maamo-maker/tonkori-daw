@@ -43,6 +43,21 @@ Nothing is sent but by this button. The session itself is never sent.
 
 The line under the list says who made the chosen stem, what they did, and what they wrote. If a stem was made to another tempo map than this session's, it says so.
 
+## Say what you think
+
+Choose a stem. Under the list is what people have said about this version. Type in the line below it, then:
+
+| Button | What it does |
+|---|---|
+| Note | Everyone in the project can read it |
+| Ask for It | A request. It stays open, for everyone to see, until somebody has done it. The list says how many wait on each part, and a request about an older version stays in sight until then |
+| Done | Says that the chosen request has been done |
+| Approve | Everyone sees that you approve this version. **Take Back** undoes it. Nobody approves their own stem |
+
+With **At the cursor** ticked, a note keeps the place in the song where the cursor is. Double-click the note to go there.
+
+Nothing said is changed or removed afterwards, by anyone. An approval counts only when GitHub's own record says it came from that account.
+
 ## Who made what
 
 A stem carries the account of the person who delivered it, and GitHub keeps its own record of which account wrote each delivery. Tonkori compares the two. If they do not agree, the name is marked.

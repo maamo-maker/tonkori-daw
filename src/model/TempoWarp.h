@@ -293,10 +293,11 @@ namespace tonkori::tempo
         bool identity = true;
     };
 
-    inline WarpPlan planWarp (te::AudioClipBase& clip, juce::File folder = {})
+    /** `from`: made of this file instead of the clip's own (the same recording with its spectrum edited). */
+    inline WarpPlan planWarp (te::AudioClipBase& clip, juce::File folder = {}, const juce::File& from = {})
     {
         WarpPlan p;
-        p.original = originalOf (clip);
+        p.original = from != juce::File() ? from : originalOf (clip);
         p.markers = markers (clip);
         for (auto& x : p.markers) p.identity = p.identity && std::abs (x.target - x.source) < 1e-6;
         if (folder == juce::File())

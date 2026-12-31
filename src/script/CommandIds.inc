@@ -431,6 +431,7 @@ namespace
             { Cmd::sharedProject, "window.sharedProject" },
             { Cmd::routingSheet, "window.routing" },
             { Cmd::spectralEditor, "clip.spectralEditor" },
+            { Cmd::clipNotes, "clip.notes" },
             { Cmd::splitChannelsPair, "clip.splitChannelsToTracksFrontPairInStereo" },
             { Cmd::splitChannelsMono, "clip.splitChannelsToMonoTracks" },
             { Cmd::sketchPad, "window.sketch" },

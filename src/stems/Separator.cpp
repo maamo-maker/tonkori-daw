@@ -294,7 +294,7 @@ namespace tonkori::stems
             if (! to.flush()) { res.error = "The disk is full"; return res; }
         }
         const auto n = in->length();
-        const auto chunks = chunksFor (n, threads);
+        const auto chunks = chunksFor (n, job.cutFor > 0 ? job.cutFor : threads);
 
         // the models, and which of their outputs go to which stem
         struct Use { ModelFile file; std::vector<std::pair<int, int>> map; };   // (model source index, stem index)

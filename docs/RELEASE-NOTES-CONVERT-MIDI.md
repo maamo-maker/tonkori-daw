@@ -42,6 +42,7 @@ It listens with two small networks made for Tonkori, 0.8 MB inside the app. Noth
 
 | Item | What was wrong | Tested by |
 | --- | --- | --- |
+| A bare synth's tone | On a plain bass tone, one of its harmonics could be written as a second note. A note that stands no higher than the harmonics around it now has to be surer | 270, 261 |
 | Fast drum rolls | A stroke could end just after the next one on the same drum began, and in MIDI that cuts the next one short. Each key is now let go before it is struck again, in Harmony and Melody too | 270 |
 | Progress while converting | It went by how much had been read, so it could stand at the end while the work went on. It now goes by the work | 270 |
 

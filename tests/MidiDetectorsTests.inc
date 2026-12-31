@@ -251,6 +251,30 @@ namespace mididetectors
             check (tune > chords + 12 && first > echo + 12, "Convert to MIDI (harmony): a tune stands out from the chords under it, and an echo is softer");
         }
 
+        // --- a bare synthesiser's tone, key by key: its harmonics are not notes ---
+        {
+            int right = 0, tried = 0;
+            juce::StringArray wrong;
+            for (int key = 24; key <= 104; key += 2)
+            {
+                const double fs = 48000.0, f0 = 440.0 * std::pow (2.0, (key - 69) / 12.0);
+                std::vector<float> tone ((size_t) (1.6 * fs), 0.0f);
+                for (size_t i = (size_t) (0.2 * fs); i < (size_t) (1.4 * fs); ++i)
+                {
+                    const double t = (double) i / fs, env = juce::jmin (1.0, (t - 0.2) / 0.01) * juce::jmin (1.0, (1.4 - t) / 0.05);
+                    double v = 0;
+                    for (int h = 1; h <= 12 && h * f0 < 20000.0; ++h) v += std::sin (juce::MathConstants<double>::twoPi * f0 * h * t + h) / h;
+                    tone[i] = (float) (0.2 * env * v);
+                }
+                const auto e = a2m::harmony (tone.data(), (juce::int64) tone.size(), fs);
+                ++tried;
+                if (e.size() == 1 && e[0].pitch == key) ++right;
+                else wrong.add (juce::String (key) + ": " + juce::String ((int) e.size()));
+            }
+            check (right >= tried - 1, "Convert to MIDI (harmony): a bare synthesiser's tone is one note, from C1 to G#7 (" + juce::String (right) + " of " + juce::String (tried)
+                       + (wrong.isEmpty() ? juce::String() : "; " + wrong.joinIntoString (", ")) + ")");
+        }
+
         // --- a key is let go before it is struck again ---
         // In MIDI a note's end is only "this key up": one that came after the next start would cut that next note short.
         {
