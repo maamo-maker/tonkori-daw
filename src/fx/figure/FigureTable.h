@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FiguresDynamics.h"
+#include "FiguresEq.h"
 
 namespace tonkori::fx::figure
 {
@@ -15,6 +16,12 @@ namespace tonkori::fx::figure
         if (id == "dyn.opto") return std::make_unique<LightCell>();
         if (id == "dyn.transient") return std::make_unique<Coronet>();
         if (id == "dyn.deesser") return std::make_unique<Louvre>();
+        if (id == "eq.parametric") return std::make_unique<Spline> (4);
+        if (id == "eq.graphic") return std::make_unique<Reeds>();
+        if (id == "eq.precision") return std::make_unique<Micrometers>();
+        if (id == "eq.passive") return std::make_unique<CoilsAndPlates>();
+        if (id == "eq.dynamic") return std::make_unique<Flames>();
+        if (id == "eq.match") return std::make_unique<Copier>();
         return {};
     }
 }

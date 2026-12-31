@@ -61,6 +61,18 @@ namespace tonkori::fx::figure
             { auto m = scene.still (s); m.block ({ x, 0.07f, 0 }, { half, 0.07f, deep }, 0.03f); m.block ({ x, 0.165f, 0 }, { half - 0.12f, 0.03f, deep - 0.11f }, 0.018f); }
             auto m = scene.still (of::steel()); for (float a : { -1.0f, 1.0f }) for (float b : { -1.0f, 1.0f }) screw (m, { x + a * (half - 0.28f), 0.195f, b * (deep - 0.24f) }, { 0, 1, 0 }, 0.05f);
         }
+        /** A body that is only light: it casts no shadow, and its glow is set for every picture. */
+        int light_() { const int b = scene.add (of::matt ({ 0.01f, 0.01f, 0.01f }), 0, true); scene[b].casts = false; return b; }
+        /** A strip of steel standing on its edge along a line: two faces and two edges. */
+        template <typename Line> static void strip (Maker& m, int n, Line&& line, V3 up, float thick, float tall)
+        {
+            auto at = [&] (float u, V3& c, V3& s) { const float e = 0.5f / (float) n; c = line (u); s = unit (cross (line (std::min (1.0f, u + e)) - line (std::max (0.0f, u - e)), up)); };
+            for (float k : { -1.0f, 1.0f }) { m.sheet (n, 1, [&] (float u, float v, Vtx& q) { V3 c, s; at (u, c, s); q.p = c + s * (k * thick) + up * ((2 * v - 1) * tall); q.n = s * k; }); m.sheet (n, 1, [&] (float u, float v, Vtx& q) { V3 c, s; at (u, c, s); q.p = c + s * ((2 * v - 1) * thick) + up * (k * tall); q.n = up * k; }); }
+        }
+        /** How loud a pitch is now: a place from 0 to 1 among the ten bands. */
+        static float bandAt (const std::array<float, 10>& b, float place) { const float x = clamp01 (place) * 8.999f; const int i = (int) x; return mix (b[(size_t) i], b[(size_t) i + 1], x - (float) i); }
+        /** A round knob with a white line, standing up from where it is put; it turns with x. */
+        static void knob (Maker& m, float r, float tall) { m.cut ([r] (float a) { return r * (1 + 0.05f * std::cos (a * 20)); }, 0, 0, tall, 200, 0.12f * r); m.disc (r * 0.74f, tall, tall + 0.10f * r, 48, 0.05f * r); }
         /** A hexagon-headed screw standing on a face. */
         static void screw (Maker& m, V3 at, V3 up, float r) { m.at (Maker::along (at, up)); m.cut ([r] (float a) { const float k = std::fmod (a, pi / 3) - pi / 6; return r * 0.88f / std::cos (k); }, 0, 0, r * 0.75f, 48, r * 0.12f); m.disc (r * 1.25f, 0, r * 0.16f, 30, r * 0.05f); m.x = {}; }
     };

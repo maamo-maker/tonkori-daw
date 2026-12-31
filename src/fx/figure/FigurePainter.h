@@ -35,7 +35,7 @@ namespace tonkori::fx::figure
     /** The lamps of the room: a large soft one high on the left, two tall strips beside, a long one behind; and the room itself. */
     struct Studio
     {
-        bool light = false; V3 key, keyU, keyV, rimA, rimAU, rimAV, rimB, rimBU, rimBV, top, topU, topV, keyColour, floorColour;
+        bool light = false; V3 key, keyU, keyV, rimA, rimAU, rimAV, rimB, rimBU, rimBV, top, topU, topV, front, keyColour, floorColour;
         static void frame (V3 d, V3 up, V3& u, V3& v) { u = unit (cross (up, d)); v = cross (d, u); }
         void aim (const Camera& c, const Look& l)
         {
@@ -43,7 +43,7 @@ namespace tonkori::fx::figure
             key = unit (eye * 0.50f + up * 1.05f - r * 0.62f); frame (key, up, keyU, keyV);
             rimA = unit (r * 1.0f + up * 0.32f - eye * 0.10f); frame (rimA, up, rimAU, rimAV);
             rimB = unit (-r * 1.0f + up * 0.18f - eye * 0.42f); frame (rimB, up, rimBU, rimBV);
-            top = unit (up * 0.62f - eye * 1.0f); frame (top, up, topU, topV);
+            top = unit (up * 0.62f - eye * 1.0f); frame (top, up, topU, topV); front = unit (eye + up * 0.30f + r * 0.22f);
             keyColour = light ? V3 { 1.55f, 1.50f, 1.42f } : V3 { 2.7f, 2.55f, 2.32f }; floorColour = l.ground;
         }
         static float box (V3 d, V3 at, V3 u, V3 v, float hu, float hv, float soft) noexcept
@@ -66,6 +66,8 @@ namespace tonkori::fx::figure
             {
                 c = mix (floorColour * 0.75f, V3 { 0.085f, 0.092f, 0.108f }, smooth (-0.10f - soft * 0.4f, 0.12f + soft * 0.4f, up)) + V3 { 0.20f, 0.215f, 0.245f } * smooth (0.60f, 0.0f, std::abs (up - 0.14f));
                 c = c + V3 { 2.5f, 2.7f, 3.1f } * box (d, rimA, rimAU, rimAV, 0.12f, 0.80f, soft) + V3 { 1.5f, 1.45f, 1.35f } * box (d, rimB, rimBU, rimBV, 0.09f, 0.75f, soft) + V3 { 1.3f, 1.35f, 1.5f } * box (d, top, topU, topV, 0.95f, 0.10f, soft);
+                // (a pale cloth behind the viewer, so that a flat face of metal turned this way has its own colour)
+                const float f = std::max (0.0f, dot (d, front)); c = c + V3 { 0.44f, 0.45f, 0.47f } * (f * f * f * f);
             }
             return c;
         }
