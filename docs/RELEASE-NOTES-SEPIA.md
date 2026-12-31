@@ -33,6 +33,12 @@ It starts from Mesonych's branch (#129), so this pull request holds #127's, #128
 
 **The animal.** A broad flat mantle, a fin like a skirt all round it with waves running in it, eight arms with suckers, eyes whose pupil is a W, and skin that rises in points as it hides. It wears the three patterns real ones have, with the white square and the bars. It lives over sand with stones and shell, under the net of light a rippled surface throws. Every surface comes from formulas, with no photograph, scan or model of anyone's. Its skin and patterns follow Reiter et al. (Nature, 2018), Hanlon et al. (Philosophical Transactions B, 2009) and How et al. (Frontiers in Physiology, 2017).
 
+## Fixed after the first run on the Mac
+
+- **Sepia did not rest in the middle of Hide or Show on the Mac.** The knob's own arithmetic leaves 0.0000015 there on the Mac's processor, so the sound went through Sepia and came out 0.000000007 different. Now the middle is exactly nothing, and what leaves is what came in, to the bit.
+- **Two paintings of one moment could differ**, in Pallium's, Mesonych's, Sepia's and later animals' windows, when a new picture was ready in between. A new picture is now taken up between two paintings, never during. A test holds it.
+- **How such faults are found from now on:** the test bench also builds the animals to multiply and add in one step, as the Mac's processor does. It then gives the Mac's own number for the fault above, and all the animals pass there now.
+
 ## How it was tested
 
 On the Linux test bench, before this pull request:
