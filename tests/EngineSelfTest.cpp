@@ -1539,11 +1539,6 @@ int main (int argc, char* argv[])
                 eledonetest::tests();
                 eledonewindowtest::tests();
             }
-            if (all || only.contains ("283"))
-            {
-                std::cout << "[283] Recording while the Mac is busy: every sample that came in is in the take" << std::endl;
-                recordunderload::tests (dir);
-            }
             if (all || only.contains ("200"))
             {
                 std::cout << "[200] File dialogs start in the open session's folder; an export takes the session's name as it is now, and the name typed for it" << std::endl;
@@ -1654,6 +1649,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[236] No click while editing: the clip being heard edited, the playhead moved, Stop, late audio" << std::endl;
                 editingclicktest::tests (engine, dir);
+            }
+            if (all || only.contains ("283"))
+            {
+                std::cout << "[283] Recording while the Mac is busy: every sample that came in is in the take" << std::endl;
+                recordunderload::tests (dir);
             }
             if (all || only.contains ("222"))
             {
