@@ -43,6 +43,7 @@ namespace tonkori::fx::pompilius3d
     {
     public:
         std::shared_ptr<const Skin> skin; Look scheme;
+        Renderer() { numbered = true; }
 
         void setPose (const View& v, int width, int height, const Pose& p, bool fine)
         {

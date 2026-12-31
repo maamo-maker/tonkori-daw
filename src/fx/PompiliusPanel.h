@@ -33,6 +33,7 @@ namespace tonkori::fx::pompilius3d
             const auto q = rounded (p); std::uint64_t k = 0; auto add = [&] (float v, float steps, int most) { k = k * (std::uint64_t) (most + 1) + (std::uint64_t) juce::jlimit (0, most, juce::roundToInt (v * steps)); };
             add (q.ratio - 1.24f, 100.0f, 20); add ((float) q.rooms, 1.0f, 32); add (q.shut, 4.0f, 4); add (q.round, (float) beats, beats); add (q.hole, 4.0f, 4); return k + 1;
         }
+        static constexpr bool numbered = true;                 // (the first of its nine numbers says which chamber)
         static bool rounds (const Pose& p) { return p.round > 0.001f; }
         static void water (Painting& out, const View& v, int w, int h, const Look& l) { drawBlue (out, v, w, h, l); }
     };
@@ -82,9 +83,12 @@ namespace tonkori::fx::pompilius3d
 
             // its chambers: how each sounds, how full each is, and whether it stands
             bool skin = false; auto lay = [&] (float& v, float target, float k) { const float before = v; v = near (v, target, k); skin = skin || std::abs (v - before) > 0.004f; };
+            // (the loudest chamber is the brightest, and thirty decibels below it is dark: so one sees the sound go round, soft or loud)
+            std::array<float, 32> heard {}; float most = -100.0f; for (size_t k = 0; k < 32; ++k) { heard[k] = plays ? juce::Decibels::gainToDecibels (sound.level[k].load(), -100.0f) : -100.0f; most = juce::jmax (most, heard[k]); }
+            loudest = juce::jmax (most, loudest - 9.0f * (float) dt, -100.0f); const float soft = clamp01 ((loudest + 72.0f) / 30.0f); lay (awake, plays ? soft : 0.0f, 0.4f);
             for (size_t k = 0; k < 32; ++k)
             {
-                const float to = plays ? std::pow (clamp01 ((juce::Decibels::gainToDecibels (sound.level[k].load(), -100.0f) + 56.0f) / 48.0f), 2.0f) : 0.0f; lay (glows[k], to, to > glows[k] ? 0.75f : 0.30f);
+                const float to = soft * std::pow (clamp01 ((heard[k] - loudest + 30.0f) / 30.0f), 1.5f); lay (glows[k], to, to > glows[k] ? 0.75f : 0.30f);
                 lay (liquid[k], plays ? sound.full[k].load() : clamp01 (plain ("liquid") * 0.01f * (float) pose.rooms - (float) (pose.rooms - 1 - (int) k)), quick); lay (standing[k], plays ? sound.there[k].load() : 1.0f, 0.5f);
             }
             if (skin || worn != col::lightTheme) { ++laidSerial; changed = true; worn = col::lightTheme; }
@@ -112,18 +116,22 @@ namespace tonkori::fx::pompilius3d
             const bool light = col::lightTheme; struct Tone { float r, g, b; }; std::array<Tone, 33> tone; for (int k = 0; k < 33; ++k) { const auto c = toneOf (juce::jmin (31, k)); tone[(size_t) k] = { c.getFloatRed(), c.getFloatGreen(), c.getFloatBlue() }; }
             std::array<float, 256> shine; for (int i = 0; i < 256; ++i) shine[(size_t) i] = 1.0f - std::exp (-2.6f * (float) i / 255.0f); constexpr float u = 1.0f / 255.0f;
             const Tone water = light ? Tone { 0.36f, 0.62f, 0.72f } : Tone { 0.05f, 0.30f, 0.42f }, night = light ? Tone { 0.55f, 0.60f, 0.62f } : Tone { 0.02f, 0.05f, 0.09f };
+            // (from a lit chamber to a dark one the light falls off across their wall, not from one point to the next)
+            const auto room = [&f] (int x, int y) { const auto n = f.lit[(size_t) (y * f.halfW + x)][0]; return n == 0 ? -1 : juce::jlimit (0, 31, juce::roundToInt ((float) n / 255.0f * 33.0f) - 1); };
+            const auto soft = [&] (const std::array<float, 32>& v, int x, int y, int own) { float sum = 2.0f * v[(size_t) own], all = 2.0f; for (int j = juce::jmax (0, y - 1); j <= juce::jmin (f.halfH - 1, y + 1); ++j) for (int i = juce::jmax (0, x - 1); i <= juce::jmin (f.halfW - 1, x + 1); ++i) if (const int n = room (i, j); n >= 0) { sum += v[(size_t) n]; all += 1.0f; } return sum / all; };
             for (int y = 0; y < f.halfH; ++y)
                 for (int x = 0; x < f.halfW; ++x)
                 {
                     auto* px = reinterpret_cast<juce::PixelARGB*> (d.getPixelPointer (x, y)); const auto& l = f.lit[(size_t) (y * f.halfW + x)]; if (l[0] == 0) { px->setARGB (0, 0, 0, 0); continue; }
-                    const int k = juce::jlimit (0, 31, juce::roundToInt ((float) l[0] * u * 33.0f) - 1); const auto i = (size_t) k; const float inside = (float) l[4] * u, height = (float) l[2] * u; float a = 0, r = 0, g = 0, b = 0;
+                    const int k = room (x, y); const auto i = (size_t) k; const float glow = soft (glows, x, y, k), stands = soft (standing, x, y, k); const float inside = (float) l[4] * u, height = (float) l[2] * u; float a = 0, r = 0, g = 0, b = 0;
                     auto over = [&] (Tone t, float s) { r = r * (1.0f - s) + t.r * s; g = g * (1.0f - s) + t.g * s; b = b * (1.0f - s) + t.b * s; a = a * (1.0f - s) + s; };
                     // the liquid, with a bright line where it ends
                     const float edge = liquid[i] * 1.04f - 0.02f - height; if (liquid[i] > 0.004f && inside > 0.3f) { over (water, 0.62f * inside * smooth (-0.012f, 0.012f, edge)); over ({ 0.85f, 0.97f, 1.0f }, 0.65f * inside * smooth (0.030f, 0.004f, std::abs (edge)) * (liquid[i] < 0.995f ? 1.0f : 0.0f)); }
                     // a chamber that is not there is dark
-                    if (standing[i] < 0.995f) over (night, (1.0f - standing[i]) * (light ? 0.62f : 0.84f) * juce::jmax (inside, 0.6f));
-                    // and its light
-                    const float s = shine[(size_t) juce::jlimit (0, 255, (int) (glows[i] * (float) l[1] * 1.7f))], white = s * s * 0.55f; const Tone t { mix (tone[i].r, 1.0f, white), mix (tone[i].g, 1.0f, white), mix (tone[i].b, 1.0f, white) };
+                    if (stands < 0.995f) over (night, (1.0f - stands) * (light ? 0.62f : 0.84f) * juce::jmax (inside, 0.6f));
+                    // and its light: the ones that are silent stand back while others sound
+                    if (awake > 0.004f) over (night, awake * inside * (light ? 0.10f : 0.46f) * (1.0f - glow));
+                    const float s = shine[(size_t) juce::jlimit (0, 255, (int) (glow * (float) l[1] * 1.7f))], white = s * s * 0.55f; const Tone t { mix (tone[i].r, 1.0f, white), mix (tone[i].g, 1.0f, white), mix (tone[i].b, 1.0f, white) };
                     if (light) over (t, s * 0.86f); else { r = juce::jmin (1.0f, r + t.r * s); g = juce::jmin (1.0f, g + t.g * s); b = juce::jmin (1.0f, b + t.b * s); a = juce::jmin (1.0f, juce::jmax (a + 0.55f * s * (1.0f - a), r, g, b)); }
                     auto byte = [] (float v) { return (juce::uint8) juce::jlimit (0, 255, (int) (v * 255.0f + 0.5f)); }; const auto top = byte (a); px->setARGB (top, juce::jmin (top, byte (r)), juce::jmin (top, byte (g)), juce::jmin (top, byte (b)));
                 }
@@ -165,7 +173,7 @@ namespace tonkori::fx::pompilius3d
         }
 
     private:
-        pompilius3d::Live& sound; std::array<float, 32> glows {}, liquid {}, standing {};
+        pompilius3d::Live& sound; std::array<float, 32> glows {}, liquid {}, standing {}; float loudest = -100.0f, awake = 0.0f;
         double wave = 0.0, quiet = 10.0; int gaveWay = 0, laidSerial = 1; bool worn = false; float startled = 0.0f, sunk = 0.0f, dark = 0.0f, size = 1.0f, crushed = 1.0f, bobbed = 0.0f, roll = 0.0f;
         struct Bubble { juce::Point<float> at, go; float age, size; }; struct Flake { V3 at; float own; }; std::vector<Bubble> bubbles; std::vector<Flake> flakes;
 

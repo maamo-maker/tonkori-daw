@@ -382,6 +382,7 @@ namespace tonkori::fx::creature
                     const auto o = (size_t) (y * f->halfW + x); const int x0 = box.x0 + x * 2, x1 = juce::jmin (box.x1 - 1, x0 + 1), y0 = (box.y0 + y * 2) * p.w, y1 = juce::jmin (box.y1 - 1, box.y0 + y * 2 + 1) * p.w;
                     const auto &a = p.lit[(size_t) (y0 + x0)], &b = p.lit[(size_t) (y0 + x1)], &c = p.lit[(size_t) (y1 + x0)], &d = p.lit[(size_t) (y1 + x1)];
                     f->part[o] = p.part[(size_t) (y1 + x1)]; for (size_t q = 0; q < 9; ++q) f->lit[o][q] = (std::uint8_t) ((a[q] + b[q] + c[q] + d[q] + 2) / 4);
+                    if constexpr (requires { Kind::numbered; }) { const Lit* most = &a; for (auto* l : { &b, &c, &d }) if ((*l)[1] + (*l)[4] > (*most)[1] + (*most)[4]) most = l; f->lit[o][0] = (*most)[0]; }     // (a number is not averaged)
                 }
             f->face = r.faceNow(); f->camera = Camera (k.view, w, h); return f;
         }

@@ -144,7 +144,7 @@ namespace tonkori::fx::creature
             for (int oy = outBox.y0; oy < outBox.y1 && ! stopped(); ++oy)
                 for (int ox = outBox.x0; ox < outBox.x1; ++ox)
                 {
-                    V3 light; float covered = 0.0f; int most = 0; std::uint8_t part = 0; std::array<float, 9> own {};
+                    V3 light; float covered = 0.0f; int most = 0; std::uint8_t part = 0; std::array<float, 9> own {}; float name = 0.0f;
                     for (int j = 0; j < over; ++j)
                         for (int i = 0; i < over; ++i)
                         {
@@ -171,16 +171,18 @@ namespace tonkori::fx::creature
                                     else there = std::max (1.0f - (lets.x + lets.y + lets.z) / 3.0f, std::min (1.0f, 0.9f * std::max ({ c.x, c.y, c.z })));       // (a light on it is there, however clear it is)
                                 }
                                 light = light + c * (float) same; covered += there * (float) same; for (size_t q = 0; q < 9; ++q) own[q] += mine[q] * (float) same;
-                                if (same > most) { most = same; part = mesh.t[id].part; }
+                                if (same > most) { most = same; part = mesh.t[id].part; if (numbered) name = mine[0]; }
                             }
                         }
-                    const auto px = (size_t) (oy * out.w + ox); const float all = (float) (4 * over * over);
+                    const auto px = (size_t) (oy * out.w + ox); const float all = (float) (4 * over * over); if (numbered) own[0] = name * all;
                     out.argb[px] = most == 0 ? 0u : pack (light * (1.0f / std::max (0.02f, covered)), covered / all, ox, oy);
                     out.part[px] = part; for (size_t q = 0; q < 9; ++q) out.lit[px][q] = (std::uint8_t) (clamp01 (own[q] / all) * 255.0f + 0.5f);
                 }
         }
 
     protected:
+        bool numbered = false;          // the first of the nine is a number (which chamber), not an amount: the surface a point shows most of gives it
+
         /** A point on a surface, with all that its colour can need. pu, pv: how its u and v run in space there. */
         struct At { V3 p, n, rest, pu, pv, toEye; float u = 0, v = 0, ao = 1; bool sloped = false; };
         virtual V3 colour (const Triangle&, const At&, std::array<float, 9>& own) const = 0;
