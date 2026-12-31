@@ -36,9 +36,9 @@ It starts from Mesonych's branch (#129), so this pull request holds #127's, #128
 ## How it was tested
 
 On the Linux test bench, before this pull request:
-- Group 279: 40 checks, all pass. It holds the picture to the same bytes each time, every part under the pointer, one gesture for each drag, the skin to the sound on each side, and words that read at 4.5 to 1 or better in all 8 colour schemes.
+- Group 279: 40 checks, all pass. It holds the picture to the same bytes each time, every part under the pointer, one gesture for each drag, the skin to the sound on each side, and words that read at 5.3 to 1 or better in all 8 colour schemes.
 - Groups 115 (presets), 199 (every control moved while playing), 224 (reset), 250 and 251 (every plug-in's window, Bypass and every control): all pass. The manual's own check: 0 faults.
-- @ASAN@
+- The memory and undefined-behaviour checkers over the whole group: 40 checks, no report. The thread checker over the window: nothing in its own code; six reports inside the toolkit's own thread shutdown, which its other threads give too.
 - Cost of the sound (stereo, 48 kHz, one core of the test bench): 0.1 % at rest, 0.8 % hiding, 1.8 % with every part on. At 192 kHz with every part on, 8.1 %.
 - Cost of the picture: four to five seconds for the finished one after the window opens on the test bench, and a rough one at once. Its living skin and the weed are laid down in 12 ms.
 
