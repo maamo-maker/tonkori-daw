@@ -9,7 +9,7 @@
 #include "model/Groups.h"
 #include "model/Consolidate.h"
 
-/*  Separate Stems (Live 12.3, RipX, Logic's Stem Splitter): an audio clip becomes its instruments, each on a new
+/*  Separate Stems: an audio clip becomes its instruments, each on a new
     track right under the clip's track, inside a group with the clip's name, where the clip played. The clip
     itself is muted (one Undo brings everything back).
 

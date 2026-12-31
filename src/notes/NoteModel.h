@@ -1,0 +1,98 @@
+#pragma once
+
+#include <JuceHeader.h>
+#include "notes/Settle.h"
+#include "spectral/SpectralEdit.h"
+
+/*  The notes of a clip, in the clip: its state holds the list, so they are saved, copied and undone with it, and the clip plays a file
+    made from the recording and the notes (spectral/SpectralEdit.h's Keeper sees to that, after the regions and before the warp).
+
+    A list is there from the first edit on. Until then the notes that were found are shown, and the clip plays its recording. Each note
+    has a number of its own that stays with it, so what is selected stays selected, and a command can name it. */
+namespace tonkori::notes
+{
+    inline const juce::Identifier noteType ("NOTE"), rootProp ("root"), scaleProp ("scale"), versionProp ("version");
+
+    /** A number as a saved session gives it back: to a billionth. */
+    inline double kept (double v) { return std::round (v * 1.0e9) / 1.0e9; }
+
+    inline juce::ValueTree toState (const Note& n)
+    {
+        juce::ValueTree t (noteType);
+        t.setProperty ("n", n.id, nullptr).setProperty ("s", kept (n.start), nullptr).setProperty ("e", kept (n.end), nullptr).setProperty ("c", kept (n.centre), nullptr)
+         .setProperty ("f0", n.firstFrame, nullptr).setProperty ("f1", n.lastFrame, nullptr);
+        if (n.pitchOffset != 0) t.setProperty ("po", kept (n.pitchOffset), nullptr);
+        if (n.driftAmount != 1) t.setProperty ("da", kept (n.driftAmount), nullptr);
+        if (n.modulationAmount != 1) t.setProperty ("ma", kept (n.modulationAmount), nullptr);
+        if (n.formantShift != 0) t.setProperty ("fs", kept (n.formantShift), nullptr);
+        if (n.gainDb != 0) t.setProperty ("g", kept (n.gainDb), nullptr);
+        if (n.newStart >= 0) t.setProperty ("ns", kept (n.newStart), nullptr);
+        if (n.newEnd >= 0) t.setProperty ("ne", kept (n.newEnd), nullptr);
+        return t;
+    }
+
+    inline Note noteFrom (const juce::ValueTree& t)
+    {
+        Note n;
+        n.id = t["n"]; n.start = t["s"]; n.end = t["e"]; n.centre = t["c"]; n.firstFrame = t["f0"]; n.lastFrame = t["f1"];
+        n.pitchOffset = juce::jlimit (-48.0, 48.0, (double) t.getProperty ("po", 0.0));
+        n.driftAmount = juce::jlimit (-1.0, 2.0, (double) t.getProperty ("da", 1.0));
+        n.modulationAmount = juce::jlimit (-1.0, 2.0, (double) t.getProperty ("ma", 1.0));
+        n.formantShift = juce::jlimit (-24.0, 24.0, (double) t.getProperty ("fs", 0.0));
+        n.gainDb = juce::jlimit (-120.0, 24.0, (double) t.getProperty ("g", 0.0));
+        n.newStart = t.getProperty ("ns", -1.0); n.newEnd = t.getProperty ("ne", -1.0);
+        return n;
+    }
+
+    /** The clip's list, or nothing. */
+    inline juce::ValueTree listOf (const te::Clip& c) { return c.state.getChildWithName (spectral::notesType); }
+
+    inline std::vector<Note> notesIn (const juce::ValueTree& list)
+    {
+        std::vector<Note> v;
+        for (auto t : list) if (t.hasType (noteType)) v.push_back (noteFrom (t));
+        std::stable_sort (v.begin(), v.end(), [] (const Note& a, const Note& b) { return a.start < b.start; });
+        return v;
+    }
+
+    inline Scale scaleIn (const juce::ValueTree& list) { Scale s; s.root = juce::jlimit (0, 11, (int) list.getProperty (rootProp, s.root)); s.type = list.getProperty (scaleProp, s.type); return s; }
+
+    inline bool anyEdited (const std::vector<Note>& notes) { return std::any_of (notes.begin(), notes.end(), [] (const Note& n) { return n.edited(); }); }
+
+    /** Notes that have just been found get their numbers, from 1 on; so does the second half of one that was split. */
+    inline void number (std::vector<Note>& notes)
+    {
+        int next = 0;
+        for (auto& n : notes) next = juce::jmax (next, n.id);
+        std::set<int> there;
+        for (auto& n : notes) if (n.id == 0 || ! there.insert (n.id).second) there.insert (n.id = ++next);
+    }
+
+    /** Makes the clip's list what `notes` is. Only what differs is touched, so one Undo of many notes costs what was changed. `um` null: not a
+        step of Undo. The list is made when there is none; `scale` goes into it when given. */
+    inline void setNotes (te::AudioClipBase& c, std::vector<Note> notes, juce::UndoManager* um, const Scale* scale = nullptr)
+    {
+        number (notes);
+        auto list = spectral::makeListOf (c, spectral::notesType, um);
+        if (scale != nullptr)
+        {
+            if ((int) list.getProperty (rootProp, -1) != scale->root) list.setProperty (rootProp, scale->root, um);
+            if ((int) list.getProperty (scaleProp, -1) != scale->type) list.setProperty (scaleProp, scale->type, um);
+        }
+        if (! list.hasProperty (versionProp)) list.setProperty (versionProp, 1, um);
+        std::map<int, juce::ValueTree> there;
+        for (int i = list.getNumChildren(); --i >= 0;)
+            if (auto t = list.getChild (i); t.hasType (noteType)) there[(int) t["n"]] = t;
+        for (auto& n : notes)
+        {
+            const auto want = toState (n);
+            const auto it = there.find (n.id);
+            if (it == there.end()) { list.appendChild (want, um); continue; }
+            auto t = it->second;
+            for (int i = t.getNumProperties(); --i >= 0;) if (const auto name = t.getPropertyName (i); ! want.hasProperty (name)) t.removeProperty (name, um);
+            for (int i = 0; i < want.getNumProperties(); ++i) if (const auto name = want.getPropertyName (i); ! t.hasProperty (name) || t[name] != want[name]) t.setProperty (name, want[name], um);
+            there.erase (it);
+        }
+        for (auto& [id, t] : there) list.removeChild (t, um);
+    }
+}

@@ -138,6 +138,54 @@ namespace sharedtest
             check (why.isNotEmpty() && ! bad.existsAsFile(), "A stem that is not the one that was delivered is not kept (" + why.substring (0, 90) + ")");
         }
 
+        // what people say about a stem: notes, requests that stay open until they are done, approvals that can be taken back
+        {
+            using K = sh::Word::Kind;
+            anna.refresh(); ben.refresh(); eve.connect();
+            const auto vox = anna.get().current ("Lead Vocal")->id, bass = anna.get().current ("Bass")->id;
+            const auto say = [] (sh::Store& s, K kind, const juce::String& stemId, const juce::String& text, double at = -1.0, const juce::String& answers = {})
+            {
+                sh::Word w;
+                w.kind = kind; w.stem = stemId; w.text = text; w.seconds = at; w.answers = answers;
+                return s.say (w);
+            };
+            const auto maker = anna.get().find (vox)->by;
+            auto& other = maker == "anna" ? ben : anna;
+            auto& own = maker == "anna" ? anna : ben;
+            const auto a = say (other, K::note, vox, "The breath before the bridge is lovely", 83.25), b = say (other, K::request, vox, "Sing the second line again?", 12.5), c = say (eve, K::note, bass, "No place in particular");
+            own.refresh();
+            const auto said = own.get().said (vox);
+            check (a.isEmpty() && b.isEmpty() && c.isEmpty() && said.size() == 2 && said[0]->text == "The breath before the bridge is lovely" && std::abs (said[0]->seconds - 83.25) < 1e-9
+                       && said[0]->byName == other.me().name && said[0]->verified() && said[1]->kind == K::request && own.get().said (bass).size() == 1 && own.get().said (bass)[0]->seconds < 0,
+                   "What somebody says about a stem reaches the others: who, when, and where in the song");
+            const bool open = own.get().openRequests ("Lead Vocal").size() == 1 && own.get().doneBy (*said[1]) == nullptr;
+            const auto asked = said[1]->id;                                      // (what is said anew is read anew: `said` is of before)
+            const auto e = say (own, K::done, vox, {}, -1.0, asked), again = say (own, K::done, vox, {}, -1.0, asked);
+            other.refresh();
+            const auto* r = other.get().findWord (asked);
+            check (open && e.isEmpty() && again.isEmpty() && r != nullptr && other.get().openRequests ("Lead Vocal").empty() && other.get().doneBy (*r) != nullptr && other.get().doneBy (*r)->by == own.me().account,
+                   "A request is open until somebody says it is done, and then for everyone");
+            const auto self = say (own, K::approval, vox, {}), yes = say (other, K::approval, vox, {}), too = say (eve, K::approval, vox, {});
+            own.refresh();
+            const auto two = own.get().approvedBy (vox);
+            const auto back = say (other, K::withdrawn, vox, {});
+            own.refresh();
+            const auto one = own.get().approvedBy (vox);
+            check (self.contains ("yours") && yes.isEmpty() && too.isEmpty() && two.size() == 2 && back.isEmpty() && one.size() == 1 && one[0] == "Eve" && own.get().approvedBy (bass).isEmpty(),
+                   "A version is approved by the others, by name, never by its maker, and an approval can be taken back (" + two.joinIntoString (", ") + ", then " + one.joinIntoString (", ") + ")");
+            const auto nothing = say (own, K::note, vox, "  \n "), nowhere = say (own, K::note, juce::String::repeatedString ("0", 64), "x");
+            check (nothing.isNotEmpty() && nowhere.contains ("not in the project"), "An empty note is not sent, nor one about nothing");
+            // somebody approves in another's name, and a file from a newer version holds a kind this one does not know
+            auto forged = sh::toJson (*[&] { static sh::Word w; w.kind = K::approval; w.id = "20260101-000000-abcdef12"; w.stem = bass; w.by = "Ben-B"; w.byName = "Ben"; w.at = juce::Time::getCurrentTime(); return &w; }());
+            const auto ft = juce::JSON::toString (forged), nt = ft.replace ("approval", "song").replace ("abcdef12", "abcdef13");
+            hub.files["tonkori/people/Ben-B/word-1.json"] = { ft, Hub::blobOf (ft), "eve" };
+            hub.files["tonkori/people/eve/word-2.json"] = { nt, Hub::blobOf (nt), "eve" };
+            const auto count = anna.get().words.size();
+            const auto f = anna.refresh();
+            check (f.isEmpty() && ! anna.get().approvedBy (bass).contains ("Ben") && anna.get().words.size() <= count + 6 && anna.get().findWord ("20260101-000000-abcdef13") == nullptr,
+                   "An approval in somebody else's name does not count, and what a newer version says is passed over");
+        }
+
         // nothing is asked for twice, and nothing at all with Unplugged on
         anna.refresh();
         const int before = hub.asked;

@@ -117,7 +117,7 @@ using namespace tracktion::literals;
 class MainComponent;
 class Robot;
 namespace tonkori::testing { std::unique_ptr<RobotBase> makeRobot (MainComponent&); }
-namespace tonkori::ui { class LlmExamPanel; }
+namespace tonkori::ui { class LlmExamPanel; class NotesDock; }
 
 namespace tonkori
 {
@@ -266,7 +266,7 @@ namespace Cmd
     // Music tools (Build 61, lane C)
     enum : juce::CommandID { launcherWindow = 0x59A0, sketchPad, printScorePdf };
     // Shared projects, spectral editing, one kind of track: numbered from 0x6300
-    enum : juce::CommandID { sharedProject = 0x6300, spectralEditor, routingSheet, splitChannelsPair, splitChannelsMono };
+    enum : juce::CommandID { sharedProject = 0x6300, spectralEditor, clipNotes, routingSheet, splitChannelsPair, splitChannelsMono };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
 
@@ -851,6 +851,10 @@ private:
     std::unique_ptr<ToolWindow> spectralWindow;
     void spectralSessionOpened();
     void showSpectralEditor();
+    std::unique_ptr<tonkori::ui::NotesDock> notesDock;               // the notes of an audio clip, under the arrangement (MainNotesDock.inc)
+    void showNotes();
+    void closeNotes();
+    bool notesShowing();
     // Clip > Split Channels, and a movie's sound on tracks (MainSplitChannels.inc)
     void splitChannels (bool frontPairInStereo);
     juce::String placeMovieSound (const juce::File& file, const juce::String& name, te::TimePosition start, int how);

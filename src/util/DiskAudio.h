@@ -36,8 +36,27 @@ namespace tonkori
             return std::shared_ptr<DiskAudio> (new DiskAudio (fd, (const float*) at, (size_t) bytes, channels, length, rate));
         }
 
+        /** Audio that lies in a WAV file of 32-bit floats, as it is there: to be read, or `toWrite` to be changed in place. Null when it
+            is not such a file. (Not to be played from: sample() is not for it.) */
+        static std::shared_ptr<DiskAudio> onFile (const juce::File& file, bool toWrite)
+        {
+            const int fd = ::open (file.getFullPathName().toRawUTF8(), (toWrite ? O_RDWR : O_RDONLY) | O_CLOEXEC);
+            if (fd < 0) return {};
+            const auto wav = layoutOf (fd);
+            if (wav.channels < 1) { ::close (fd); return {}; }
+            return std::shared_ptr<DiskAudio> (new DiskAudio (fd, nullptr, 0, wav.channels, wav.samples, wav.rate, wav.at));
+        }
+
+        /** Audio read by somebody else: `get` is asked for samples that are inside, from one thread at a time. (Not to be played from.) */
+        static std::shared_ptr<DiskAudio> from (int channels, juce::int64 length, double rate, std::function<bool (juce::int64, int, juce::AudioBuffer<float>&, int)> get)
+        {
+            auto a = std::shared_ptr<DiskAudio> (new DiskAudio (-1, nullptr, 0, channels, length, rate));
+            a->reader = std::move (get);
+            return a;
+        }
+
         /** Not on the audio thread: it may wait a moment for the reading ahead. */
-        ~DiskAudio() { ahead->remove (*this); ::munmap ((void*) data, mapped); ::close (handle); }
+        ~DiskAudio() { ahead->remove (*this); if (data != nullptr) ::munmap ((void*) data, mapped); if (handle >= 0) ::close (handle); }
         DiskAudio (const DiskAudio&) = delete;
         DiskAudio& operator= (const DiskAudio&) = delete;
 
@@ -60,7 +79,7 @@ namespace tonkori
                     for (int i = 0; i < now; ++i) row[(size_t) (i * channels + c)] = x[i];
                 }
                 const auto* p = reinterpret_cast<const char*> (row.data());
-                auto at = (off_t) ((start + done) * frame());
+                auto at = (off_t) (base + (start + done) * frame());
                 for (auto left = (size_t) now * (size_t) frame(); left > 0;)
                 {
                     const auto r = ::pwrite (handle, p, left, at);
@@ -79,12 +98,13 @@ namespace tonkori
             const int chans = juce::jmin (channels, to.getNumChannels());
             to.clear (into, n);
             const auto a = juce::jlimit ((juce::int64) 0, samples, start), z = juce::jlimit (a, samples, start + n);
+            if (reader) return z <= a || reader (a, (int) (z - a), to, into + (int) (a - start));
             std::vector<float> row ((size_t) juce::jmin ((juce::int64) piece, z - a) * (size_t) channels);
             for (auto k = a; k < z;)
             {
                 const int now = (int) juce::jmin ((juce::int64) piece, z - k);
                 auto* p = reinterpret_cast<char*> (row.data());
-                auto at = (off_t) (k * frame());
+                auto at = (off_t) (base + k * frame());
                 for (auto left = (size_t) now * (size_t) frame(); left > 0;)
                 {
                     const auto r = ::pread (handle, p, left, at);
@@ -130,10 +150,50 @@ namespace tonkori
         static std::function<juce::int64 (const juce::File&)>& freeSpace() { static std::function<juce::int64 (const juce::File&)> f; return f; }
 
     private:
-        DiskAudio (int fd, const float* at, size_t bytes, int c, juce::int64 n, double r) : handle (fd), data (at), mapped (bytes), channels (c), samples (n), rate (r)
+        DiskAudio (int fd, const float* at, size_t bytes, int c, juce::int64 n, double r, juce::int64 first = 0) : handle (fd), data (at), mapped (bytes), channels (c), samples (n), rate (r), base (first)
         {
             for (auto& h : heads) h.store (-1);
             ahead->add (*this);
+        }
+
+        struct Layout { int channels = 0; juce::int64 samples = 0, at = 0; double rate = 0; };
+
+        /** Where the samples of a WAV file of 32-bit floats begin, and how many there are; no channels when it is something else. */
+        static Layout layoutOf (int fd)
+        {
+            Layout l;
+            auto get = [fd] (juce::int64 at, void* to, size_t n) { return ::pread (fd, to, n, (off_t) at) == (ssize_t) n; };
+            char id[12];
+            if (! get (0, id, 12) || (std::memcmp (id, "RIFF", 4) != 0 && std::memcmp (id, "RF64", 4) != 0) || std::memcmp (id + 8, "WAVE", 4) != 0) return {};
+            juce::int64 at = 12, large = -1;
+            bool floats = false;
+            for (int guard = 0; guard < 1000; ++guard)
+            {
+                unsigned char h[8];
+                if (! get (at, h, 8)) return {};
+                juce::int64 size = juce::ByteOrder::littleEndianInt (h + 4);
+                if (std::memcmp (h, "ds64", 4) == 0) { unsigned char d[16]; if (! get (at + 8, d, 16)) return {}; large = (juce::int64) juce::ByteOrder::littleEndianInt64 (d + 8); }
+                if (std::memcmp (h, "fmt ", 4) == 0)
+                {
+                    unsigned char f[40] {};
+                    if (! get (at + 8, f, (size_t) juce::jlimit ((juce::int64) 16, (juce::int64) 40, size))) return {};
+                    int kind = juce::ByteOrder::littleEndianShort (f);
+                    if (kind == 0xfffe) kind = juce::ByteOrder::littleEndianShort (f + 24);
+                    floats = kind == 3 && juce::ByteOrder::littleEndianShort (f + 14) == 32;
+                    l.channels = juce::ByteOrder::littleEndianShort (f + 2);
+                    l.rate = (double) juce::ByteOrder::littleEndianInt (f + 4);
+                }
+                if (std::memcmp (h, "data", 4) == 0)
+                {
+                    if (size == 0xffffffffLL && large >= 0) size = large;
+                    if (! floats || l.channels < 1) return {};
+                    l.at = at + 8;
+                    l.samples = size / (l.channels * 4);
+                    return l;
+                }
+                at += 8 + size + (size & 1);
+            }
+            return {};
         }
 
         /** The Mac's temporary folder (a host may keep its plug-ins out of the one JUCE names). */
@@ -191,6 +251,8 @@ namespace tonkori
         const int channels;
         const juce::int64 samples;
         const double rate;
+        const juce::int64 base;                           // where the first sample is in the file
+        std::function<bool (juce::int64, int, juce::AudioBuffer<float>&, int)> reader;
         mutable std::array<std::atomic<juce::int64>, numHeads> heads;
         mutable std::atomic<unsigned> turn { 0 };
         mutable std::atomic<int> touched { 0 };

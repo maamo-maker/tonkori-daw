@@ -1,5 +1,6 @@
 #include <map>
 #include "MainComponent.h"
+#include "ui/NotesDock.h"
 #include "MainLlmParts.h"
 #include "stems/SeparateStems.h"
 #include "ui/TemplateChooser.h"
@@ -140,6 +141,7 @@ namespace
             { Cmd::computeSpotPositions, "Compute Spot Mic Positions...", "Track", {} },
             { Cmd::processWithPlugin, "Process with Plug-in...", "Clip", {} },
             { Cmd::spectralEditor,    "Spectral Editor...",      "Clip", {} },
+            { Cmd::clipNotes,         "Notes...",                "Clip", {} },
             { Cmd::splitChannelsPair, "Split Channels to Tracks, Front Pair in Stereo", "Clip", {} },
             { Cmd::splitChannelsMono, "Split Channels to Mono Tracks", "Clip", {} },
             { Cmd::contentBrowser, "Content Browser",            "Window", {} },
@@ -870,6 +872,7 @@ MainComponent::~MainComponent()
     slotRecorder = nullptr;                 // it listens to the session's transport
     sameClips = nullptr;                    // and so do the clips in two places
     busNames = nullptr;
+    notesDock = nullptr;                    // it draws from what the keeper found
     spectralWindow = nullptr; spectralKeeper = nullptr;
     takeAbsorber = nullptr;                 // it listens to the session's transport
     edit = nullptr;
@@ -1015,6 +1018,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     slotRecorder = nullptr;
     sameClips = nullptr;
     busNames = nullptr;
+    notesDock = nullptr;                    // it draws from what the keeper found
     spectralWindow = nullptr; spectralKeeper = nullptr;
     statusBar.setEdit (nullptr);
     statusBar.setInsertMarkerSource (nullptr);
@@ -3162,6 +3166,7 @@ void MainComponent::openMidiEditor (te::MidiClip& clip, int v)
 {
     namespace me = tonkori::midiedit;
     const auto view = (me::View) juce::jlimit (0, 2, v);
+    if (notesShowing()) closeNotes();                                                                // they lie in the same place
     if (midiEditorDocked())
     {
         if (clipDock == nullptr)
@@ -7540,6 +7545,8 @@ void MainComponent::resized()
         const int h = clipDockLarge ? juce::jmax (200, r.getHeight() - 120) : juce::jlimit (160, juce::jmax (200, r.getHeight() - 160), clipDockHeight);
         clipDock->setBounds (r.removeFromBottom (h));
     }
+    else if (notesDock != nullptr && notesDock->isVisible())
+        notesDock->setBounds (r.removeFromBottom (clipDockLarge ? juce::jmax (200, r.getHeight() - 120) : juce::jlimit (160, juce::jmax (200, r.getHeight() - 160), clipDockHeight)));
     if (view && mixer && mixer->getParentComponent() == this)
     {
         const bool docked = view->showMixer && mixerWindow == nullptr;
@@ -8031,6 +8038,7 @@ bool MainComponent::perform (const InvocationInfo& info)
                     statusBar.flashMessage (juce::String (juce::jmin (8, clips.size())) + " clips in the editor: click a note of one to bring it to the front; N: only the front one (Focus)");
                 }
             }
+            else if (v == 0 && (notesShowing() || ! selectionManager.getSelectedObjects().getItemsOfType<te::AudioClipBase>().isEmpty())) showNotes();      // an audio clip: its notes
             else if (auto* me = currentMidiEditor(); me != nullptr && me->getClip() != nullptr) openMidiEditor (*me->getClip(), v);
             else statusBar.flashMessage ("Select a MIDI clip first (double-click a MIDI clip opens the editor)");
             break;
@@ -8322,6 +8330,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::computeSpotPositions: computeSpotMicPositions(); break;
         case Cmd::processWithPlugin: processWithPlugin(); break;
         case Cmd::spectralEditor:    showSpectralEditor(); break;
+        case Cmd::clipNotes:         showNotes(); break;
         case Cmd::splitChannelsPair: splitChannels (true); break;
         case Cmd::splitChannelsMono: splitChannels (false); break;
         case Cmd::contentBrowser:    showContentBrowser(); break;
@@ -8660,7 +8669,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
             add (m, { Cmd::rename, Cmd::batchRename, Cmd::deactivate, Cmd::clipMuteToggle, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
             add (m, { Cmd::groupClips, Cmd::ungroupClips, Cmd::saveClipGroup, Cmd::insertLibraryItem }); m.addSeparator();
             add (m, { Cmd::replaceClip, Cmd::beatDetective }); m.addSeparator();
-            add (m, { Cmd::spectralEditor, Cmd::processWithPlugin, Cmd::revertUnprocessed, Cmd::playAsMpe }); m.addSeparator();
+            add (m, { Cmd::clipNotes, Cmd::spectralEditor, Cmd::processWithPlugin, Cmd::revertUnprocessed, Cmd::playAsMpe }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();
@@ -8949,6 +8958,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
 #include "MainShared.inc"
 #include "MainRouting.inc"
 #include "MainSpectral.inc"
+#include "MainNotesDock.inc"
 #include "MainSplitChannels.inc"
 #include "MainFoldown.inc"
 #include "MainAdm.inc"

@@ -245,8 +245,8 @@ These work while the editor has the keyboard, in every set. In the table, "notes
 | Zoom; the rows' height | + / -; Opt + / - |
 | An octave up or down; a row; across | Page Up / Page Down; with Shift; with Cmd |
 | Join; fit to the time selection | Cmd J; Cmd Opt J |
-| Finer grid; wider; triplets; snap; a grid that follows the zoom | Cmd 1; Cmd 2; Cmd 3; Cmd 4; Cmd 5 |
-| Quantise; its settings | Q or Cmd U; Cmd Shift U |
+| Finer grid; wider; triplets and back; snap; a grid that follows the zoom | Cmd 1; Cmd 2; Cmd 3; Cmd 4; Cmd 5 |
+| Quantise to the value chosen for it (the toolbar's box, or a right-click: Quantise to); its settings | Q or Cmd U; Cmd Shift U |
 | Legato | L |
 | Apply the open tool | Cmd Return |
 | The time selected again, after itself | Cmd Shift D |

@@ -51,7 +51,7 @@ Nothing. The recording stays as it is, on the disk and in the clip. The clip kee
 - Splitting, trimming, fading and stretching the clip work as before, on what you hear.
 - A copy of the clip has its own list.
 
-A clip that is warped, or played in reverse, says so in the picture. Clear the warp or turn the clip round, edit it, then put it back.
+A clip that is warped or reversed is edited in the same way. The picture is the recording as you hear it: a reversed clip runs backwards in it, and the time along the top follows the warp. The regions belong to the recording, so they stay with the sound they are on when you move a warp marker, clear the warp or turn the clip round. The warp is made again after each change, which takes a moment on a long clip.
 
 ## Try it
 
