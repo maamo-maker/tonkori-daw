@@ -303,6 +303,8 @@ It also shows what the sound is doing:
 
 The eyes move apart from each other, as a mantis shrimp's do. They watch the pointer.
 
+When you turn the animal, the picture follows your hand quickly and roughly. Let go, and it is drawn again in full detail over the next few seconds, down to the pits in its shell and the grains of the sand.
+
 ### Controls
 
 ```fx fx.squilla

@@ -71,6 +71,12 @@ namespace tonkori::fx::milnesium3d
         {
             if (outBox.empty()) return;
             const int over = quality.over;
+            if (over > 1 && outBox.y1 - outBox.y0 > slice)
+            {
+                // (sixteen points a pixel are many: the fine quality goes slice by slice, so they never take much memory)
+                for (int y = outBox.y0; y < outBox.y1 && ! stopped(); y += slice) draw (out, { outBox.x0, y, outBox.x1, std::min (outBox.y1, y + slice) }, look);
+                return;
+            }
             const Box box { outBox.x0 * over, outBox.y0 * over, outBox.x1 * over, outBox.y1 * over };
             const int bw = box.x1 - box.x0, bh = box.y1 - box.y0;
             setLight (look);
@@ -164,7 +170,7 @@ namespace tonkori::fx::milnesium3d
     private:
         static constexpr std::uint32_t none = 0xffffffffu;
         static constexpr float sx[4] { 0.375f, 0.875f, 0.125f, 0.625f }, sy[4] { 0.125f, 0.375f, 0.625f, 0.875f };
-        static constexpr int cells = 88;
+        static constexpr int cells = 88, slice = 160;       // (a slice is a whole number of steps of the shadow's grid and of what is inside)
         static constexpr float shadowHalf = 4.6f, cellHalf = 4.4f;
         int outW = 0, outH = 0, shadowSize = 320; View view_;
         Quality quality;

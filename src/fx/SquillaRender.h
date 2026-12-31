@@ -187,6 +187,12 @@ namespace tonkori::fx::squilla3d
         void draw (Picture& out, Box outBox, unsigned piecesWanted, const Look& look, const ShadowMap& shadow, const std::vector<float>* sandShade, const Picture* behind)
         {
             if (outBox.empty()) return;
+            if (over > 1 && outBox.y1 - outBox.y0 > slice)
+            {
+                // (sixteen points a pixel are many: the fine quality goes slice by slice, so they never take much memory)
+                for (int y = outBox.y0; y < outBox.y1 && ! stopped(); y += slice) draw (out, { outBox.x0, y, outBox.x1, std::min (outBox.y1, y + slice) }, piecesWanted, look, shadow, sandShade, behind);
+                return;
+            }
             const Box box { outBox.x0 * over, outBox.y0 * over, outBox.x1 * over, outBox.y1 * over };
             const int bw = box.x1 - box.x0, bh = box.y1 - box.y0;
             nearest.assign ((size_t) (bw * bh * 4), none);
@@ -323,7 +329,7 @@ namespace tonkori::fx::squilla3d
         std::vector<std::uint32_t> nearest;
         std::vector<float> depth;
         std::vector<float> onSand;
-        static constexpr int step = 4;
+        static constexpr int step = 4, slice = 160;         // (a slice is so many steps high: the shadow's grid is the same in each)
         int outW = 0, outH = 0;
 
         template <typename Fn>

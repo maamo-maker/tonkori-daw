@@ -147,7 +147,7 @@ namespace tonkori::fx::milnesium3d
         explicit Trunk (const Pose& p)
         {
             e = smooth (0.0f, 1.0f, clamp01 (p.dry));
-            len = mix (3.95f, 2.75f, e); fat = mix (1.46f, 1.24f, e) * (1.0f + 0.012f * p.breath); high = mix (1.60f, 1.16f, e); x0 = -0.5f * len - 0.55f + 0.22f * e;
+            len = mix (3.95f, 2.75f, e); fat = mix (1.46f, 1.24f, e) * (1.0f + 0.012f * p.breath); high = mix (1.60f, 1.11f, e); x0 = -0.5f * len - 0.55f + 0.22f * e;
             sway = p.stride * 0.05f * std::sin (2.0f * pi * p.round); bob = p.stride * 0.05f * std::cos (4.0f * pi * p.round);
         }
         V3 line (float t) const noexcept { return { x0 + len * t, high + bob + mix (0.10f, 0.0f, e) * std::sin (pi * t), sway * (t - 0.4f) * 2.0f }; }
