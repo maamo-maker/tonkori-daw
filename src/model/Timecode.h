@@ -183,6 +183,13 @@ namespace tonkori::tc
     inline void setRate (te::Edit& e, int index, juce::UndoManager* um)  { e.state.setProperty (ids::rate, juce::String (rate (index).name), um); }
     inline void setStart (te::Edit& e, double seconds, juce::UndoManager* um) { e.state.setProperty (ids::start, seconds, um); }
 
+    /** Session time -> the label's fields. */
+    inline Fields fieldsAt (const te::Edit& e, te::TimePosition t, juce::PropertiesFile* props = nullptr)
+    {
+        const auto& r = rateOf (e, props);
+        return fieldsFromFrames (framesFromSeconds (t.inSeconds() + startSeconds (e), r), r);
+    }
+
     /** Session time -> timecode label. */
     inline juce::String format (const te::Edit& e, te::TimePosition t, juce::PropertiesFile* props = nullptr)
     {

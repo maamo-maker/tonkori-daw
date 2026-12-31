@@ -99,6 +99,17 @@ namespace tonkori::surfaces
                 {
                     for (auto& other : entries) if (other->surface.get() != s) other->surface->followOffset (o);
                 };
+            // and do the same with their knobs (a HUI has a plug-in section of its own, and keeps to itself)
+            int desks = 0;
+            for (auto& e : entries) if (e->config.type != "hui") ++desks;
+            for (auto& e : entries)
+            {
+                e->surface->setUnits (e->config.type == "hui" ? 1 : desks);
+                e->surface->onKnobsChanged = [this, s = e->surface.get(), type = e->config.type] (const Knobs& k)
+                {
+                    if (type != "hui") for (auto& other : entries) if (other->surface.get() != s && other->config.type != "hui") other->surface->followKnobs (k);
+                };
+            }
             midictl::MidiLearn::setSurfacePorts (ports);
             for (auto& e : entries) e->surface->refresh (true);
             return report;

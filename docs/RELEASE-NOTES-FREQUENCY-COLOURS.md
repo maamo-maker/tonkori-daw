@@ -30,6 +30,7 @@ This branch stands on #116 (the Spectral Editor's empty window, every plug-in ch
 | Rubbish in clip titles | The arrow of a reversed clip, the double arrow of a stretched one, the square of a clip in a group and the dots in the fade editor were drawn as stray letters. A text past plain ASCII now has to say it is UTF-8, in every source file | 254 |
 | The level beside a region in the Spectral Editor | It could not be read over a loud sound, in colours or without. It stands on a plate | 249 |
 | Match EQ's legend | The spectrum ran through it. On plates | 250 |
+| A frozen track lost its freeze by chance | Sending into a frozen track freezes it again with the send in it. A check that runs every 400 ms could come first and unfreeze it instead. Now it waits for the re-freeze | 238 |
 | The manual | Both kinds of waveform colour were described wrongly. A table of the eight colours; 24 windows photographed again | 208 |
 
 ## Deferred

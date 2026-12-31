@@ -97,6 +97,88 @@ namespace tonkori::shared
         return best;
     }
 
+    std::vector<const Word*> Project::said (const juce::String& stemId) const
+    {
+        std::vector<const Word*> v;
+        for (auto& w : words) if (w.stem == stemId && (w.kind == Word::Kind::note || w.kind == Word::Kind::request)) v.push_back (&w);
+        return v;
+    }
+    const Word* Project::findWord (const juce::String& id) const
+    {
+        for (auto& w : words) if (w.id == id) return &w;
+        return nullptr;
+    }
+    const Word* Project::doneBy (const Word& request) const
+    {
+        for (auto& w : words) if (w.kind == Word::Kind::done && w.answers == request.id && w.verified()) return &w;
+        return nullptr;
+    }
+    std::vector<const Word*> Project::openRequests (const juce::String& part) const
+    {
+        std::vector<const Word*> v;
+        for (auto& w : words)
+            if (w.kind == Word::Kind::request)
+                if (const auto* s = find (w.stem); s != nullptr && s->part == part && doneBy (w) == nullptr) v.push_back (&w);
+        return v;
+    }
+    bool Project::approves (const juce::String& account, const juce::String& stemId) const
+    {
+        const auto* s = find (stemId);
+        if (s == nullptr || s->by.equalsIgnoreCase (account)) return false;
+        bool yes = false;
+        for (auto& w : words)
+            if (w.stem == stemId && w.verified() && w.by.equalsIgnoreCase (account))
+            {
+                if (w.kind == Word::Kind::approval) yes = true;
+                if (w.kind == Word::Kind::withdrawn) yes = false;
+            }
+        return yes;
+    }
+    juce::StringArray Project::approvedBy (const juce::String& stemId) const
+    {
+        juce::StringArray names, asked;
+        for (auto& w : words)
+            if (w.stem == stemId && w.kind == Word::Kind::approval && ! asked.contains (w.by, true))
+            {
+                asked.add (w.by);
+                if (approves (w.by, stemId)) names.add (w.byName.isNotEmpty() ? w.byName : w.by);
+            }
+        return names;
+    }
+
+    //==============================================================================
+    namespace
+    {
+        const char* const wordKinds[] = { "note", "request", "done", "approval", "withdrawn" };
+        bool isWordId (const juce::String& s) { return s.isNotEmpty() && s.length() <= 40 && s.containsOnly ("0123456789abcdef-"); }
+    }
+
+    juce::var toJson (const Word& w)
+    {
+        return object ({ { "tonkoriWord", 1 }, { "id", w.id }, { "kind", wordKinds[(int) w.kind] }, { "stem", w.stem }, { "answers", w.answers }, { "by", w.by }, { "name", w.byName },
+                         { "at", w.at.toISO8601 (true) }, { "seconds", w.seconds }, { "text", w.text } });
+    }
+
+    std::optional<Word> wordFromJson (const juce::var& d)
+    {
+        if ((int) d["tonkoriWord"] != 1 || ! isName (d["by"].toString()) || ! isWordId (d["id"].toString()) || ! isId (d["stem"].toString())) return {};
+        Word w;
+        int kind = -1;
+        for (int i = 0; i < 5; ++i) if (d["kind"].toString() == wordKinds[i]) kind = i;
+        if (kind < 0) return {};                                   // (a kind of a newer version)
+        w.kind = (Word::Kind) kind;
+        w.id = d["id"].toString(); w.stem = d["stem"].toString();
+        w.answers = isWordId (d["answers"].toString()) ? d["answers"].toString() : juce::String();
+        w.by = d["by"].toString(); w.byName = line (d["name"], 80);
+        w.text = line (d["text"], 2000);
+        w.at = juce::Time::fromISO8601 (d["at"].toString());
+        const double s = (double) d["seconds"];
+        w.seconds = std::isfinite (s) && s >= 0.0 && s < 360000.0 ? s : -1.0;
+        if ((w.kind == Word::Kind::note || w.kind == Word::Kind::request) && w.text.isEmpty()) return {};
+        if (w.kind == Word::Kind::done && w.answers.isEmpty()) return {};
+        return w;
+    }
+
     //==============================================================================
     juce::var toJson (const std::vector<Stem>& stems, const Person& by, const juce::String& id, const juce::String& note, juce::Time at)
     {
@@ -265,9 +347,11 @@ namespace tonkori::shared
             }
             else if (path.startsWith (peoplePath) && path.endsWith (".json"))
             {
-                auto stems = fromJson (juce::JSON::parse (textOf (blob, problem)));
+                const auto what = juce::JSON::parse (textOf (blob, problem));
                 if (problem.isNotEmpty()) return problem;
-                if (stems.empty()) continue;
+                auto stems = fromJson (what);
+                auto word = wordFromJson (what);
+                if (stems.empty() && ! word) continue;
                 // who GitHub says put it there: the first commit of the file is its author's (a file is written once)
                 auto& author = authors[blob];
                 if (author.isEmpty())
@@ -281,9 +365,11 @@ namespace tonkori::shared
                     }
                 }
                 for (auto& s : stems) { s.committedBy = author; if (next.find (s.id) == nullptr) next.stems.push_back (s); }
+                if (word && next.findWord (word->id) == nullptr) { word->committedBy = author; next.words.push_back (*word); }
             }
         }
         std::stable_sort (next.stems.begin(), next.stems.end(), [] (const Stem& a, const Stem& b) { return a.at < b.at; });
+        std::stable_sort (next.words.begin(), next.words.end(), [] (const Word& a, const Word& b) { return a.at < b.at; });
         // whatever the clocks say, a version comes after the one it follows
         for (size_t i = 0; i < next.stems.size(); ++i)
             for (size_t k = i + 1; k < next.stems.size(); ++k)
@@ -415,6 +501,28 @@ namespace tonkori::shared
         for (auto& [p, i] : project.chosen) chosen->setProperty (p, i);
         chosen->setProperty (part, id);
         if (const auto e = write (projectPath, juce::JSON::toString (object ({ { "tonkoriProject", 1 }, { "name", project.name }, { "chosen", c } })), "Use another version of " + part, true); e.isNotEmpty()) return e;
+        return refresh();
+    }
+
+    juce::String Store::say (Word w)
+    {
+        if (! started) return "There is no project here yet.";
+        const auto* s = project.find (w.stem);
+        if (s == nullptr) return "That version is not in the project.";
+        w.text = line (w.text, 2000);
+        if ((w.kind == Word::Kind::note || w.kind == Word::Kind::request) && w.text.isEmpty()) return "Type what you want to say first.";
+        if (w.kind == Word::Kind::approval && s->by.equalsIgnoreCase (self.account)) return "This one is yours: the others approve it.";
+        if (w.kind == Word::Kind::done)
+        {
+            const auto* asked = project.findWord (w.answers);
+            if (asked == nullptr || asked->kind != Word::Kind::request) return "That request is not in the project.";
+            if (project.doneBy (*asked) != nullptr) return {};
+        }
+        w.by = self.account; w.byName = self.name;
+        w.at = juce::Time::getCurrentTime();
+        w.id = w.at.formatted ("%Y%m%d-%H%M%S-") + juce::Uuid().toString().substring (0, 8);
+        static const char* const did[] = { "A note on ", "A request about ", "Done: ", "Approves ", "No longer approves " };
+        if (const auto e = write (peoplePath + self.account + "/word-" + w.id + ".json", juce::JSON::toString (toJson (w)), did[(int) w.kind] + s->part + ", by " + self.name, false); e.isNotEmpty()) return e;
         return refresh();
     }
 

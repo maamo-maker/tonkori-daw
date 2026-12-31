@@ -18,6 +18,8 @@
     std::unique_ptr<juce::MidiInput> surfaceDisplay;       // the robot's MCU: what Tonkori sends it
     std::unique_ptr<juce::MidiOutput> surfaceKeys;         // the robot's MCU: what it sends Tonkori
     float surfaceVolumeBefore = 0.0f;
+    double surfaceAt = 0.0;                                // where the cursor was before the wheel turned
+    juce::String surfaceClock;
 
     tonkori::ui::SurfacesPanel* surfacesPanel()
     {
@@ -105,6 +107,27 @@
                return list[0]->isMuted (false) && surfacePorts.mcu.lit (16) ? juce::String()
                     : juce::String ("muted: ") + (list[0]->isMuted (false) ? "yes" : "no") + ", LED: " + (surfacePorts.mcu.lit (16) ? "lit" : "dark");
            }, 600, 3000);
+
+        SP ("Control Surfaces: the jog wheel, four steps on: the cursor goes, and the surface's clock with it", [this]
+           {
+               if (surfaceKeys == nullptr || edit() == nullptr) return;
+               edit()->getTransport().setPosition (te::TimePosition::fromSeconds (2.0));
+               juce::Timer::callAfterDelay (300, [this]
+               {
+                   surfaceAt = edit()->getTransport().getPosition().inSeconds();
+                   { const juce::ScopedLock sl (surfacePorts.lock); surfaceClock = surfacePorts.mcu.clock(); }
+                   for (int i = 0; i < 4; ++i) surfaceSend (surfacetest::McuEmulator::jog (1));
+               });
+           },
+           [this]
+           {
+               if (surfaceKeys == nullptr) return juce::String();
+               const double now = edit()->getTransport().getPosition().inSeconds();
+               const juce::ScopedLock sl (surfacePorts.lock);
+               const auto clock = surfacePorts.mcu.clock();
+               return now > surfaceAt + 0.001 && clock != surfaceClock && clock.containsAnyOf ("0123456789") ? juce::String()
+                    : "from " + juce::String (surfaceAt, 3) + " to " + juce::String (now, 3) + " s, the clock from '" + surfaceClock + "' to '" + clock + "'";
+           }, 1200, 4000);
 
         S ("Control Surfaces: unmuted, the surface taken away (Apply with none), the window closed", [this]
            {

@@ -60,6 +60,7 @@
 #include "exchange/Mxf.h"
 #include "model/GainLine.h"
 #include "music/SameClip.h"
+#include "music/PadLauncher.h"
 #include "shared/SharedProject.h"
 #include "spectral/SpectralEdit.h"
 #include "engine/Audition.h"
@@ -116,7 +117,7 @@ using namespace tracktion::literals;
 class MainComponent;
 class Robot;
 namespace tonkori::testing { std::unique_ptr<RobotBase> makeRobot (MainComponent&); }
-namespace tonkori::ui { class LlmExamPanel; }
+namespace tonkori::ui { class LlmExamPanel; class NotesDock; }
 
 namespace tonkori
 {
@@ -265,7 +266,7 @@ namespace Cmd
     // Music tools (Build 61, lane C)
     enum : juce::CommandID { launcherWindow = 0x59A0, sketchPad, printScorePdf };
     // Shared projects, spectral editing, one kind of track: numbered from 0x6300
-    enum : juce::CommandID { sharedProject = 0x6300, spectralEditor, routingSheet, splitChannelsPair, splitChannelsMono };
+    enum : juce::CommandID { sharedProject = 0x6300, spectralEditor, clipNotes, routingSheet, splitChannelsPair, splitChannelsMono };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
 
@@ -655,11 +656,14 @@ private:
     // Build 56: control surfaces (MainSurfaces.inc)
     std::unique_ptr<tonkori::surfaces::Manager> surfaceManager;
     std::unique_ptr<tonkori::routing::BusNames> busNames;    // a send goes by the name its bus has now (model/Routing.h)
+    std::unique_ptr<tonkori::launcher::SlotRecorder> slotRecorder;     // recording into the launcher's slots (music/SlotRecorder.h)
+    std::unique_ptr<tonkori::launcher::PadLauncher> padLauncher;       // and the pads that launch them (music/PadLauncher.h)
     std::unique_ptr<tonkori::same::Mirror> sameClips;        // clips in the launcher and the arrangement are one (music/SameClip.h)
     std::unique_ptr<ToolWindow> surfacesWindow;
     void setUpSurfaces();
     juce::StringArray applySurfaces (const std::vector<tonkori::surfaces::Config>&);
     void showSurfaces();
+    void jog (int steps, bool scrub);
     void exportImmersiveStems();                      // MainImmersiveStems.inc
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
@@ -793,7 +797,7 @@ private:
     void exportAudio();
     void importAudio();
     void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
-    void showClipLauncher(); void showSketch(); void printScore(); te::Clip* selectedClipForTools();   // MainMusicTools.inc
+    void makePadLauncher(); void showClipLauncher(); void showSketch(); void printScore(); te::Clip* selectedClipForTools();   // MainMusicTools.inc
     void importAdm(); void importAdmFile (const juce::File&); void exportAdm(); void exportAdmTo (juce::File);   // MainAdm.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
@@ -848,6 +852,10 @@ private:
     std::unique_ptr<ToolWindow> spectralWindow;
     void spectralSessionOpened();
     void showSpectralEditor (te::AudioClipBase* clicked = nullptr);
+    std::unique_ptr<tonkori::ui::NotesDock> notesDock;               // the notes of an audio clip, under the arrangement (MainNotesDock.inc)
+    void showNotes();
+    void closeNotes();
+    bool notesShowing();
     // Clip > Split Channels, and a movie's sound on tracks (MainSplitChannels.inc)
     void splitChannels (bool frontPairInStereo);
     juce::String placeMovieSound (const juce::File& file, const juce::String& name, te::TimePosition start, int how);
@@ -924,6 +932,7 @@ private:
                              std::function<juce::ValueTree (bool withAutomation)> makePayload);
 public:
     std::unique_ptr<tonkori::scrub::Shuttle> shuttle;   // the keypad's shuttle (Ctrl + keypad), made on first use
+    std::unique_ptr<tonkori::scrub::Wheel> jogWheel;    // a control surface's wheel, scrubbing
     std::unique_ptr<tonkori::linksync::Sync> abletonLinkSync;   // Transport > Ableton Link (off by default)
     // Clip > Process with Plug-in: a chain of its own (no track plays it) holding the plug-in while it is set
     juce::ValueTree processChainState { "TKPROCESSCHAIN" };

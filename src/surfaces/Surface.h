@@ -3,7 +3,9 @@
 #include <JuceHeader.h>
 #include <array>
 #include <map>
+#include <optional>
 #include "Protocol.h"
+#include "Knobs.h"
 #include "model/Groups.h"
 #include "model/LinkGroups.h"
 
@@ -17,7 +19,13 @@ namespace te = tracktion;
       Mixer's); a touch is a touch of the fader (automation in touch, latch and write records it) and one undo step
       (the engine keeps parameter values out of the undo history, so the move puts its starting value back).
       A surface that sends no touch gets one from its first move to 300 ms after its last.
-    - V-pots move the pan (a step 1/50 of the way); V-Select puts it back in the centre.
+    - V-pots move the pan (a step 1/50 of the way), or one of the strips' sends (half a decibel), or the parameters of a
+      plug-in on the selected track (Knobs.h). Pan, Send and Plug-in on the surface choose which. V-Select puts the pan in
+      the centre, turns the send off and on, and in the plug-in section opens the plug-in under it, or puts a parameter
+      back. A HUI has four knobs of its own for the plug-in, so its strips keep the pan and the sends.
+    - The jog wheel moves the cursor by the Nudge step, and with Scrub lit plays the sound under it as it goes. With
+      Shuttle lit (HUI) it sets a speed instead.
+    - The timecode display shows the app's own counter; SMPTE/Beats changes that counter.
     - Mute, solo and record ready press the track's own buttons, with its link groups, safes and solo mode.
     - Transport buttons go to the app (play, stop, record, rewind, fast forward, loop, return to zero).
     - Feedback, 25 times a second, only what changed: the motors follow the volume (unless the fader is touched),
@@ -37,6 +45,11 @@ namespace tonkori::surfaces
             std::function<bool (Button)> transportLit;                                // whether its LED is on
             std::function<double (te::AudioTrack&)> levelDb;                          // a track's level (default: its meter)
             std::function<void (te::AudioTrack&)> select;                             // Select pressed
+            std::function<te::Track*()> selectedTrack;                                // whose plug-ins the plug-in section shows
+            std::function<Time()> time;                                               // the counter
+            std::function<void()> switchTime;                                         // timecode or bars and beats
+            std::function<void (int steps, bool scrub)> jog;                          // the wheel
+            std::function<void (double speed)> shuttle;                               // -8 to 8 times, 0 stops
         };
 
         Surface (std::unique_ptr<Protocol> p, Host h) : protocol (std::move (p)), host (std::move (h))
@@ -58,6 +71,11 @@ namespace tonkori::surfaces
             if (edit == e) return;
             endAllTouches();
             meters.clear();
+            if (shuttling && shuttleSpeed != 0.0 && host.shuttle) host.shuttle (0.0);
+            scrubbing = shuttling = false;
+            shuttleSpeed = 0.0;
+            knobSet.setEdit (e);
+            knobs = {};
             edit = e;
             offset = 0;
             forget();
@@ -70,7 +88,17 @@ namespace tonkori::surfaces
         /** Called when this surface banks (the manager keeps a Mackie Control and its Extenders together). */
         std::function<void (int)> onOffsetChanged;
         /** Another surface banked: follow it. */
-        void followOffset (int o) { if (o != offset) { endAllTouches(); offset = juce::jmax (0, o); for (auto& c : cache) c = {}; refresh(); } }
+        /** How many units bank together: a page of a plug-in's parameters runs over all of them. */
+        void setUnits (int n) { units = juce::jmax (1, n); }
+
+        const Knobs& getKnobs() const { return knobs; }
+        KnobSet& getKnobSet() { return knobSet; }
+        bool isScrubbing() const { return scrubbing; }
+        /** Called when what the knobs do changed here; another surface follows it with followKnobs. */
+        std::function<void (const Knobs&)> onKnobsChanged;
+        void followKnobs (const Knobs& k) { if (k != knobs) { knobSet.endAll(); knobs = k; refresh(); } }
+
+        void followOffset (int o) { if (o != offset) { endAllTouches(); knobSet.endAll(); offset = juce::jmax (0, o); for (auto& c : cache) c = {}; refresh(); } }
         int numTracks() { return edit != nullptr ? groups::mixerTracks (*edit).size() : 0; }
 
         /** The track on a strip (0-7), or nullptr. */
@@ -115,20 +143,24 @@ namespace tonkori::surfaces
             if (! host.send) return;
             const Out out = host.send;
             const int strips = protocol->strips();
+            keepPlugSection();
+            const bool onStrips = plugOnStrips();
             for (int s = 0; s < strips; ++s)
             {
                 auto* t = trackOnStrip (s);
                 auto& c = cache[(size_t) s];
-                const juce::String nm = t != nullptr ? t->getName() : juce::String();
+                const auto k = viewOf (s);
+                const juce::String nm = onStrips ? k.name : t != nullptr ? t->getName() : juce::String();
                 if (nm != c.name || ! c.sent) { protocol->name (s, nm, out); c.name = nm; }
+                if (k.value != c.value || ! c.sent) { protocol->value (s, k.value, out); c.value = k.value; }
                 const double pos = t != nullptr ? volumeOf (*t) : 0.0;
                 if (! touched[(size_t) s] && (std::abs (pos - c.fader) > 0.5 / 1024.0 || ! c.sent)) { protocol->fader (s, pos, out); c.fader = pos; }
                 const bool mute = t != nullptr && t->isMuted (false), solo = t != nullptr && solo::isLit (*t), arm = t != nullptr && safe::isArmed (*t);
                 if (mute != c.mute || ! c.sent) { protocol->led (Button::mute, s, mute, out); c.mute = mute; }
                 if (solo != c.solo || ! c.sent) { protocol->led (Button::solo, s, solo, out); c.solo = solo; }
                 if (arm != c.arm || ! c.sent) { protocol->led (Button::arm, s, arm, out); c.arm = arm; }
-                const double pan = t != nullptr ? panOf (*t) : 0.0;
-                if (std::abs (pan - c.pan) > 0.01 || ! c.sent) { protocol->ring (s, pan, out); c.pan = pan; }
+                const int ring = Protocol::ringValue (k.position, k.ring);
+                if (ring != c.ring || ! c.sent) { protocol->ring (s, k.position, k.ring, out); c.ring = ring; }
                 const double db = t != nullptr ? levelOf (*t) : -200.0;
                 const int level = Protocol::meterLevel (db);
                 if (level != c.meter || ! c.sent || (ticks % 8 == 0 && level > 0)) { protocol->meter (s, db, out); c.meter = level; }
@@ -140,12 +172,44 @@ namespace tonkori::surfaces
                     const double pos = mv->volParam->getCurrentNormalisedValue();
                     if (! touched[8] && (std::abs (pos - masterSent) > 0.5 / 1024.0 || ! masterKnown)) { protocol->fader (8, pos, out); masterSent = pos; masterKnown = true; }
                 }
-            for (auto b : { Button::play, Button::stop, Button::record, Button::loop })
+            for (auto b : { Button::play, Button::stop, Button::record, Button::loop }) light (b, -1, host.transportLit ? host.transportLit (b) : false, out);
+
+            // what the knobs do, and the wheel
+            light (Button::knobsPan, -1, knobs.what == Knobs::What::pan, out);
+            if (protocol->plugKnobs() > 0) for (int i = 0; i < 5; ++i) light (Button::knobsSend, i, knobs.what == Knobs::What::send && knobs.send == i, out);
+            else light (Button::knobsSend, -1, knobs.what == Knobs::What::send, out);
+            light (Button::knobsPlugin, -1, knobs.what == Knobs::What::plugin, out);
+            light (Button::scrub, -1, scrubbing, out);
+            light (Button::shuttle, -1, shuttling, out);
+            if (const auto a = knobs.shortName(); a != assignmentSent) { protocol->assignment (a, out); assignmentSent = a; }
+
+            // the plug-in section, where it has knobs of its own
+            for (int i = 0; i < protocol->plugKnobs(); ++i)
             {
-                const bool lit = host.transportLit ? host.transportLit (b) : false;
-                auto it = transportCache.find (b);
-                if (it == transportCache.end() || it->second != lit) { protocol->led (b, -1, lit, out); transportCache[b] = lit; }
+                const auto k = knobSet.plugin (knobs, i);
+                const auto now = k.name + "\n" + k.value + "\n" + juce::String (Protocol::ringValue (k.position, k.ring));
+                if (now != plugSent[(size_t) i]) { protocol->plug (i, k.name, k.value, k.position, k.ring, out); plugSent[(size_t) i] = now; }
             }
+            if (protocol->plugKnobs() > 0)
+            {
+                auto* p = knobSet.pluginOf (knobs);
+                light (Button::plugList, -1, p != nullptr, out);
+                light (Button::plugBypass, -1, p != nullptr && bypass::isBypassed (*p), out);
+            }
+
+            // the counter
+            if (host.time)
+            {
+                const auto now = host.time();
+                if (! timeSent || ! (*timeSent == now))
+                {
+                    protocol->time (now, out);
+                    light (Button::ledTimecode, -1, now.kind == Time::Kind::timecode, out);
+                    light (Button::ledBeats, -1, now.kind == Time::Kind::beats, out);
+                    timeSent = now;
+                }
+            }
+            light (Button::ledRudeSolo, -1, edit != nullptr && edit->areAnyTracksSolo(), out);
         }
 
         /** Ends every touch now (the self-test; otherwise when the surface lets go). */
@@ -166,9 +230,19 @@ namespace tonkori::surfaces
         std::array<juce::MidiMessage, 1024> queue;
         juce::AbstractFifo fifo { 1024 };
 
-        struct Cache { bool sent = false, mute = false, solo = false, arm = false; double fader = -1, pan = -2; int meter = -1; juce::String name; };
+        struct Cache { bool sent = false, mute = false, solo = false, arm = false; double fader = -1; int ring = -1, meter = -1; juce::String name, value; };
         std::array<Cache, 8> cache;
-        std::map<Button, bool> transportCache;
+        std::map<std::pair<Button, int>, bool> lights;
+        juce::String assignmentSent;
+        std::array<juce::String, 8> plugSent;
+        std::optional<Time> timeSent;
+
+        // the knobs and the wheel
+        Knobs knobs;
+        KnobSet knobSet;
+        int units = 1;
+        bool scrubbing = false, shuttling = false;
+        double shuttleSpeed = 0.0;
         double masterSent = -1;
         bool masterKnown = false;
 
@@ -190,8 +264,108 @@ namespace tonkori::surfaces
         void forget()
         {
             for (auto& c : cache) c = {};
-            transportCache.clear();
+            lights.clear();
+            assignmentSent = {};
+            for (auto& s : plugSent) s = "?";
+            timeSent.reset();
             masterKnown = false;
+        }
+
+        void light (Button b, int i, bool lit, const Out& out)
+        {
+            const auto it = lights.find ({ b, i });
+            if (it != lights.end() && it->second == lit) return;
+            protocol->led (b, i, lit, out);
+            lights[{ b, i }] = lit;
+        }
+
+        //==============================================================================
+        /** The plug-in section takes the strips' knobs (no knobs of its own). */
+        bool plugOnStrips() const { return knobs.what == Knobs::What::plugin && protocol->plugKnobs() == 0; }
+
+        KnobView viewOf (int strip)
+        {
+            if (plugOnStrips()) return knobSet.plugin (knobs, base + strip);
+            if (knobs.what == Knobs::What::send) return KnobSet::send (trackOnStrip (strip), knobs.send);
+            return KnobSet::pan (trackOnStrip (strip));
+        }
+
+        void setKnobs (Knobs k)
+        {
+            if (k == knobs) return;
+            knobSet.endAll();
+            knobs = k;
+            refresh();
+            if (onKnobsChanged) onKnobsChanged (knobs);
+        }
+
+        /** The plug-in section shows the selected track's plug-ins; a plug-in that went away leaves the list of the others. */
+        void keepPlugSection()
+        {
+            if (edit == nullptr || (knobs.what != Knobs::What::plugin && protocol->plugKnobs() == 0)) return;
+            auto k = knobs;
+            auto* t = host.selectedTrack ? host.selectedTrack() : nullptr;
+            if (t != nullptr && t->itemID != k.track) { k.track = t->itemID; k.plugin = {}; k.first = 0; }
+            if (k.plugin.isValid() && knobSet.pluginOf (k) == nullptr) { k.plugin = {}; k.first = 0; }
+            if (k == knobs) return;
+            knobSet.endAll();
+            knobs = k;
+            if (onKnobsChanged) onKnobsChanged (knobs);
+        }
+
+        int page() const { return protocol->plugKnobs() > 0 ? protocol->plugKnobs() : protocol->strips() * units; }
+
+        void turnPage (int by)
+        {
+            auto k = knobs;
+            const int to = k.first + by * page();
+            if (to < 0 || to >= knobSet.countOf (k)) return;
+            k.first = to;
+            setKnobs (k);
+        }
+
+        void open (te::Plugin* p)
+        {
+            auto k = knobs;
+            k.plugin = p != nullptr ? p->itemID : te::EditItemID();
+            k.first = 0;
+            setKnobs (k);
+        }
+
+        /** The plug-in before or after the open one, on the same track. */
+        void openNext (int by)
+        {
+            const auto all = KnobSet::pluginsOf (knobSet.trackOf (knobs));
+            for (int i = 0; i < (int) all.size(); ++i)
+                if (all[(size_t) i]->itemID == knobs.plugin)
+                {
+                    if (juce::isPositiveAndBelow (i + by, (int) all.size())) open (all[(size_t) (i + by)]);
+                    return;
+                }
+        }
+
+        static constexpr int plugIds = 100;         // the plug-in section's knobs, beside the strips' 0 to 7
+
+        void turnKnob (const Input& i)
+        {
+            if (i.type == Input::Type::plugKnob) knobSet.turn (plugIds + i.index, knobSet.plugin (knobs, i.index), i.delta);
+            else if (plugOnStrips())             knobSet.turn (plugIds + base + i.strip, viewOf (i.strip), i.delta);
+            else                                 knobSet.turn (i.strip, viewOf (i.strip), i.delta);
+        }
+
+        void pressKnob (int id, const KnobView& v)
+        {
+            if (v.opens != nullptr) open (v.opens); else knobSet.press (id, v);
+        }
+
+        void wheel (int steps)
+        {
+            if (shuttling)
+            {
+                shuttleSpeed = juce::jlimit (-8.0, 8.0, shuttleSpeed + 0.25 * steps);
+                if (host.shuttle) host.shuttle (shuttleSpeed);
+            }
+            else if (host.jog) host.jog (steps, scrubbing);
         }
 
         void handleAsyncUpdate() override { processPending(); }
@@ -199,6 +373,7 @@ namespace tonkori::surfaces
         void timerCallback() override
         {
             ++ticks;
+            knobSet.tick();
             const double now = juce::Time::getMillisecondCounterHiRes();
             for (int s = 0; s < 9; ++s)
                 if (! touched[(size_t) s] && implicit[(size_t) s] > 0 && now - implicit[(size_t) s] > 300.0) release (s);
@@ -212,12 +387,6 @@ namespace tonkori::surfaces
             auto vp = t.getVolumePlugin();
             return vp != nullptr ? vp->volParam->getCurrentNormalisedValue() : 0.0;
         }
-        static double panOf (te::AudioTrack& t)
-        {
-            auto vp = t.getVolumePlugin();
-            return vp != nullptr ? vp->panParam->getCurrentValue() : 0.0;
-        }
-
         double levelOf (te::AudioTrack& t)
         {
             if (host.levelDb) return host.levelDb (t);
@@ -324,13 +493,9 @@ namespace tonkori::surfaces
                     return;
                 }
                 case Input::Type::vpot:
-                {
-                    auto* t = trackOnStrip (i.strip);
-                    if (t == nullptr) return;
-                    if (auto vp = t->getVolumePlugin())
-                        vp->panParam->setParameter ((float) juce::jlimit (-1.0, 1.0, (double) vp->panParam->getCurrentValue() + i.delta / 50.0), juce::sendNotification);
-                    return;
-                }
+                case Input::Type::plugKnob:   turnKnob (i); return;
+                case Input::Type::plugScroll: turnPage (i.delta > 0 ? 1 : -1); return;
+                case Input::Type::jog:        wheel (i.delta); return;
                 case Input::Type::button:
                     button (i);
                     return;
@@ -365,13 +530,56 @@ namespace tonkori::surfaces
                 case Button::mute: if (t != nullptr) { edit->getUndoManager().beginNewTransaction ("Mute (control surface)"); links::toggleMute (*t); } break;
                 case Button::arm: if (t != nullptr) links::toggleArm (*t); break;
                 case Button::select: if (t != nullptr && host.select) host.select (*t); break;
-                case Button::vSelect: if (t != nullptr) if (auto vp = t->getVolumePlugin()) vp->panParam->setParameter (0.0f, juce::sendNotification); break;
+                case Button::vSelect: if (i.strip >= 0 && i.strip < protocol->strips()) pressKnob (plugOnStrips() ? plugIds + base + i.strip : i.strip, viewOf (i.strip)); break;
+                case Button::knobsPan: { auto k = knobs; k.what = Knobs::What::pan; setKnobs (k); break; }
+                case Button::knobsSend:
+                {
+                    // a button for each send (HUI), or one that goes to the next send each time
+                    auto k = knobs;
+                    int most = 1;
+                    for (auto* track : groups::mixerTracks (*edit)) most = juce::jmax (most, (int) routing::sendsOf (*track).size());
+                    k.send = i.index >= 0 ? i.index : k.what == Knobs::What::send ? (k.send + 1) % most : juce::jmin (k.send, most - 1);
+                    k.what = Knobs::What::send;
+                    setKnobs (k);
+                    break;
+                }
+                case Button::knobsPlugin:
+                {
+                    auto k = knobs;
+                    if (k.what == Knobs::What::plugin) { k.plugin = {}; k.first = 0; }       // again: back to the list
+                    k.what = Knobs::What::plugin;
+                    if (knobSet.trackOf (k) == nullptr) if (auto* first = trackOnStrip (0)) k.track = first->itemID;
+                    setKnobs (k);
+                    break;
+                }
+                case Button::left:  if (plugOnStrips() || protocol->plugKnobs() > 0) turnPage (-1); break;
+                case Button::right: if (plugOnStrips() || protocol->plugKnobs() > 0) turnPage (1); break;
+                case Button::up:    if (plugOnStrips() || protocol->plugKnobs() > 0) openNext (-1); break;
+                case Button::down:  if (plugOnStrips() || protocol->plugKnobs() > 0) openNext (1); break;
+                case Button::plugList:
+                    if (knobSet.pluginOf (knobs) != nullptr) open (nullptr);
+                    else if (const auto all = KnobSet::pluginsOf (knobSet.trackOf (knobs)); ! all.empty()) open (all.front());
+                    break;
+                case Button::plugSelect: pressKnob (plugIds + i.index, knobSet.plugin (knobs, i.index)); break;
+                case Button::plugBypass: if (auto* p = knobSet.pluginOf (knobs)) bypass::toggle (*p); break;
+                case Button::scrub:
+                    scrubbing = ! scrubbing;
+                    if (shuttling) { shuttling = false; shuttleSpeed = 0.0; if (host.shuttle) host.shuttle (0.0); }
+                    break;
+                case Button::shuttle:
+                    shuttling = ! shuttling;
+                    scrubbing = false;
+                    shuttleSpeed = 0.0;
+                    if (! shuttling && host.shuttle) host.shuttle (0.0);
+                    break;
+                case Button::timeFormat: if (host.switchTime) host.switchTime(); break;
                 case Button::bankLeft:     setOffset (offset - protocol->strips()); break;
                 case Button::bankRight:    setOffset (offset + protocol->strips() < n ? offset + protocol->strips() : offset); break;
                 case Button::channelLeft:  setOffset (offset - 1); break;
                 case Button::channelRight: setOffset (offset + 1 < n ? offset + 1 : offset); break;
                 case Button::rewind: case Button::fastForward: case Button::stop: case Button::play: case Button::record:
                 case Button::loop: case Button::returnToZero:
+                    shuttleSpeed = 0.0;
                     if (host.transport) host.transport (i.button);
                     break;
                 default: break;
@@ -383,6 +591,7 @@ namespace tonkori::surfaces
             o = juce::jmax (0, o);
             if (o == offset) return;
             endAllTouches();
+            knobSet.endAll();
             offset = o;
             for (auto& c : cache) c = {};          // every strip shows its new track
             refresh();

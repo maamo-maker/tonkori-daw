@@ -2,9 +2,33 @@
 
 Audio can be opened into what it is made of: the notes of a line, the voices of a chord, the instruments of a mix, the words of a sentence. The original always stays the source of truth, and what you have not edited plays bit for bit.
 
-## Tonkori Notes
+## Notes under the arrangement
 
-Tonkori Notes is the app's own pitch and timing editor, in the spirit of Melodyne. Right-click an audio clip and choose **Edit with ARA > Tonkori Notes**. Every note becomes a blob on a piano roll, with its pitch curve drawn through it.
+Select an audio clip and press [[Opt Cmd E]], or choose {{Clip > Notes...}}. The notes of the recording open under the arrangement, where the MIDI editor opens for a MIDI clip. Select another clip and its notes are shown. The same key closes them.
+
+Each note is as high as it is loud, and the line in it is its pitch as it will sound. The notes lie under the bars they are sung in while **Follow** is lit. The wheel moves the picture, [[Cmd]] with it zooms.
+
+| Tool | What dragging a note does |
+|---|---|
+| Pitch & Time | Up or down changes its pitch, by the scale. Sideways moves it, by the grid. An edge makes it longer or shorter. [[Cmd]] frees it from scale and grid |
+| Drift | Up keeps its slow drift, down takes it out |
+| Vibrato | Up deepens its vibrato, down takes it out |
+| Formant | The colour of the voice, at the same pitch |
+| Level | How loud it is |
+
+- Double-click a note to split it there. [[M]] merges it with the next.
+- The arrows move the chosen notes by a step of the scale, with Shift by an octave, with [[Cmd]] by a cent.
+- **Correct Pitch** pulls the chosen notes to the key and scale, or all of them when none is chosen. The key begins as the one the take is in. A note that is right already is left as it was recorded.
+- **Quantise** puts their starts on the grid.
+- [[Delete]] puts the chosen notes back as they were recorded. A right-click has the rest.
+
+Every edit is a step of the session's own Undo, is saved with the session, and goes with the clip when you copy it, warp it or reverse it. The recording is never changed. What you have not edited plays bit for bit. An export waits until every edit is in.
+
+## Tonkori Notes, the plug-in
+
+Tonkori Notes is the app's own pitch and timing editor. It shows the voices of a chord and of a mix too, and works in other hosts. Right-click an audio clip and choose **Edit with ARA > Tonkori Notes**. Every note becomes a blob on a piano roll, with its pitch curve drawn through it.
+
+It follows one voice or one line from the lowest A of a piano to its top C, at any sample rate. A note starts on its attack. It is named by the pitch it holds, not by the scoop into it. An "s", a breath and a click are not notes. What it finds is kept on the Mac, so a recording opens at once the next time, in any session.
 
 ### The tools
 
@@ -16,13 +40,16 @@ Tonkori Notes is the app's own pitch and timing editor, in the spirit of Melodyn
 | Formant | Moves the timbre without changing the pitch |
 | Level | Changes a note's level |
 
-Double-click splits a note. [[M]] merges it with the next. The arrow keys transpose, and Shift moves an octave.
+A note keeps its place in the line: dragged sideways, it stops at a neighbour that has not moved. Two notes that touch share their edge, so moving one makes the other longer or shorter. It sounds where it is drawn.
 
-- **Correct Pitch** pulls notes to the key and scale, by an amount you set, and straightens as much drift as you ask.
+Double-click splits a note. [[M]] merges it with the next. What you selected stays selected. The arrow keys transpose, and Shift moves an octave.
+
+- **Correct Pitch** pulls notes to the key and scale, by an amount you set, and straightens as much drift as you ask. A note that is right already is left exactly as it was recorded.
+- **Vibrato**, taken all the way down, leaves the note still. Its slow drift is another thing, and stays unless you take it out too.
 - **Quantise Time** pulls note starts to the grid at the session tempo.
 - Right-click notes for octave moves, straighten, remove vibrato, merge, reset, or detect again.
 
-Edits are rendered in the background, with formants preserved. Undo and Redo are in the editor's bar.
+Edits are rendered in the background, with formants preserved. Undo and Redo are in the editor's bar. An export waits for them: every edit is in the file, even when you export the moment a session is open.
 
 ### Every voice
 
@@ -31,13 +58,15 @@ The mode switch at the top left offers **One voice** and **Every voice**. Every 
 - **Find layers (stems)** first separates the clip into drums, bass, vocals and other, and shows each instrument's notes in its colour. Each layer can be shown, hidden, or muted in the clip with [[M]].
 - Drag a note up or down to move it in semitones, with Option for cents. Delete mutes it. A double-click puts it back.
 - Every note's harmonics are drawn above it as hairlines, as strong as they are. Select one note and its **harmonics panel** opens at the right: its level, and each of its first 24 harmonics, which you can raise or lower.
-- A moved note keeps its formants and its vibrato.
+- A moved note keeps its formants, its vibrato and its place between left and right.
 
-Where no edited note sounds, the clip plays bit for bit. The mode and the edits are saved with the session.
+Where no edited note sounds, the clip plays bit for bit. The mode and the edits are saved with the session. An edit whose note is not found again, for example on a Mac without the stem models, is kept with the session until it is. The bar says how many wait.
 
 ### Long clips
 
 A clip of any length can be opened: a song and a two-hour recording take about the same memory. Its audio waits in a working copy on the Mac's own disk while the clip is open in Tonkori Notes, about 1.4 GB for an hour of stereo at 48 kHz, and up to as much again for the edits. If the disk is full, the window says so.
+
+A recording may have any sample rate, and need not have the session's. If it has another, it is played from a converted copy, which takes a moment to make when the clip is first opened.
 
 ### In other hosts
 
@@ -56,7 +85,7 @@ Right-click an audio clip and choose **Convert to MIDI**, or use the Clip menu.
 | Choice | For | It finds |
 |---|---|---|
 | Melody | One voice: a vocal, a bass, a lead line | The line, with the Tonkori Notes pitch tracker |
-| Harmony | Chords and several voices: piano, guitar, pads | Notes by harmonic-sum pitch estimation, with starts placed on the attacks |
+| Harmony | Chords and several voices: piano, guitar, pads, bass | Notes from a bass's open E to the piano's top C, with starts placed on the attacks |
 | Drums | A kit | Kick (C1), snare (D1) and closed hi-hat (F♯1), including hits that sound together |
 
 The notes land on a new track right under the clip, at the same place on the timeline, with an instrument that plays them at once. Swap the instrument from the track's plug-ins.

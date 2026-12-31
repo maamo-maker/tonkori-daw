@@ -40,6 +40,40 @@
             const auto& s = p->shown().stems.front();
             return s.by == "anna" && s.verified() && s.length > 0 && s.lufs > -100.0 && sharedHub->assets.size() == 1 ? juce::String() : "delivered, but by '" + s.by + "', " + juce::String (s.lufs, 1) + " LUFS";
         }, 2500, 30000);
+    SP ("Shared Project: somebody asks for something at a place in the song, and approves the stem; Done answers it", [this, shared]
+        {
+            auto* p = shared();
+            if (p == nullptr || p->shown().stems.empty()) return;
+            const auto id = p->shown().stems.front().id;
+            sharedtest::sh::Store ben ("anna/song", "ben", opt.dir.getChildFile ("ben").getChildFile ("cache"));
+            sharedSaid = ben.connect();
+            sharedtest::sh::Word w;
+            w.stem = id; w.kind = sharedtest::sh::Word::Kind::request; w.text = "A little more of the room at the end?"; w.seconds = 1.5;
+            if (sharedSaid.isEmpty()) sharedSaid = ben.say (w);
+            w.kind = sharedtest::sh::Word::Kind::approval; w.text = {}; w.seconds = -1.0;
+            if (sharedSaid.isEmpty()) sharedSaid = ben.say (w);
+            p->lookAgain();
+        },
+        [this, shared, photograph]
+        {
+            auto* p = shared();
+            if (p == nullptr || sharedSaid.isNotEmpty()) return "Ben could not say it: " + sharedSaid;
+            if (p->isBusy()) return juce::String ("still working");
+            const auto& s = p->shown().stems.front();
+            p->select (s.part);
+            const auto open = p->shown().openRequests (s.part);
+            if (p->shown().words.size() < 2) return juce::String ("his words have not come");
+            if (! open.empty())
+            {
+                p->selectWord (0);
+                photograph (*p, "shared-words.png");
+                if (auto& b = p->button ("Done"); b.isEnabled()) b.triggerClick(); else return juce::String ("the request is there, and Done is not to be pressed");
+                return juce::String ("saying that it is done");
+            }
+            const auto* r = p->shown().said (s.id).front();
+            return p->wordsShown() == 1 && p->shown().doneBy (*r) != nullptr && p->shown().doneBy (*r)->by == "anna" && p->shown().approvedBy (s.id).contains ("Ben") ? juce::String()
+                       : juce::String ("the request is not done by Anna, or Ben's approval is not shown");
+        }, 1200, 15000);
     SP ("Shared Project: a stem by somebody else is brought in on a track of its own, with its maker's name; Undo takes it out", [this, shared]
         {
             // Ben delivers from his machine
@@ -123,6 +157,34 @@
             const auto& r = list.front();
             return std::abs (r.gainDb + 48.0) < 0.2 && r.t1 > r.t0 && r.f1 > r.f0 * 1.5 && c->getOriginalFile() != spectralBefore && c->getOriginalFile().existsAsFile() && spectralBefore.existsAsFile()
                        ? juce::String() : "the region is " + juce::String (r.gainDb, 1) + " dB, the clip plays " + c->getOriginalFile().getFileName();
+        }, 1500, 15000);
+    SP ("Spectral Editor: the clip reversed: the box is where its sound is heard now, on the other side of the picture; Undo turns it back", [this, spectral]
+        {
+            auto* p = spectral();
+            auto* c = p != nullptr ? p->clip() : nullptr;
+            if (c == nullptr || tonkori::spectral::regions (*c).empty()) return;
+            const auto r = tonkori::spectral::regions (*c).front();
+            spectralX = p->placeOf (0.5 * (r.t0 + r.t1), std::sqrt (r.f0 * r.f1)).x - (float) p->canvas().getX();
+            spectralTurned = -1.0f;
+            invoke (Cmd::reverseClip);
+        },
+        [this, spectral, photograph]
+        {
+            auto* p = spectral();
+            auto* c = p != nullptr ? p->clip() : nullptr;
+            if (c == nullptr || tonkori::spectral::regions (*c).empty()) return juce::String ("the editor shows no clip, or no region");
+            if (mc.spectralKeeper->isWorking()) return juce::String ("still being turned round");
+            const auto r = tonkori::spectral::regions (*c).front();
+            const float x = p->placeOf (0.5 * (r.t0 + r.t1), std::sqrt (r.f0 * r.f1)).x - (float) p->canvas().getX(), wide = (float) p->canvas().getWidth();
+            if (spectralTurned < 0)
+            {
+                if (! c->getIsReversed() || std::abs (x - (wide - spectralX)) >= 3.0f) return "the box was at " + juce::String (spectralX, 0) + " of " + juce::String (wide, 0) + " and is at " + juce::String (x, 0);
+                photograph (*p, "spectral-reversed.png");
+                spectralTurned = x;
+                invoke (Cmd::undo);
+                return juce::String ("being turned back");
+            }
+            return ! c->getIsReversed() && std::abs (x - spectralX) < 1.0f ? juce::String() : juce::String ("Undo did not turn the clip back");
         }, 1500, 15000);
     SP ("Spectral Editor: the box dragged to another place, then healed; Edit > Undo takes it all back to the recording", [this, spectral, mouse]
         {

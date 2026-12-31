@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "engine/Fft.h"
 #include <complex>
 #include <vector>
 
@@ -18,96 +19,6 @@
 
 namespace tonkori::acoustics
 {
-    using cd = std::complex<double>;
-    constexpr double pi = 3.14159265358979323846;
-
-    //==============================================================================
-    class Fft
-    {
-    public:
-        explicit Fft (int sizePowerOfTwo) : n (sizePowerOfTwo), m (sizePowerOfTwo / 2)
-        {
-            jassert (n >= 4 && juce::isPowerOfTwo (n));
-            twiddle.resize ((size_t) m / 2 + 1);
-            for (int k = 0; k <= m / 2; ++k) twiddle[(size_t) k] = std::polar (1.0, -2.0 * pi * k / m);
-            post.resize ((size_t) m + 1);
-            for (int k = 0; k <= m; ++k) post[(size_t) k] = std::polar (1.0, -2.0 * pi * k / n);
-            rev.resize ((size_t) m);
-            int bits = 0;
-            while ((1 << bits) < m) ++bits;
-            for (int i = 0; i < m; ++i)
-            {
-                int r = 0;
-                for (int b = 0; b < bits; ++b) if (i & (1 << b)) r |= 1 << (bits - 1 - b);
-                rev[(size_t) i] = r;
-            }
-            work.resize ((size_t) m);
-        }
-
-        int size() const noexcept { return n; }
-
-        /** n real samples -> n/2 + 1 bins (unnormalised DFT). */
-        void forward (const double* in, cd* out)
-        {
-            for (int k = 0; k < m; ++k) work[(size_t) rev[(size_t) k]] = cd (in[2 * k], in[2 * k + 1]);
-            transform (false);
-            const cd z0 = work[0];
-            out[0] = cd (z0.real() + z0.imag(), 0.0);
-            out[m] = cd (z0.real() - z0.imag(), 0.0);
-            for (int k = 1; k < m; ++k)
-            {
-                const cd a = work[(size_t) k], b = std::conj (work[(size_t) (m - k)]);
-                const cd e = 0.5 * (a + b), o = cd (0.0, -0.5) * (a - b);
-                out[k] = e + post[(size_t) k] * o;
-            }
-        }
-
-        /** n/2 + 1 bins -> n real samples, scaled by 1/n (forward then inverse is the identity). */
-        void inverse (const cd* in, double* out)
-        {
-            for (int k = 0; k < m; ++k)
-            {
-                const cd a = in[k], b = std::conj (in[m - k]);
-                const cd e = 0.5 * (a + b);
-                const cd o = 0.5 * (a - b) * std::conj (post[(size_t) k]);
-                work[(size_t) rev[(size_t) k]] = e + cd (0.0, 1.0) * o;
-            }
-            transform (true);
-            const double s = 1.0 / m;
-            for (int k = 0; k < m; ++k)
-            {
-                out[2 * k] = work[(size_t) k].real() * s;
-                out[2 * k + 1] = work[(size_t) k].imag() * s;
-            }
-        }
-
-    private:
-        int n, m;
-        std::vector<cd> twiddle, post, work;
-        std::vector<int> rev;
-
-        /** In-place radix-2 on 'work' (already bit-reversed). */
-        void transform (bool inverse)
-        {
-            for (int len = 2; len <= m; len <<= 1)
-            {
-                const int half = len / 2, step = m / len;
-                for (int i = 0; i < m; i += len)
-                    for (int j = 0; j < half; ++j)
-                    {
-                        // twiddle for j*step over the full circle, from the quarter table by symmetry
-                        const int t = j * step;
-                        cd w = t <= m / 2 ? twiddle[(size_t) t] : -std::conj (twiddle[(size_t) (m - t)]);
-                        if (inverse) w = std::conj (w);
-                        const cd u = work[(size_t) (i + j)], v = work[(size_t) (i + j + half)] * w;
-                        work[(size_t) (i + j)] = u + v;
-                        work[(size_t) (i + j + half)] = u - v;
-                    }
-            }
-        }
-    };
-
-    inline int nextPow2 (int x) { int p = 4; while (p < x) p <<= 1; return p; }
 
     //==============================================================================
     struct Sweep

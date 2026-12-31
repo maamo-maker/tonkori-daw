@@ -9,6 +9,11 @@
                 for (auto* c : at->getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c)) return m;
         return nullptr;
     };
+    auto picture = [this] (juce::Component& c, const juce::String& name)
+    {
+        juce::FileOutputStream o (out.getChildFile (name));
+        if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f), o); }
+    };
     S ("File > Export > Print Score to PDF...: the selected MIDI clip's score as a PDF", [this, midiClip]
        {
            if (auto* m = midiClip()) mc.selectionManager.selectOnly (m);
@@ -46,6 +51,44 @@
            if (state < 2) return "no slot queued or playing (state " + juce::String (state) + ")";
            return back ? juce::String() : juce::String ("Back to Arrangement left a track playing its slots");
        }, 1500);
+    S ("Clip Launcher: a follow action chosen in its panel is the clip's; Undo takes it off", [this, midiClip, picture]
+       {
+           auto* m = midiClip();
+           if (m == nullptr || tonkori::same::others (*m).empty()) return;
+           tonkori::ui::FollowActionPanel panel (*tonkori::same::others (*m).front());
+           panel.choose (te::FollowAction::currentGroupRoundRobin, 2.0);
+           picture (panel, "launcher follow action.png");
+           if (mc.clipLauncherWindow != nullptr) picture (*mc.clipLauncherWindow->getContentComponent(), "launcher.png");
+       },
+       [this, midiClip]
+       {
+           auto* m = midiClip();
+           if (m == nullptr || tonkori::same::others (*m).empty()) return juce::String ("the clip is in no slot");
+           auto& c = *tonkori::same::others (*m).front();
+           const auto f = tonkori::launcher::follow::get (c);
+           const auto steps = edit()->getUndoManager().getUndoDescriptions();
+           invoke (Cmd::undo);
+           const bool off = ! tonkori::launcher::follow::get (c).isOn();
+           return f.isOn() && f.after == 2.0 && off ? juce::String() : "the follow action was: " + tonkori::launcher::follow::describe (f)
+                                                                       + (off ? "" : ", and Undo left it (the steps back were: " + steps.joinIntoString (", ", 0, 4) + ")");
+       });
+    S ("Clip Launcher: an empty slot of a track that isn't armed says so and records nothing; the pads' panel opens", [this, picture]
+       {
+           invoke (Cmd::launcherWindow);
+           auto* p = dynamic_cast<tonkori::ui::ClipLauncherPanel*> (mc.clipLauncherWindow != nullptr ? mc.clipLauncherWindow->getContentComponent() : nullptr);
+           const auto all = tonkori::launcher::gridTracks (*edit());
+           if (p == nullptr || all.isEmpty()) return;
+           tonkori::launcher::ensureGrid (*edit(), 3);
+           launcherRefused = ! p->recordInto (all.getFirst()->itemID, 2) && mc.slotRecorder != nullptr && ! mc.slotRecorder->isBusy();
+           tonkori::ui::PadsPanel pads (*mc.padLauncher);
+           picture (pads, "launcher pads.png");
+           launcherRefused = launcherRefused && pads.getWidth() > 100;
+       },
+       [this]
+       {
+           invoke (Cmd::launcherWindow);
+           return launcherRefused ? juce::String() : juce::String ("it recorded, or the window's panels were not made");
+       });
     S ("Clip Launcher: a note written in the slot's clip is in the arrangement's clip too, and Edit > Undo takes it out of both", [this, midiClip]
        {
            auto* m = dynamic_cast<te::MidiClip*> (midiClip());

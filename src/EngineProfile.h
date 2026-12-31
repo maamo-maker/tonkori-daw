@@ -95,6 +95,12 @@ namespace tonkori
             return out;
         }
 
+        /** A recording made into a slot of the clip launcher (engine patch 0047): music/SlotRecorder.h, while a session is open. */
+        te::Clip* placeSlotRecording (te::ClipSlot& s, const juce::File& f, te::TimeRange at) override                  { return soundForSlot ? soundForSlot (s, f, at) : nullptr; }
+        te::Clip* placeSlotRecording (te::ClipSlot& s, const juce::MidiMessageSequence& m, te::TimeRange at) override   { return notesForSlot ? notesForSlot (s, m, at) : nullptr; }
+        static inline std::function<te::Clip* (te::ClipSlot&, const juce::File&, te::TimeRange)> soundForSlot;
+        static inline std::function<te::Clip* (te::ClipSlot&, const juce::MidiMessageSequence&, te::TimeRange)> notesForSlot;
+
         // %projectdir% resolves to the session's folder; takes go in "<Session> Audio/".
         juce::String getDefaultAudioRecordingFilePattern() override
         {

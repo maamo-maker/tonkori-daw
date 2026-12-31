@@ -2,8 +2,11 @@
 // One clip in two places. A clip put in the clip launcher is the clip in the arrangement, not a copy of it: they hold one
 // content, and what is done to it in either place is done in both, in the same event. The content is the notes with each
 // note's own lines, the quantising and groove, the key and scale, the audio file, its gain and gain line, its pitch, whether
-// it is reversed, the name and the colour. What a place is made of stays its own: where the clip lies there, its length and
-// loop, its fades, mute, the envelopes of its track's plug-ins, and how it follows the tempo.
+// it is reversed, the name and the colour, and its envelopes. What a place is made of stays its own: where the clip lies there,
+// its length and loop, its fades, mute, and how it follows the tempo.
+//   An envelope moves a parameter of the track its clip is on. In a slot of another track it moves the same parameter there: the
+//   fader, the pan, or the same knob of the same plug-in (the second of two alike for the second of two alike); where that track
+//   has no such plug-in, the slot's clip goes without that envelope.
 //   Audio whose time is changed in the arrangement (processed or warped into a new file, reversed, stretched) is heard in the
 //   slot as it is in the arrangement: the slot takes what the arrangement's clip plays, again.
 //
@@ -14,6 +17,7 @@
 //   `tkSame`, the first keeps it.
 
 #include <JuceHeader.h>
+#include "../model/ClipEnvelopes.h"
 #include "../model/GainLine.h"
 #include "../model/Stretch.h"
 
@@ -55,6 +59,63 @@ namespace tonkori::same
             }
         for (int i = to.getNumChildren(); --i >= 0;)
             if (auto c = to.getChild (i); isContentChild (c) && ! from.getChildWithName (c.getType()).isValid()) { if (c.hasType (te::IDs::SEQUENCE)) c.removeAllChildren (um); else to.removeChild (i, um); }
+    }
+
+    /** What an envelope of `from` that moves `p` moves on the track `to` is on; nothing if there is no such thing there. */
+    inline te::AutomatableParameter::Ptr counterpart (te::AutomatableParameter& p, te::Clip& from, te::Clip& to)
+    {
+        auto* a = clipenv::trackOf (from);
+        auto* b = clipenv::trackOf (to);
+        if (a == nullptr || b == nullptr) return {};
+        if (a == b) return &p;
+        // the plug-in counted among those of its kind on its track, and the parameter by its name inside it
+        auto kind = [] (te::Plugin& pl) { auto* x = dynamic_cast<te::ExternalPlugin*> (&pl); return x != nullptr ? x->desc.createIdentifierString() : pl.getPluginType(); };
+        auto* mine = p.getPlugin();
+        if (mine == nullptr) return {};
+        if (mine == a->getVolumePlugin()) return b->getVolumePlugin() != nullptr ? b->getVolumePlugin()->getAutomatableParameterByID (p.paramID) : nullptr;
+        int nth = 0;
+        for (auto* pl : a->pluginList) { if (pl == mine) break; if (kind (*pl) == kind (*mine)) ++nth; }
+        for (auto* pl : b->pluginList)
+            if (kind (*pl) == kind (*mine) && nth-- == 0) return pl->getAutomatableParameterByID (p.paramID);
+        return {};
+    }
+
+    inline bool sameCurve (const te::AutomationCurve& a, const te::AutomationCurve& b, const te::TempoSequence& ts)
+    {
+        if (a.getNumPoints() != b.getNumPoints()) return false;
+        for (int i = 0; i < a.getNumPoints(); ++i)
+            if (te::toBeats (a.getPointPosition (i), ts) != te::toBeats (b.getPointPosition (i), ts) || a.getPointValue (i) != b.getPointValue (i) || a.getPointCurve (i) != b.getPointCurve (i)) return false;
+        return true;
+    }
+
+    /** The second clip has the first's envelopes, those its track can follow, and no others. Returns how many changed. */
+    inline int copyEnvelopes (te::Clip& from, te::Clip& to)
+    {
+        int changed = 0;
+        auto* um = &to.edit.getUndoManager();
+        std::set<te::AutomationCurveModifier*> kept;
+        if (auto* list = from.getAutomationCurveList (false))
+            for (auto& m : list->getItems())
+            {
+                auto p = te::getParameter (*m);
+                auto q = p != nullptr ? counterpart (*p, from, to) : nullptr;
+                if (q == nullptr) continue;
+                auto there = clipenv::envelopeFor (to, *q, true);
+                if (there == nullptr) continue;
+                kept.insert (there.get());
+                auto& a = clipenv::curveOf (*m);
+                auto& b = clipenv::curveOf (*there);
+                if (sameCurve (a, b, to.edit.tempoSequence)) continue;
+                b.clear (um);
+                for (int i = 0; i < a.getNumPoints(); ++i) b.addPoint (a.getPointPosition (i), a.getPointValue (i), a.getPointCurve (i), um);
+                ++changed;
+            }
+        if (auto* list = to.getAutomationCurveList (false))
+        {
+            const auto items = list->getItems();
+            for (int i = (int) items.size(); --i >= 0;) if (kept.count (items[(size_t) i].get()) == 0) { list->removeCurve (i); ++changed; }
+        }
+        return changed;
     }
 
     inline void forEachClip (const juce::ValueTree& tree, const std::function<void (juce::ValueTree&, bool)>& f, bool inSlot = false)
@@ -157,6 +218,7 @@ namespace tonkori::same
         juce::ValueTree root;
         std::map<juce::String, std::vector<juce::ValueTree>> places;
         std::set<juce::String> retimed;
+        std::map<juce::String, juce::ValueTree> enveloped;        // the clip each envelope change was made in
         bool stale = true, busy = false;
 
         /** What changes the time an audio clip plays, its place apart. */
@@ -167,6 +229,12 @@ namespace tonkori::same
 
         void handleAsyncUpdate() override
         {
+            for (auto& [id, tree] : std::exchange (enveloped, {}))
+                if (auto* from = te::findClipForState (edit, tree))
+                {
+                    const juce::ScopedValueSetter<bool> once (busy, true);
+                    for (auto* o : others (*from)) if (copyEnvelopes (*from, *o) > 0) ++written;
+                }
             const auto ids = std::exchange (retimed, {});
             for (auto& id : ids)
             {
@@ -218,6 +286,16 @@ namespace tonkori::same
             return w;
         }
 
+        /** Part of an envelope of a clip in several places has changed. */
+        bool noteEnvelope (const Where& w, const juce::Identifier& direct = {})
+        {
+            if (! w.clip.isValid() || ! isEnvelope (w.path.empty() ? direct : w.child) || placesOf (w.clip[prop].toString()).size() < 2) return false;
+            enveloped[w.clip[prop].toString()] = w.clip;
+            triggerAsyncUpdate();
+            return true;
+        }
+        static bool isEnvelope (const juce::Identifier& child)   { return child == te::IDs::AUTOMATIONCURVES || child == te::IDs::AUTOMATIONCURVEMODIFIER; }
+
         /** The same tree in another place: by its type under the clip, then by position. */
         static juce::ValueTree sameIn (const juce::ValueTree& other, const Where& w)
         {
@@ -251,6 +329,7 @@ namespace tonkori::same
             if (p == prop) { stale = true; return; }
             if (busy || edit.isLoading()) return;
             const auto w = whereIs (t);
+            if (noteEnvelope (w)) return;
             if (w.clip.isValid() && w.path.empty() && isTime (p) && ! w.clip.getParent().hasType (te::IDs::CLIPSLOT)
                 && placesOf (w.clip[prop].toString()).size() > 1) { retimed.insert (w.clip[prop].toString()); triggerAsyncUpdate(); }
             if (! w.clip.isValid() || (w.path.empty() ? ! isContentProperty (p) : ! isContent (w, {}))) return;
@@ -267,6 +346,7 @@ namespace tonkori::same
             if (carries (child)) { stale = true; if (! edit.isLoading()) ownContentFor (parent, child); return; }
             if (busy || edit.isLoading()) return;
             const auto w = whereIs (parent);
+            if (noteEnvelope (w, child.getType())) return;
             if (! isContent (w, child)) return;
             const int at = parent.indexOf (child);
             mirror (w, [&] (juce::ValueTree o)
@@ -283,6 +363,7 @@ namespace tonkori::same
             if (carries (child)) { stale = true; return; }
             if (busy || edit.isLoading()) return;
             const auto w = whereIs (parent);
+            if (noteEnvelope (w, child.getType())) return;
             if (! isContent (w, child)) return;
             mirror (w, [&] (juce::ValueTree o)
             {

@@ -1098,6 +1098,7 @@ private:
     int movieDefault = -1;
     juce::File spectralBefore;                       // RobotShared.inc: what the clip played before its spectrum was edited
     double spectralAt = 0.0;
+    float spectralX = 0.0f, spectralTurned = -1.0f;          // where a region was on the picture, and where it was with the clip reversed
     juce::File current() { return edit() ? tonkori::session::editFile (*edit()) : juce::File(); }
     juce::StringArray persistBefore;          // RobotFixList.inc: the session as saved
     juce::File persistFile;
@@ -1165,6 +1166,7 @@ private:
     }
 
     int tracksBefore = 0;
+    bool launcherRefused = false;
     int clipsBefore = 0;
 
     void buildFileMenuScript()
@@ -1243,6 +1245,7 @@ private:
 #include "RobotMusicTools.inc"
 #include "RobotShared.inc"
         #include "RobotSpectral.inc"
+#include "RobotNotes.inc"
 #include "RobotRouting.inc"
 #include "RobotMovieSound.inc"
 #include "RobotAdm.inc"
@@ -7919,6 +7922,7 @@ private:
                e->showChordNames (true);
                return lacks.isNotEmpty() ? lacks : hidden ? juce::String() : juce::String ("the strip is still showing");
            }, 500);
+        #include "RobotMidiGrid.inc"                    // Quantise to a value, the grid and Humanise, from the notes' right-click
         S ("Close the MIDI editor", [this] { mc.closeMidiEditor(); }, [] { return juce::String(); }, 400);
         S ("Right-click a MIDI track's header: Capture MIDI and Duplicate track; Duplicate puts a copy under it", [this]
            {
