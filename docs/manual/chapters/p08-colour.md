@@ -438,8 +438,9 @@ An octopus, as sound. Its arms hold four times as many nerve cells as its brain,
 **How it works.** With every arm in the middle and nothing asked, what leaves is exactly what came in.
 
 - **Shared out by pitch:** each arm has a band. Arm 1 has the lowest, up to **Arm 1 up to**. Arm 8 has the highest, from **Arm 8 from**. The six between are of one width. Together they are the sound again.
-- **Shared out by hit:** each hit goes to the next arm, and to that arm alone. The next is the third one round: 1, 4, 7, 2, 5, 8, 3, 6.
+- **Shared out by hit:** each hit goes to another arm, and to that arm alone: the third one round from the last. That makes one loop through all eight.
 - **Each arm** has a **Level**, a **Place**, a **Pitch** and a **Delay** of its own. Take hold of an arm, and its four knobs come up at the lower right.
+- **The arms sit in the order of their places,** from left to right. "The next arm" is the one beside it, as you see it in the window.
 - **Reach** is how far the arms go from where the sound lies. At 0 % they are all drawn in, and you hear the sound as it came. Automate it to open them.
 
 **The will.** **Will** is how much the arms do unasked, **Stirs** how many times a second, and the menu beside them what they move: their places, their levels too, or their pitches too. As in the animal, most stirrings begin at the centre, and about a quarter of those go out into the arms beside.

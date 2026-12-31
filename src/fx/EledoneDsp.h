@@ -14,8 +14,8 @@
     The parts:
 
       the shares     By pitch: eight bands, whose sum is the sound with only its phase turned (eighth-order Linkwitz-Riley crossings,
-                     the later ones' phase made good in the earlier bands). By hit: each hit goes to the next arm, and to that
-                     arm alone. The next one is the third one round: 1, 4, 7, 2, 5, 8, 3, 6.
+                     the later ones' phase made good in the earlier bands). By hit: each hit goes to another arm, and to that
+                     arm alone: the third one round from the last, which makes one loop through all eight.
       an arm         Holds its share at a level, a place, a pitch and a delay of its own.
       the will       What the arms do unasked. As in the animal most stirrings begin at the centre (84 of 100), and about a quarter
                      of those go out into the arms beside.
@@ -24,6 +24,9 @@
                      the ones beyond; the delays 17 thousandths to the ring and 24 from arm to arm, stretched as far as asked.
       the cords      Each arm moves the third one round from it, and that one the third from it: one loop through all eight.
       the grip       An arm catches the beginning of a hit and holds it, going round and round, while the others go on.
+
+    The arms sit in a ring in the order of their places, from the left to the right and round behind: that is what "the next arm" and
+    "the third one round" go by, so what runs from arm to arm goes round where one sees and hears it.
 
     Nothing is fed back, so nothing can run away. With every arm where the sound lies, and nothing asked, what leaves is what
     came in, to the bit. No latency.
@@ -34,8 +37,6 @@ namespace tonkori::fx::eledone
 {
     static constexpr int arms = 8, grid = 32;
     static constexpr double pi = 3.141592653589793238462643383279502884;
-    /** The third one round, and the third from it. */
-    static constexpr std::array<int, arms> loop { 0, 3, 6, 1, 4, 7, 2, 5 };
 
     struct Controls
     {
@@ -81,7 +82,7 @@ namespace tonkori::fx::eledone
 
         void reset()
         {
-            now = 0; born = 0; size.here = whole.here = 0; fresh = true; seed = 0x9E3779B97F4A7C15ull; apart = 0.0; mode = 0.0; turn = 0; gathering = 0; best = -1; bestScore = 0.0; quietFor = 0; nextStir = -1.0; hitCount = 0; touched = -1; events.fill ({});
+            now = 0; born = 0; size.here = whole.here = 0; fresh = true; seed = 0x9E3779B97F4A7C15ull; apart = 0.0; mode = 0.0; holder = 0; gathering = 0; best = -1; bestScore = 0.0; quietFor = 0; nextStir = -1.0; hitCount = 0; touched = -1; events.fill ({});
             for (auto& q : pairs) { for (auto& s : q.split) s = {}; for (auto& a : q.arm) { a.voice = {}; a.grains.fill ({}); a.catchIt = {}; } }
             for (auto& a : one) { const auto keep = a.want; a = {}; a.want = keep; }
             all = {};
@@ -150,8 +151,9 @@ namespace tonkori::fx::eledone
         struct Event { What what = What::none; std::int64_t at = 0; int arm = 0, hops = 0; double much = 0.0, way = 1.0; std::int64_t from = 0; int len = 0; };
 
         Controls to; std::vector<Pair> pairs; std::array<One, arms> one; Heard all; std::array<Event, 96> events {};
-        double rate = 48000.0, fastUp = 1, fastDown = 1, slowUp = 1, slowDown = 1, meanBy = 1, apart = 0.0, apartBy = 0.0, mode = 0.0, modeBy = 0.0, edge = 150.0, step = 0.5, nextStir = -1.0, bestScore = 0.0, reachNow = 1.0; std::int64_t now = 0, born = 0, first = 0, quietFor = 0; Ring size, whole; std::vector<double> base_, range_; int bite = 1, ch = 2, turn = 0, gathering = 0, best = -1, hitCount = 0, touched = -1, poked = -1; bool fresh = true; std::uint64_t seed = 1;
-        std::array<int, arms> lead {}; std::array<Track, arms> track; std::array<double, arms - 1> g {}, dA {}, dB {}; std::array<double, arms> tilt {};
+        double rate = 48000.0, fastUp = 1, fastDown = 1, slowUp = 1, slowDown = 1, meanBy = 1, apart = 0.0, apartBy = 0.0, mode = 0.0, modeBy = 0.0, edge = 150.0, step = 0.5, nextStir = -1.0, bestScore = 0.0, reachNow = 1.0; std::int64_t now = 0, born = 0, first = 0, quietFor = 0; Ring size, whole; std::vector<double> base_, range_; int bite = 1, ch = 2, holder = 0, gathering = 0, best = -1, hitCount = 0, touched = -1, poked = -1; bool fresh = true; std::uint64_t seed = 1;
+        std::array<int, arms> lead {}, sits { 0, 1, 2, 3, 4, 5, 6, 7 }, seat { 0, 1, 2, 3, 4, 5, 6, 7 };       // sits: who is in each seat of the ring; seat: where each arm is
+         std::array<Track, arms> track; std::array<double, arms - 1> g {}, dA {}, dB {}; std::array<double, arms> tilt {};
         std::array<std::array<std::array<double, grid>, 2>, arms> bands {}; Row row {}; std::array<std::array<double, grid>, arms> turned {};
 
         double chance() { std::uint64_t z = (seed += 0x9E3779B97F4A7C15ull); z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull; z = (z ^ (z >> 27)) * 0x94D049BB133111EBull; return (double) ((z ^ (z >> 31)) >> 11) * (1.0 / 9007199254740992.0); }
@@ -187,6 +189,10 @@ namespace tonkori::fx::eledone
             for (int k = 0; k < arms; ++k) tilt[(size_t) k] = std::exp (0.28 * step * k);
             { const double m = to.share == 1 ? 1.0 : 0.0; if (fresh) { mode = m; modeBy = 0.0; } else { const double q = near (mode, m, 0.020); modeBy = (q - mode) / grid; } }
 
+            // how they sit: in the order of the places asked for
+            for (int k = 0; k < arms; ++k) sits[(size_t) k] = k;
+            std::stable_sort (sits.begin(), sits.end(), [&] (int a, int b) { return to.place[(size_t) a] < to.place[(size_t) b]; }); for (int k = 0; k < arms; ++k) seat[(size_t) sits[(size_t) k]] = k;
+
             // what falls due now
             for (auto& e : events) if (e.what != What::none && e.at < now + grid) { const auto q = e; e.what = What::none; act (q); }
             if (poked >= 0) { const int k = poked; poked = -1; auto& a = one[(size_t) k]; if (a.mark < now - (std::int64_t) (2.0 * rate) || a.mark < 0) a.mark = std::max (born, now - (std::int64_t) (to.morsel * rate)); spark (k, 1.0); hit (k, now, true); }
@@ -195,7 +201,7 @@ namespace tonkori::fx::eledone
             {
                 if (nextStir < 0.0) nextStir = -std::log (1.0 - chance()) / to.stirs * 0.5;
                 nextStir -= dt; if (nextStir < 0.0) { nextStir = -std::log (1.0 - 0.999 * chance()) / to.stirs; const bool centre = chance() < 0.84; const int k = std::min (arms - 1, (int) (chance() * arms)); const double way = chance() < 0.5 ? -1.0 : 1.0, much = to.will * (centre ? 0.55 + 0.25 * chance() : 0.80 + 0.20 * chance()); move (k, much, way, loopHops());
-                    if (centre && chance() < 0.26) for (int side : { -1, 1 }) for (int far_ = 1; far_ <= 2; ++far_) tell ({ What::stir, now + (std::int64_t) ((0.7 + far_) * to.run * rate), (k + side * far_ + arms * 2) % arms, 0, much * (far_ == 1 ? 0.8 : 0.5), way, 0, 0 }); }
+                    if (centre && chance() < 0.26) for (int side : { -1, 1 }) for (int far_ = 1; far_ <= 2; ++far_) tell ({ What::stir, now + (std::int64_t) ((0.7 + far_) * to.run * rate), round (k, side * far_), 0, much * (far_ == 1 ? 0.8 : 0.5), way, 0, 0 }); }
             }
             else nextStir = -1.0;
 
@@ -216,7 +222,7 @@ namespace tonkori::fx::eledone
                 for (size_t q = 0; q < 4; ++q) { if (fresh) { a.mix[q] = want[q]; a.stepBy[q] = 0.0; } else a.stepBy[q] = (want[q] - a.mix[q]) / grid; }
                 // its own share is let go of while its grip is full
                 const bool holds = pairs[0].arm[i].catchIt.on; const double own = fresh ? 1.0 : near (a.own, holds ? 0.0 : 1.0, 0.003); a.ownBy = (own - a.own) / grid; a.full = 1.0 - a.own;
-                if (fresh || (mode == 0.0 && modeBy == 0.0)) a.weight = k == loop[(size_t) turn] ? 1.0 : 0.0;
+                if (fresh || (mode == 0.0 && modeBy == 0.0)) a.weight = k == holder ? 1.0 : 0.0;
             }
             // (arms at one pitch and one delay read as one: what lies between two of their bands stays whole)
             for (int k = 0; k < arms; ++k) { int with = k; for (int j = 0; j < k && with == k; ++j) if (one[(size_t) j].ratio == one[(size_t) k].ratio && one[(size_t) j].delay == one[(size_t) k].delay && one[(size_t) k].ratio != 1.0) with = j; lead[(size_t) k] = with; }
@@ -224,6 +230,8 @@ namespace tonkori::fx::eledone
             fresh = false;
         }
 
+        /** The arm so many seats round from this one. */
+        int round (int k, int by) const noexcept { return sits[(size_t) (((seat[(size_t) k] + by) % arms + arms) % arms)]; }
         int loopHops() const { return to.cords > 0.0 ? arms - 1 : 0; }
         /** An arm makes a movement by itself, and the cords pass it on. */
         void move (int k, double much, double way, int hops)
@@ -236,7 +244,7 @@ namespace tonkori::fx::eledone
                 if (to.moves >= 2) m.pitch = way * much * (chance() < 0.7 ? 0.6 * chance() : 5.0 * chance());
                 break;
             }
-            if (hops > 0 && to.cords > 0.0) tell ({ What::flinch, now + (std::int64_t) (1.5 * to.run * rate), (k + 3) % arms, hops - 1, much * (0.35 + 0.60 * to.cords) * (hops == arms - 1 ? to.cords : 1.0), -way, 0, 0 });
+            if (hops > 0 && to.cords > 0.0) tell ({ What::flinch, now + (std::int64_t) (1.5 * to.run * rate), round (k, 3), hops - 1, much * (0.35 + 0.60 * to.cords) * (hops == arms - 1 ? to.cords : 1.0), -way, 0, 0 });
         }
         /** An arm lets its share be heard again, from the beginning of its last hit. */
         void spark (int k, double loud)
@@ -253,9 +261,9 @@ namespace tonkori::fx::eledone
             if (to.touch > 0.0 || byHand)
             {
                 static constexpr std::array<double, 5> odds { 1.0, 0.80, 0.33, 0.13, 0.13 }; const double t = std::max (0.02, byHand ? std::max (0.5, to.touch) : to.touch), power = t >= 1.0 ? 0.0 : (1.0 - t) / t, loud = std::min (0.8, 1.2 * t) * to.reach;
-                for (int far_ = 1; far_ <= 4; ++far_) for (int side : { 1, -1 }) { if (far_ == 4 && side < 0) continue; if (chance() < std::pow (odds[(size_t) far_], power)) tell ({ What::spark, at + (std::int64_t) ((17.0 / 24.0 + far_) * to.run * rate), (k + side * far_ + arms) % arms, 0, loud * std::pow (0.80, far_ - 1), 1.0, 0, 0 }); }
+                for (int far_ = 1; far_ <= 4; ++far_) for (int side : { 1, -1 }) { if (far_ == 4 && side < 0) continue; if (chance() < std::pow (odds[(size_t) far_], power)) tell ({ What::spark, at + (std::int64_t) ((17.0 / 24.0 + far_) * to.run * rate), round (k, side * far_), 0, loud * std::pow (0.80, far_ - 1), 1.0, 0, 0 }); }
             }
-            if (to.cords > 0.0 && ! byHand) tell ({ What::flinch, at + (std::int64_t) (std::max (0.017, 0.7 * to.run) * rate), (k + 3) % arms, arms - 2, 0.9 * to.cords, one[(size_t) k].steadyPlace >= 0.0 ? -1.0 : 1.0, 0, 0 });
+            if (to.cords > 0.0 && ! byHand) tell ({ What::flinch, at + (std::int64_t) (std::max (0.017, 0.7 * to.run) * rate), round (k, 3), arms - 2, 0.9 * to.cords, one[(size_t) k].steadyPlace >= 0.0 ? -1.0 : 1.0, 0, 0 });
             if (to.grip > 0.0) for (int j = 0; j < arms; ++j) { const bool its = j == k; if ((! its && mode > 0.5) || pairs[0].arm[(size_t) j].catchIt.on) continue; if (chance() < (its ? to.grip : to.grip * to.grip * 0.7)) { const int len = (int) (to.morsel * rate); const auto from = one[(size_t) j].mark; tell ({ What::grab, from + len + grid, j, 0, 1.0, 1.0, from, len }); } }
         }
         void act (const Event& e)
@@ -332,8 +340,8 @@ namespace tonkori::fx::eledone
             for (int i = 0; i < len; ++i)
             {
                 double sum = 0.0; for (int c = 0; c < channels; ++c) sum = std::max (sum, std::abs (io[c][at + i])); follow (all, sum, fastUp, fastDown, slowUp, slowDown);
-                if (mode > 0.5 && begins (all)) { all.open = false; turn = (turn + 1) % arms; const int k = loop[(size_t) turn]; one[(size_t) k].mark = std::max (born, now + i - (std::int64_t) (0.0015 * rate)); hit (k, now + i, false); }
-                for (int k = 0; k < arms; ++k) { auto& w = one[(size_t) k].weight; const double to_ = k == loop[(size_t) turn] ? 1.0 : 0.0; w += std::max (-1.0 / grid, std::min (1.0 / grid, to_ - w)); turned[(size_t) k][(size_t) i] = w; }
+                if (mode > 0.5 && begins (all)) { all.open = false; const int k = holder = round (holder, 3); one[(size_t) k].mark = std::max (born, now + i - (std::int64_t) (0.0015 * rate)); hit (k, now + i, false); }
+                for (int k = 0; k < arms; ++k) { auto& w = one[(size_t) k].weight; const double to_ = k == holder ? 1.0 : 0.0; w += std::max (-1.0 / grid, std::min (1.0 / grid, to_ - w)); turned[(size_t) k][(size_t) i] = w; }
             }
         }
 

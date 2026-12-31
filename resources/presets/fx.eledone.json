@@ -21,7 +21,7 @@
   {
    "name": "By Hit, Round the Loop",
    "category": "Starting Points",
-   "description": "Each hit goes to another arm: 1, 4, 7, 2, 5, 8, 3, 6. Nothing else is done to it.",
+   "description": "Each hit goes to another arm, the third one round from the last. Nothing else is done to it.",
    "basis": "Some nerve cords join each arm to the third one round (Kuuspalu et al., Current Biology 2022); Tonkori's original set",
    "tags": [
     "start",

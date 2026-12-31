@@ -3,7 +3,7 @@
 //   What is held, each against a number:
 //     the null        with every arm where the sound lies and nothing asked, and at no reach with everything asked, the output is
 //                     the input, to the bit and at once
-//     the shares      by pitch: eight bands that together are flat; by hit: each hit goes to one arm alone, 1, 4, 7, 2, 5, 8, 3, 6
+//     the shares      by pitch: eight bands that together are flat; by hit: each hit goes to one arm alone, the third one round
 //     an arm          its own level, place, pitch and delay; arms at one pitch leave a tone between two of them whole
 //     the touch       it reaches the next arm, the one after and the ones beyond as often as in the animal, one after the other
 //     the cords       a hit in one arm moves the third one round, and that one the third from it, through all eight
@@ -90,6 +90,9 @@ namespace eledonetest
             for (int k = 0; k < 900; ++k) { for (int s = 0; s < each; s += 256) { std::fill (l.begin(), l.end(), 0.0); std::fill (r.begin(), r.end(), 0.0); if (s == 0) for (int i = 0; i < 200; ++i) l[(size_t) i] = r[(size_t) i] = 0.5 * std::exp (-i / 40.0); double* io[2] { l.data(), r.data() }; e.process (io, 2, 256); } const auto now = e.state(); if (now.hitCount == before.hitCount + 1) { ++hits; for (int j = 0; j < 8; ++j) { const int d = std::abs (j - now.touched), far_ = juce::jmin (d, 8 - d); if (far_ == 0) continue; ++could[(size_t) far_]; got[(size_t) far_] += now.sparks[(size_t) j] - before.sparks[(size_t) j]; } } before = now; }
             std::array<double, 5> share {}; for (size_t k = 1; k < 5; ++k) share[k] = 100.0 * got[k] / juce::jmax (1, could[k]);
             check (hits > 880 && std::abs (share[1] - 80.0) < 5.0 && std::abs (share[2] - 33.0) < 5.0 && std::abs (share[3] - 13.0) < 4.0, "Eledone: at half, a touch reaches the arms as often as it does in the animal's ring: the next one " + one (share[1]) + " %, the one after " + one (share[2]) + ", the third " + one (share[3]) + " (measured in the animal: 80, 33 and 13; " + juce::String (hits) + " hits)");
+
+            // it runs round as they sit: with the arms placed in the opposite order, the third seat round is the third number back
+            { auto p = make ({ { "share", 1.0f } }); for (int k = 0; k < 8; ++k) setP (*p, arm (k, "pan"), 70.0f - 20.0f * (float) k); std::vector<int> order; Acts acts; for (int k = 0; k < 8; ++k) acts.push_back ({ 0.22 + 0.25 * k, [&] { order.push_back (state (*p).touched); } }); play (*p, drums (2.3, 250.0, 0.6), acts); bool back = order.size() == 8; for (size_t k = 1; k < order.size(); ++k) back = back && order[k] == (order[k - 1] + 5) % 8; check (back, "Eledone: the arms sit in the order of their places, and what goes round goes round as they sit"); }
 
             // one hit, everything touched: when each arm speaks
             auto when = [&] (el::Controls q, bool moves) { el::Engine g; g.prepare (rate, 2); g.set (q); std::array<double, 8> at; at.fill (-1.0); std::vector<double> a (32), b (32); el::State was = g.state(); for (int s = 0; s < (int) (1.6 * rate); s += 32) { for (int i = 0; i < 32; ++i) a[(size_t) i] = b[(size_t) i] = s + i >= 4800 && s + i < 5000 ? 0.5 * std::exp (-(s + i - 4800) / 40.0) : 0.0; double* io[2] { a.data(), b.data() }; g.process (io, 2, 32); const auto now = g.state(); for (size_t k = 0; k < 8; ++k) if (at[k] < 0.0 && (moves ? std::abs (now.place[k]) > 0.01 : now.sparks[k] > was.sparks[k])) at[k] = (s - 4800) / rate * 1000.0; } return std::pair (at, g.state().touched); };
