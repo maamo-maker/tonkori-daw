@@ -103,6 +103,12 @@ namespace palliumtest
             check (wrong.isEmpty(), "Pallium: the cloak: a part 40 dB over another is " + said.joinIntoString (", ") + " dB over it at a quarter, half, three quarters and all the way round (20, 0, -20 and -40 asked)" + (wrong.isEmpty() ? juce::String() : " (not: " + wrong.joinIntoString ("; ") + ")"));
         }
         {
+            // music without gaps: what is loud all the time sinks and has nothing to give way to, so it is raised again
+            std::vector<std::pair<double, double>> held; for (int k = 0; k < 6; ++k) held.push_back ({ 180.0 * std::pow (1.37, k), 0.08 }); auto in = tones (7.0, held); for (int i = 0; i < in.getNumSamples(); ++i) { const double g = 0.75 + 0.25 * std::sin (i / rate * 14.0); for (int c = 0; c < 2; ++c) in.setSample (c, i, in.getSample (c, i) * g); }
+            juce::StringArray said, wrong; for (float turn : { 60.0f, 80.0f, 100.0f }) { auto p = make(); setP (*p, "turn", turn); auto out = play (*p, in); const double off = db (rmsOf (out, 0, 4.0, 6.9) / rmsOf (in, 0, 4.0, 6.9)); said.add (juce::String (off, 1)); if (std::abs (off) > 1.5) wrong.add (juce::String (turn)); }
+            check (wrong.isEmpty(), "Pallium: held chords without a gap in them stay as loud when they are turned (" + said.joinIntoString (", ") + " dB at 60, 80 and 100 %)");
+        }
+        {
             // drums: the gap comes forward and the hit sinks
             auto in = drums (6.0, 500.0, 0.6); juce::Random g (4);
             for (int i = 0; i < in.getNumSamples(); ++i) { const double v = 0.0009 * (g.nextDouble() * 2.0 - 1.0); in.addSample (0, i, v); in.addSample (1, i, v); }
@@ -163,6 +169,14 @@ namespace palliumtest
             auto strays = [&] (double from, double to) { double m = 0.0; for (double s = from; s < to; s += 0.1) m = juce::jmax (m, std::abs (centsOff (out, 0, s, s + 0.12, 1000.0, 30.0))); return m; };
             const double wide = strays (1.8, 3.4), narrow = strays (6.0, 7.6);
             check (wide > 1.5 && wide < 12.0 && narrow < 0.6, "Pallium: a light is " + juce::String (wide, 1) + " cents wide when it begins to fade and " + juce::String (narrow, 2) + " at the end");
+        }
+        {
+            // forty notes left glowing: together no louder than the loudest the music has been
+            juce::AudioBuffer<double> in (2, (int) (13.0 * rate)); in.clear();
+            for (int k = 0; k < 40; ++k) { const double hz = 150.0 * std::pow (2.0, k * 7 % 41 / 12.0); for (int i = 0; i < (int) (0.24 * rate); ++i) { const double u = i / rate, v = 0.35 * std::sin (2.0 * juce::MathConstants<double>::pi * hz * u) * juce::jmin (1.0, u / 0.004, (0.24 - u) / 0.004); const int at = (int) (k * 0.25 * rate) + i; for (int c = 0; c < 2; ++c) in.setSample (c, at, v); } }
+            auto p = make(); setP (*p, "glow", 100.0f); setP (*p, "glowTime", 120000.0f); auto out = play (*p, in);
+            const double left = db (rmsOf (out, 0, 10.6, 12.8) / (0.35 / std::sqrt (2.0))); const int lit = state (*p).ringing;
+            check (left < 1.6 && left > -4.0 && lit >= 30, "Pallium: with " + juce::String (lit) + " lights left glowing by forty notes, together they are " + juce::String (left, 1) + " dB from the loudest the music was");
         }
         {
             juce::AudioBuffer<double> in (2, (int) (5.0 * rate)); juce::Random g (9);

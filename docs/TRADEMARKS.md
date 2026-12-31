@@ -34,6 +34,7 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | YENISEI, with the plain word Mouth | Yenisei Mouth | fx.yenisei | 9 | With YENISEI |
 | SQUILLA | Squilla | fx.squilla | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | MILNESIUM | Milnesium | fx.milnesium | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| PALLIUM | Pallium | fx.pallium | 9 | To be searched in the Trademarks Database, then filed at first sale |
 
 The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
 
@@ -117,6 +118,16 @@ sound (rule 3).
 
 Milnesium is a genus of tardigrade. It says nothing of what the product does. The words inside it (Water, Drying, Reviving,
 Dry spells, Stride, Ground, Radiation, Shield) are plain words and are not filed.
+
+## Pallium's name
+
+Chosen by the owner on 30 Dec 2026, before it entered code.
+- **The plug-in market** (three web searches on 31 Dec 2026, one of them for KVR Audio): no audio product called Pallium.
+- **Canadian Trademarks Database**: not searched yet, for the reason under Squilla. Search the name there (classes 9, 15, 41
+  and 42) before it is sold or filed.
+
+A pallium was a Roman cloak, and is the anatomist's word for a mollusc's mantle. It does not say what the product does. The
+words inside it (Turn, Quickness, Air, Glow, Cloud, Snow, Body) are plain words and are not filed.
 
 ## Plain names
 

@@ -193,7 +193,8 @@ namespace tonkori::fx::pallium3d
                 for (int x = std::max (0, (int) (s.x - r - 1)); x <= std::min (width - 1, (int) (s.x + r + 1)); ++x)
                 {
                     float dx = ((float) x + 0.5f - s.x) / r, dy = ((float) y + 0.5f - s.y) / r; const float d = std::sqrt (dx * dx + dy * dy), ragged = blur < size ? 0.35f * (noise ({ dx * 2.3f + (float) k, dy * 2.3f, own * 9.0f }) - 0.5f) : 0.0f, a = smooth (1.05f, blur > size ? 0.66f : 0.25f, d + ragged) * bright * (blur > size ? 0.75f + 0.25f * d * d : 1.0f);
-                    if (a <= 0.0f) continue; auto& q = c[(size_t) (y * width + x)]; q = look.light ? mix (q, tone, a * 0.42f) : q + tone * (a * 0.55f);
+                    if (a <= 0.0f) continue;
+                    auto& q = c[(size_t) (y * width + x)]; q = look.light ? mix (q, tone, a * 0.42f) : q + tone * (a * 0.55f);
                 }
         }
         for (int y = 0; y < height; ++y)

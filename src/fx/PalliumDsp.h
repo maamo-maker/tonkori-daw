@@ -11,11 +11,13 @@
       the cloak     Turn. In each of 30 bands two levels are followed: how loud it is now, and how loud it has been. Up to half
                     way the quiet is raised to the loud; from there the loud sinks, until what was loudest is as quiet as the
                     quietest and the gaps, the room and the breath stand where the hits were. What is below Air is not brought
-                    forward, so silence stays silent. On the whole it stays as loud as it was. At 0 the input itself is heard, to the bit.
+                    forward, so silence stays silent. On the whole it stays as loud as it was, and no band comes out more than 6 dB
+                    over the loudest it has been. At 0 the input itself is heard, to the bit.
       the lights    Glow. Up to 160 partials of what is heard are found, their pitch from how far each turns between two
                     frames; each keeps its own oscillator. While its partial sounds, a light only makes up what is missing of
                     it, so nothing is heard twice; when the sound has gone the light rings on, for as long as Glow time says,
-                    the high ones less long. A light begins a few cents wide and narrows to a pure tone as it dies, as the
+                    the high ones less long. However many
+                    are left, together they are no louder than the loudest the sound has been. A light begins a few cents wide and narrows to a pure tone as it dies, as the
                     animal's shrink while they fade. They can pulse, one to three times a second or on the song's notes.
       the cloud     Each hit lets go up to 1,000 sparks: grains of the hit itself, scattered over the time after it, each
                     with a place, a pitch and a fading of its own.
@@ -81,7 +83,7 @@ namespace tonkori::fx::pallium
             spec.assign ((size_t) chans, std::vector<cd> ((size_t) bins));
             now.assign ((size_t) chans, std::vector<cd> ((size_t) binsA)); before = now;
             power.assign ((size_t) binsA, 0.0); frame.assign ((size_t) na, 0.0); gains.assign ((size_t) bins, 1.0);
-            snowLen = (int) (snowSeconds * rate);
+            snowLen = (int) (snowSeconds * rate); hearing = 1.0 - std::exp (-1.0 / (0.1 * rate));
             for (auto& b : ball) b.assign ((size_t) chans, std::vector<double> ((size_t) snowLen, 0.0));
             for (auto& l : light) { l.at.assign ((size_t) chans, {}); l.to = l.at; }
             sum.assign ((size_t) chans, 0.0); low.assign ((size_t) chans, 0.0); cloudOut.assign ((size_t) chans, std::array<double, 32> {}); lightOut = cloudOut;
@@ -109,7 +111,7 @@ namespace tonkori::fx::pallium
             turn.put (c.turn); body.put (c.body); glow.put (c.glow); cloud.put (c.cloud); snow.put (c.snow); first = true;
             for (auto& l : light) l.on = false;
             waiting = 0; playing = 0; hits = 0; fast = slow = 0.0; lastHit = -((std::int64_t) 1 << 40); seed = 0x50616C6C69756Dull;
-            peak = -200.0; envelope = 0.0; gather = 0.0; lift = 0.0; writing = 0; writeAt = filled = 0; falls = false; fallAge = 0; stretch = -1.0e18; flashClock = 0.0; pulse = 1.0; shone = 0.0; stretchEnd = 0;
+            peak = -200.0; envelope = 0.0; gather = 0.0; lift = 0.0; writing = 0; writeAt = filled = 0; falls = false; fallAge = 0; stretch = -1.0e18; flashClock = 0.0; pulse = 1.0; shone = heard = loudest_ = 0.0; room = 1.0; settling = setTo = wasRaw = up = make = hearingLong = 0.0; unlift = unmake = 1.0; stretchEnd = 0;
         }
 
         int latency() const noexcept { return n + lead; }
@@ -138,6 +140,7 @@ namespace tonkori::fx::pallium
             {
                 double in = 0.0;
                 for (int k = 0; k < ch; ++k) { ring[(size_t) k][(size_t) (t % cap)] = io[k][i]; in = juce::jmax (in, std::abs (io[k][i])); }
+                heard += (in * in - heard) * hearing;
                 listen (io, ch, i, in);
                 ++t;
                 // the frames, their work spread over the samples that follow
@@ -153,13 +156,16 @@ namespace tonkori::fx::pallium
 
                 const std::int64_t from = t - 1 - D;
                 const size_t w = (size_t) (((from % (2 * n)) + 2 * n) % (2 * n));
+                double was = 0.0, is = 0.0;
                 for (int k = 0; k < ch; ++k)
                 {
                     double v = from >= 0 ? ring[(size_t) k][(size_t) (from % cap)] : 0.0;
+                    if (wetPart > 0.0) { was = juce::jmax (was, std::abs (v)); is = juce::jmax (is, std::abs (wet[(size_t) k][w])); }
                     if (wetPart > 0.0) v += (wet[(size_t) k][w] - v) * wetPart * wetPart * (3.0 - 2.0 * wetPart);
                     wet[(size_t) k][w] = 0.0;
                     sum[(size_t) k] = v * body;
                 }
+                if (wetPart > 0.0) { wasIn += (was * was - wasIn) * hearingLong; wasOut += (is * is * unmake - wasOut) * hearingLong; wasRaw += (is * is * unmake * unlift - wasRaw) * hearingLong; } else wasIn = wasOut = wasRaw = up = make = 0.0;
                 if (falls) fall (ch);
                 for (int k = 0; k < ch; ++k) io[k][i] = sum[(size_t) k];
             }
@@ -187,7 +193,7 @@ namespace tonkori::fx::pallium
         }
 
     private:
-        double rate = 48000.0, slide = 0.01;
+        double rate = 48000.0, slide = 0.01, hearing = 0.001;
         int chans = 2, n = 1024, hop = 256, lead = 128, bins = 513, na = 4096, hopA = 1024, binsA = 2049;
         std::int64_t cap = 0, t = 0;
         Controls c; bool first = true;
@@ -213,7 +219,7 @@ namespace tonkori::fx::pallium
         std::vector<double> window, gains, frame, bandPart; std::vector<int> bandOf;
         std::vector<std::vector<double>> wet; std::vector<std::vector<cd>> spec;
         std::array<double, bands> centre {}, loud {}, level {}, norm {};
-        int task = 0, tasks = 0, warm = 0; std::int64_t frameAt = 0; double wetPart = 0.0, wasIn = 0.0, wasOut = 0.0;
+        int task = 0, tasks = 0, warm = 0; std::int64_t frameAt = 0; double wetPart = 0.0, wasIn = 0.0, wasOut = 0.0, settling = 0.0, setTo = 0.0, wasRaw = 0.0, up = 0.0, make = 0.0, unlift = 1.0, unmake = 1.0, hearingLong = 0.0;       // up: what has sunk is raised by, make: all of it, dB; un-: that taken off again, in power
 
         void cloakWork (int which) noexcept
         {
@@ -253,11 +259,16 @@ namespace tonkori::fx::pallium
                 const double raise = span * juce::jmin (tn, 1.0 - tn), at = juce::jmax (level[b], quiet);
                 g[b] = tn * (loud[b] + quiet - 2.0 * at) + raise - 2.0 * juce::jmin (60.0, at - level[b]) * juce::jmin (1.0, 4.0 * tn);
             }
-            // turned, it is as loud on the whole as it was: what that takes, slowly, and never more than 24 dB
-            double in = 0.0, out = 0.0; for (size_t b = 0; b < (size_t) bands; ++b) { in += p[b]; out += p[b] * std::pow (10.0, g[b] * 0.1); }
-            const double slowly = 1.0 - std::exp (-(double) hop / (3.0 * rate)); wasIn += (in - wasIn) * slowly; wasOut += (out - wasOut) * slowly;
-            const double up = juce::jlimit (0.0, 24.0, wasIn > 0.0 && wasOut > 0.0 ? dbOf (wasIn / wasOut) : 0.0) * juce::jmin (1.0, 4.0 * tn);
-            for (int k = 0; k < bins; ++k) { const auto b = (size_t) bandOf[(size_t) k]; gains[(size_t) k] = linear (g[b] + (g[b + 1] - g[b]) * bandPart[(size_t) k] + up); }
+            // turned, it is as loud on the whole as it was, slowly (sooner while Turn or Air is on its way). What has sunk is raised until
+            // the whole is within 6 dB, but no band by that over the loudest it has been; the rest is made up all alike
+            const double set = tn + c.airDb * 0.01; settling = std::abs (set - setTo) > 1.0e-4 ? 1.0 : juce::jmax (0.0, settling - hop / rate); setTo = set;
+            hearingLong = 1.0 - std::exp (-1.0 / ((settling > 0.0 ? 0.06 : 3.0) * rate));
+            // (it lets go at once and takes hold gently, so nothing that is moved makes it jump)
+            auto go = [&] (double& v, double to) { v += (to - v) * (1.0 - std::exp (-(double) hop / ((to > v ? 0.35 : 0.03) * rate))); }; const bool sounds = wasIn > 0.0 && wasOut > 0.0 && wasRaw > 0.0;
+            go (up, juce::jlimit (0.0, 60.0, sounds ? dbOf (wasIn / wasRaw) - 6.0 : 0.0)); go (make, juce::jlimit (0.0, 6.0, sounds ? dbOf (wasIn / wasOut) : 0.0));
+            unlift = std::pow (10.0, -0.1 * up); unmake = std::pow (10.0, -0.1 * make);
+            if (up > 0.0) for (size_t b = 0; b < (size_t) bands; ++b) g[b] = juce::jmax (g[b], juce::jmin (g[b] + up * juce::jmin (1.0, 4.0 * tn), loud[b] - level[b]));
+            for (int k = 0; k < bins; ++k) { const auto b = (size_t) bandOf[(size_t) k]; gains[(size_t) k] = linear (g[b] + (g[b + 1] - g[b]) * bandPart[(size_t) k] + make); }
         }
         /** How loud the sound itself is at a pitch, after the cloak. */
         double heardAt (double hz) const noexcept
@@ -283,7 +294,7 @@ namespace tonkori::fx::pallium
         std::vector<std::vector<cd>> now, before;
         std::array<Light, mostLights> light;
         int taskA = 0, tasksA = 0, framesA = 0; std::int64_t frameAtA = 0, stretchEnd = 0;
-        double pulse = 1.0, flashClock = 0.0, shone = 0.0;
+        double pulse = 1.0, flashClock = 0.0, shone = 0.0, heard = 0.0, loudest_ = 0.0, room = 1.0;      // room: how much of themselves they may be, all together
         std::vector<std::array<double, 32>> lightOut, cloudOut;
 
         void lightWork (int which) noexcept
@@ -370,6 +381,10 @@ namespace tonkori::fx::pallium
             double p0 = pulse; const double share = juce::jmin (1.0, dt / 0.012);
             if (c.flashHz > 0.0) { const double at = c.flashAt >= 0.0 ? c.flashAt + c.flashHz * dt : (flashClock += c.flashHz * dt); const double q = 0.5 + 0.5 * std::cos (2.0 * acoustics::pi * at); pulse = q * q * q; }
             else { pulse += (1.0 - pulse) * juce::jmin (1.0, dt * 40.0); if (pulse > 0.9999) pulse = 1.0; }
+            // however many are left glowing, together they are no louder than the loudest the sound has been, as long ago as they last
+            loudest_ = juce::jmax (heard, loudest_ * std::exp (-13.8155 * dt / (1.4 * juce::jmax (0.05, c.glowSeconds))));
+            double all = 0.0; for (auto& l : light) if (l.on) all += 0.5 * l.out * l.out * glow * glow;
+            const double room0 = room, may = 1.26 * loudest_; room += ((all > may ? std::sqrt (may / all) : 1.0) - room) * juce::jmin (1.0, dt / 0.03);
             for (auto& l : light)
             {
                 if (! l.on) continue;
@@ -391,7 +406,7 @@ namespace tonkori::fx::pallium
                 const cd turnBy = std::polar (1.0, 2.0 * acoustics::pi * l.hz * (1.0 + wide * std::sin (2.0 * acoustics::pi * l.sway)) / rate + l.slip * share / len);
                 l.slip -= l.slip * share;
                 for (int k = 0; k < ch; ++k) l.at[(size_t) k] += (l.to[(size_t) k] - l.at[(size_t) k]) * share;
-                const double g0 = was * p0 * shone, gs = (l.out * pulse * glow - g0) / len;
+                const double g0 = was * p0 * shone * room0, gs = (l.out * pulse * glow * room - g0) / len;
                 cd z = l.z;
                 for (int k = 0; k < ch; ++k)
                 {

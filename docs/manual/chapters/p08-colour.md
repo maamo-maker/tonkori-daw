@@ -185,3 +185,75 @@ shield | Shield | How long after each attack nothing may hit it, and how much of
 - It delays the sound by 91 ms at 48 kHz. The app makes up for it, but you will hear it when you play through it live.
 
 <div data-fxpresets="fx.milnesium"></div>
+
+## Pallium
+
+<div data-fx="fx.pallium"></div>
+
+A vampire squid, as sound. It lives in water with almost no light. Frightened, it draws its arms and the web between them up over its body until it is inside out. It has no ink, so it lets go a cloud of light instead, and its lamps go on glowing after it has left. Pallium does these things to what passes through it. *Pallium* is Latin for a cloak.
+
+**How it works.** Each part can be used alone. With all of them at 0, what leaves is exactly what came in.
+
+- **Turn** pulls the cloak up. In each of 30 bands the quiet comes forward and the loud sinks. Half way, both are equally loud. All the way, the hits lie on the floor, and the room, the breath and the ends of notes stand where the hits were. The whole stays about as loud as it was.
+- **Quickness** is how soon after a hit the quiet comes forward.
+- **Air** is what counts as silence. Nothing under it is brought up. Lower it for clean recordings, and raise it when hiss comes too.
+- **Glow** gives every note a light. While the note sounds, its light adds nothing. When the note stops, the light takes it up where it was and goes on: a pure tone at the same pitch, for up to two minutes. High ones go out sooner. However many are left, together they are never louder than the music was.
+- The lights can **glow steadily**, **flash** one to three times a second as the animal's do, or flash on the song's notes.
+- **Cloud** scatters each hit into sparks, up to 1,000 of them. Each is a grain of the hit, with a place of its own from left to right. **Cloud time** is how long they take to thin out.
+- **Snow** gathers what the hits leave: tails, breath, dust. The animal feeds this way, on what sinks past it. For one to eight bars you hear nothing of it. Then the ball falls, an octave down as it goes.
+- **Body** is the sound itself, turned or not. At 0 you hear only the lights, the sparks and the snow.
+
+### The animal is the window
+
+The window is a vampire squid in three dimensions, in the deep. A faint lamp shows it, and so do its own lights. Each group of controls has a line to the part of the body it belongs to. You can also take hold of the body itself.
+
+| Take hold of | and drag up or down for |
+|---|---|
+| The web between its arms | Turn |
+| The lights at the arms' tips | Glow |
+| The two large lights by its fins | Glow time |
+| The mantle, above its eyes | Cloud |
+| The fins | Quickness |
+| The eyes | Air |
+| The thread and its ball | Snow |
+
+Hold [[Cmd]] while you drag for fine steps. Double-click a part to put its control back. Drag the water to turn the animal, and double-click the water to turn it back.
+
+It also shows what the sound is doing:
+
+- **The cloak is where Turn is.** At 100 % the web is over its head with the soft spines outside, and one eye looks out.
+- **Each arm's light is a range of pitch**, low to high round the skirt, as bright as the lights you hear there.
+- **Each hit throws sparks** from the arms when Cloud is up.
+- **The ball on its thread** grows with what is gathered, and sinks away when it falls.
+- It beats slowly while something plays, looks at the pointer, and blinks if you poke its eye.
+
+With **Settings > Appearance > Motion** on Reduced it hangs still. When you turn it, the picture follows your hand quickly and roughly; let go, and it is drawn again in full detail in about a second.
+
+### Controls
+
+```fx fx.pallium
+turn | Turn | 0: as it is. 50: quiet and loud are equal. 100: inside out
+quick | Quickness | How soon after a hit the quiet comes forward, 5 ms to 1 s
+air | Air | The quietest sound that is brought forward, -120 to -40 dBFS
+glow | Glow | How bright a light each note leaves
+glowTime | Glow time | How long a light takes to go out, 0.3 s to 2 minutes
+flash | The lights | They glow, or flash 1, 2 or 3 times a second, or on the song's half, quarter or eighth notes
+cloud | Cloud | How many sparks each hit lets go, and how loud they are
+cloudTime | Cloud time | How long the sparks take to thin out, 0.1 to 10 s
+sparks | The sparks | At the hit's own pitch, an octave up, in octaves, in fifths and octaves, or at any pitch
+snow | Snow | How much of what the hits leave is gathered
+falls | It falls | Every bar, or every 2, 4 or 8 bars
+body | Body | How much of the sound itself is heard
+```
+
+### How to use it
+
+- **Hear the room in a drum recording:** Turn at 60 %. Preset *The Room Comes Forward*.
+- **A voice made of breath:** Turn near 70 %, with Air just above the hiss. Preset *Breath First*.
+- **A pad out of one chord:** Glow at 50 %, Glow time at 2 minutes, then play the chord and leave it. Preset *Two Minutes of Glow*.
+- **An echo that is not an echo:** let the lights flash on quarter notes. Preset *Flashing in Quarters*.
+- **A drop every two bars:** Snow at 75 %. Preset *Snowfall Every Two Bars*.
+- **Automate Turn** from 0 to 100 % over a bar to turn a mix inside out, and back on the downbeat.
+- It delays the sound by 24 ms at 48 kHz. The app makes up for it, but you will hear it when you play through it live.
+
+<div data-fxpresets="fx.pallium"></div>
