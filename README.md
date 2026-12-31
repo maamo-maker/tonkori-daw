@@ -306,11 +306,13 @@ Right-click an audio clip or track → **Separate Stems...** (also in the Clip a
 
 Right-click an audio clip → **Convert to MIDI** (also in the Clip menu):
 
-- **Melody**: one voice (vocal, bass, lead line), with the Tonkori Notes pitch tracker.
-- **Harmony**: chords and several voices (piano, guitar, pads), by harmonic-sum pitch estimation with note starts placed on the attacks.
-- **Drums**: kick (C1), snare (D1) and closed hi-hat (F#1), including hits that sound together.
+- **Melody**: one line. A voice, a bass or a solo alone, or the lead out of a whole band.
+- **Harmony**: every note of a chord, a piano, a guitar, strings, pads or a band.
+- **Drums**: a whole kit, twelve sounds on General MIDI's keys: kick (C1), side stick, snare (D1), clap, closed, pedal and open hat (F#1, G#1, A#1), three toms, crash (C#2) and ride (D#2), each as hard as it was played. From drums alone, or out of a song.
 
-The notes land on a new track right under the clip, at the same place on the timeline, with an instrument that plays them at once (Tonkori's synth for melody and harmony, a small drum kit for drums). Swap the instrument from the track's plug-ins. Accuracy is measured in every build's self-test.
+Two small networks made for Tonkori do the listening, inside the app and offline (how they were trained, and on what: tools/midi-training).
+
+The notes land on a new track right under the clip, at the same place on the timeline, with an instrument that plays them at once (Tonkori's synth for melody and harmony, a twelve-piece kit for drums). Swap the instrument from the track's plug-ins. Accuracy is measured in every build's self-test.
 
 ## Appearance: eight schemes, one measure
 

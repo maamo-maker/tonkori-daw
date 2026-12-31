@@ -632,7 +632,7 @@ namespace tonkori::ui
             if (const auto found = k->finder().get (f, kind))
             {
                 sungIn = f; sungAs = as; sung.clear(); over = -1;
-                const auto list = has ? notes::notesIn (l) : found->notes;
+                const auto list = has ? notes::notesFor (l, found.get()) : found->notes;
                 for (auto n : list)
                 {
                     if (n.copy) continue;

@@ -410,17 +410,28 @@ These are also in the Track menu. With clips selected, each is converted. With t
 
 ### {{Clip > Convert to MIDI > Convert Melody to MIDI}}
 
-For one note at a time: a voice, a bass, a solo. Each note's pitch, start, length and velocity are read from the audio.
+For one note at a time: a voice, a bass, a solo. Each note's pitch, start, length and velocity are read from the audio. A slide or a wide vibrato stays one note.
+
+It also works on a band: the notes of the lead, the voice or instrument in front, are taken out of the whole. For the cleanest line, separate the stems first and convert the lead's own.
 
 ### {{Clip > Convert to MIDI > Convert Harmony to MIDI}}
 
-For chords: a piano, a guitar, a pad.
+For chords and everything else that sounds together: a piano, a guitar, strings, a pad. From a band you get every part, the bass and the lead with the chords.
 
 ### {{Clip > Convert to MIDI > Convert Drums to MIDI}}
 
-For beats. Kick goes to C1, snare to D1, hi-hat to F♯1, and a small kit plays them.
+For beats, from drums alone or out of a song. Each stroke goes to General MIDI's key for it, as hard as it was played, and a kit of twelve sounds plays them. Any drum instrument laid out the same way can take its place.
 
-> **Note** A mix of several instruments converts badly. Use Separate Stems first, then convert each stem with the method that suits it.
+| Part | Key | Part | Key |
+|---|---|---|---|
+| Kick | C1 | Open hat | A♯1 |
+| Side stick | C♯1 | Low tom | G1 |
+| Snare | D1 | Mid tom | B1 |
+| Clap | D♯1 | High tom | D2 |
+| Closed hat | F♯1 | Crash | C♯2 |
+| Pedal hat | G♯1 | Ride | D♯2 |
+
+> **Tip** In a dense mix, use Separate Stems first, then convert each stem with the method that suits it.
 
 ### {{Clip > Convert to MIDI > Mute Source When Converting to MIDI}}
 

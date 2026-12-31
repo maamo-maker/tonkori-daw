@@ -3529,12 +3529,9 @@ void MainComponent::convertToMidi (int kindIndex)
             // each clip is read from its file as it is needed: a long one takes no more memory than a short one
             for (size_t i = 0; i < audio.size() && ! threadShouldExit(); ++i)
             {
-                const auto source = audio[i].mono (unread);
-                juce::int64 reached = 0;
-                const tonkori::notes::MonoSource watched { source.length, [&] (juce::int64 at, int n, float* to) { source.read (at, n, to); reached = juce::jmax (reached, at + n); } };
-                if (! a2m::convert (kind, watched, audio[i].sampleRate, results[i], [&]
+                if (! a2m::convert (kind, audio[i].mono (unread), audio[i].sampleRate, results[i], [&] (double p)
                     {
-                        setProgress (((double) i + juce::jlimit (0.0, 1.0, (double) reached / (double) juce::jmax ((juce::int64) 1, source.length))) / (double) audio.size());
+                        setProgress (((double) i + juce::jlimit (0.0, 1.0, p)) / (double) audio.size());
                         return ! threadShouldExit();
                     })) return;
             }
@@ -3588,11 +3585,10 @@ void MainComponent::convertToMidi (int kindIndex)
     statusBar.flashMessage (a2m::kindName (kind) + " to MIDI: " + juce::String (notes) + (notes == 1 ? " note" : " notes") + " on "
                             + (tracksMade == 1 ? juce::String ("a new track under the original") : juce::String (tracksMade) + " new tracks, each under its original")
                             + ", with an instrument. "
-                            + (kind == a2m::Kind::drums ? "Kick C1, snare D1, hi-hat F#1." : "Swap the synth from the track's plug-ins if you like."));
+                            + (kind == a2m::Kind::drums ? "On General MIDI's drum keys: kick C1, snare D1, hats F#1 to A#1, toms, crash C#2, ride D#2." : "Swap the synth from the track's plug-ins if you like."));
     if (notes == 0)
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Convert to MIDI",
-            "No " + a2m::kindName (kind).toLowerCase() + " notes were found in this audio. A mix of several instruments converts best after "
-            "Separate Stems; for chords, use Convert Harmony; for beats, Convert Drums.");
+            "No " + a2m::kindName (kind).toLowerCase() + " notes were found in this audio. For chords, use Convert Harmony; for beats, Convert Drums; for a voice or a solo, Convert Melody.");
 }
 
 juce::Array<te::AudioClipBase*> MainComponent::clipsForStems()

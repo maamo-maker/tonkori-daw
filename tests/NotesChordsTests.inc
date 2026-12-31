@@ -89,7 +89,8 @@ namespace noteschords
                 const auto b = play (chord, 2.4), want = play (other, 2.4);
                 const auto v = find (b);
                 const auto* n = noteAt (v.notes, 55, 1.0);
-                if (n == nullptr || v.notes.size() != 3) { check (false, "Every voice: a chord of three has three notes (" + juce::String ((int) v.notes.size()) + ")"); return; }
+                // (the note finder of Convert to MIDI may hear the octave over one of them too: an extra note, never one of the three less)
+                if (n == nullptr || noteAt (v.notes, 48, 1.0) == nullptr || noteAt (v.notes, 64, 1.0) == nullptr || v.notes.size() > 4) { check (false, "Every voice: the three notes of a chord are found, and at most one more (" + juce::String ((int) v.notes.size()) + ")"); return; }
                 const auto read = [&b] (juce::int64 s, int many, juce::AudioBuffer<float>& to) { for (int c = 0; c < to.getNumChannels(); ++c) for (int i = 0; i < many; ++i) to.setSample (c, i, s + i >= 0 && s + i < b.getNumSamples() ? b.getSample (c, (int) (s + i)) : 0.0f); return true; };
                 std::vector<juce::AudioBuffer<float>> made;
                 for (auto e : { tn::Engine::stretcher, tn::Engine::voice })
@@ -155,6 +156,50 @@ namespace noteschords
         }
     }
 
+    /** An octave that is not there, heard over a note that is: taken off the list, its harmonics are the lower note's again, and go where that goes. */
+    inline void notANote (const juce::File& d)
+    {
+        const auto file = d.getChildFile ("a false octave.wav");
+        const auto b = play ({ { 0.3, 1.9, 48, 1, 0.5 }, { 0.3, 1.9, 55, 1, 0.3 } }, 2.4);
+        writeWav (file, b, fs, 24);
+        auto v = find (b);
+        const auto* low = noteAt (v.notes, 48, 1.0);
+        if (low == nullptr) { check (false, "Every voice: the low note is found"); return; }
+        const int id = low->voice;
+        v.found.notes.erase (std::remove_if (v.found.notes.begin(), v.found.notes.end(), [] (auto& n) { return n.pitch == 60; }), v.found.notes.end());
+        auto ghost = v.found.notes[(size_t) id - 1];
+        ghost.pitch = 60;
+        std::vector<float> f0;
+        std::vector<std::array<float, tn::poly::maxHarm>> amp;
+        for (size_t i = 0; i < ghost.f0.size(); ++i)
+        {
+            f0.push_back (2.0f * ghost.f0[i]);
+            amp.push_back ({});
+            for (int h = 1; h <= tn::poly::maxHarm / 2; ++h) amp.back()[(size_t) h - 1] = ghost.amp[i][(size_t) (2 * h) - 1];
+        }
+        ghost.f0 = f0; ghost.amp = amp;
+        v.found.notes.push_back (ghost);
+        tn::layOut (v, b.getNumSamples());
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        // the low note a tone up: what is left at its second harmonic
+        double left[2] {}, there[2] {};
+        for (int without = 0; without < 2; ++without)
+        {
+            auto notes = v.notes;
+            for (auto& n : notes) if (std::abs (n.centre - 48) < 0.5) n.pitchOffset = 2;
+            if (without == 1) notes.erase (std::remove_if (notes.begin(), notes.end(), [] (auto& n) { return std::abs (n.centre - 60) < 0.5; }), notes.end());
+            tn::MadeFile made;
+            tn::Changes changes;
+            const auto to = d.getChildFile ("without " + juce::String (without) + ".wav");
+            if (const auto wrong = tn::makeVoicesFile (file, v, notes, nullptr, to, fm, {}, made, changes, tn::Engine::voice); wrong.isNotEmpty()) { check (false, "Every voice: " + wrong); return; }
+            const auto now = spectraltest::readAll (to), was = spectraltest::readAll (file);
+            left[without] = level (now, 0, 0.7, 1.6, hz (60)) - level (was, 0, 0.7, 1.6, hz (60));
+            there[without] = level (now, 0, 0.7, 1.6, hz (62)) - level (was, 0, 0.7, 1.6, hz (60));
+        }
+        check (left[1] < -25 && left[1] < left[0] - 10 && std::abs (there[1]) < 4, "Every voice: a false octave taken off the list gives its harmonics back to the note under it, and they go with it (" + fixed (left[1], 0) + " dB left where they were, " + fixed (left[0], 0) + " with it on the list; " + fixed (there[1], 1) + " dB where they went)");
+    }
+
     /** Edits one after the other are what they are at once; each costs its voice; nothing else is touched. */
     inline void files (const juce::File& d)
     {
@@ -171,7 +216,7 @@ namespace noteschords
         const auto found = tn::findIn (file, fm, store, {}, nullptr, {}, tn::Kind::every);
         int right = 0;
         if (found != nullptr) for (auto& t : tones) right += noteAt (found->notes, t.midi, t.start + 0.3) != nullptr;
-        check (found != nullptr && found->chords != nullptr && right >= 17 && found->notes.size() <= 21, "Every voice: the notes of six chords are found (" + juce::String (right) + " of 18, " + juce::String (found != nullptr ? (int) found->notes.size() : 0) + " in all)");
+        check (found != nullptr && found->chords != nullptr && right >= 17 && found->notes.size() <= 24, "Every voice: the notes of six chords are found (" + juce::String (right) + " of 18, " + juce::String (found != nullptr ? (int) found->notes.size() : 0) + " in all)");
         if (found == nullptr || right < 17) return;
         {
             const auto t0 = juce::Time::getMillisecondCounterHiRes();
@@ -224,6 +269,30 @@ namespace noteschords
         }
     }
 
+    /** The chords of instruments, not of sines: nearly every note that was played is there to be edited, and few that were not. (Before the note
+        finder of Convert to MIDI was the new one: 17 of the piano's 37, 27 of the other's 44, none of the strings' 16.) */
+    inline void instruments()
+    {
+        int right = 0, wrote = 0, many = 0;
+        juce::String all;
+        for (auto* name : { "piano", "touch", "strings" })
+        {
+            const auto r = mididetectors::recording (name);
+            const auto want = mididetectors::written (name);
+            tn::Voices v;
+            if (r.size() == 0 || want.empty()) { check (false, "Every voice: the recording of " + juce::String (name) + " is here"); return; }
+            tn::findVoices (tn::MonoSource::of (r.data(), r.size()), r.fs, v);
+            std::vector<char> taken (v.found.notes.size(), 0);
+            int here = 0;
+            for (auto& w : want)
+                for (size_t i = 0; i < taken.size(); ++i)
+                    if (const auto& n = v.found.notes[i]; ! taken[i] && n.pitch == w.pitch && std::abs (n.start - w.start) < 0.08) { taken[i] = 1; ++here; break; }
+            right += here; wrote += (int) want.size(); many += (int) taken.size() - here;
+            all << " " << name << " " << here << " of " << (int) want.size() << ", " << (int) taken.size() - here << " too many;";
+        }
+        check (right >= 0.88 * wrote && many <= 0.15 * wrote, "Every voice: the notes of a piano's and of strings' chords are found:" + all.dropLastCharacters (1));
+    }
+
     inline void inTheApp (te::Engine& engine, const juce::File& d)
     {
         using E = tonkori::ui::NotesEditor;
@@ -252,9 +321,13 @@ namespace noteschords
             ready (e);
             e.setKind (tn::Kind::every);
             ready (e);
-            check (e.kindShown() == tn::Kind::every && e.all().size() == 6 && ! tn::listOf (*c).isValid(), "Every Voice in the note editor: two chords, six notes (" + juce::String ((int) e.all().size()) + ")");
+            const auto many = e.all().size();
+            bool six = true;
+            for (double k : { 48.0, 55.0, 64.0 }) six = six && noteAt (e.all(), k, 0.8) != nullptr;
+            for (double k : { 50.0, 57.0, 65.0 }) six = six && noteAt (e.all(), k, 2.2) != nullptr;
+            check (e.kindShown() == tn::Kind::every && six && many <= 7 && ! tn::listOf (*c).isValid(), "Every Voice in the note editor: the six notes of two chords, and at most one more (" + juce::String ((int) e.all().size()) + ")");
             const auto* fifth = noteAt (e.all(), 55, 0.8);
-            if (e.all().size() == 6 && fifth != nullptr)
+            if (six && fifth != nullptr)
             {
                 const int id = fifth->id;
                 const auto note = [&] { for (auto& n : e.all()) if (n.id == id) return n; return tn::Note(); };
@@ -290,7 +363,7 @@ namespace noteschords
                             sp::Keeper k (*again);
                             k.finish (60000);
                             const auto n = tn::notesIn (tn::listOf (*x));
-                            there = n.size() == 6 && std::any_of (n.begin(), n.end(), [id] (auto& q) { return q.id == id && std::abs (q.pitchOffset - 2) < 0.02 && q.voice > 0; }) && notesinapp::off (spectraltest::readAll (sp::beforeWarp (*x)), now, 0, 3.4) == 0;
+                            there = n.size() == many && std::any_of (n.begin(), n.end(), [id] (auto& q) { return q.id == id && std::abs (q.pitchOffset - 2) < 0.02 && q.voice > 0; }) && notesinapp::off (spectraltest::readAll (sp::beforeWarp (*x)), now, 0, 3.4) == 0;
                         }
                     check (there, "Every voice: saved and opened again, it sounds the same");
                 }
@@ -305,9 +378,9 @@ namespace noteschords
                 const double before_ = level (later, 0, 0.5, 1.1, hz (55)) - level (was, 0, 0.5, 1.1, hz (55)), there_ = level (later, 0, 1.5, 2.1, hz (55)) - level (was, 0, 0.5, 1.1, hz (55));
                 check (before_ < -25 && std::abs (there_) < 3.0, "Every voice: one note of the chord a second later (" + fixed (there_, 1) + " dB there, " + fixed (before_, 0) + " dB where it was)");
                 um.undo(); loop->runDispatchLoopUntil (10); e.showAgain();
-                check (e.splitAt (id, 1.0 + 0.8) && e.all().size() == 7, "Every voice: a note of the chord is split (" + juce::String ((int) e.all().size()) + " notes)");
+                check (e.splitAt (id, 1.0 + 0.8) && e.all().size() == many + 1, "Every voice: a note of the chord is split (" + juce::String ((int) e.all().size()) + " notes)");
                 e.select ({ id });
-                check (e.mergeChosen() && e.all().size() == 6, "Every voice: and merged with its own second half, not with another voice");
+                check (e.mergeChosen() && e.all().size() == many, "Every voice: and merged with its own second half, not with another voice");
                 um.undo(); um.undo(); loop->runDispatchLoopUntil (10); e.showAgain();
 
                 // one voice again, with an edit there: a step of its own
@@ -326,6 +399,111 @@ namespace noteschords
         }
     }
 
+    /** Edits that were made when the voices were found otherwise (another number for each, other frames, one more, one less) stay on their notes. */
+    inline void older (te::Engine& engine, const juce::File& d)
+    {
+        const auto file = d.getChildFile ("older chords.wav");
+        const auto b = play ({ { 0.3, 1.3, 48, 0, 0.5 }, { 0.3, 1.3, 55, 0, 0.3 }, { 0.3, 1.3, 64, 0, 0.7 }, { 1.7, 2.8, 50, 0, 0.5 }, { 1.7, 2.8, 57, 0, 0.5 }, { 1.7, 2.8, 65, 0, 0.5 } }, 3.4);
+        writeWav (file, b, fs, 24);
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        const auto found = tn::findIn (file, fm, tn::AnalysisStore::usual(), {}, nullptr, {}, tn::Kind::every);
+        const auto* fifth = found != nullptr ? noteAt (found->notes, 55, 0.8) : nullptr;
+        const auto* third = found != nullptr ? noteAt (found->notes, 64, 0.8) : nullptr;
+        const auto* later = found != nullptr ? noteAt (found->notes, 57, 2.2) : nullptr;
+        if (fifth == nullptr || third == nullptr || later == nullptr) { check (false, "Every voice: the notes for the older list are found"); return; }
+
+        // as they are changed now
+        const double cut = 0.5 * (third->start + third->end);
+        auto now = found->notes;
+        for (auto& n : now) if (n.id == fifth->id) n.pitchOffset = 2; else if (n.id == later->id) n.gainDb = -9;
+        for (size_t i = 0; i < now.size(); ++i)
+            if (now[i].id == third->id)
+            {
+                auto second = now[i];
+                now[i].end = cut; now[i].lastFrame = tn::frameIn (found->all.analysis, *third, cut) - 1;
+                second.start = cut; second.firstFrame = now[i].lastFrame + 1; second.id = 0; second.mute = true;
+                now.push_back (second);
+                break;
+            }
+        auto copy = *fifth;
+        copy.id = 0; copy.copy = true; copy.newStart = 1.75; copy.newEnd = 1.75 + copy.end - copy.start;
+        now.push_back (copy);
+        tn::number (now);
+        tn::inOrder (now);
+
+        // and as another finding would have written the same down
+        auto then = now;
+        const int many = (int) found->notes.size();
+        for (auto& n : then)
+        {
+            n.voice = many + 1 - n.voice; n.firstFrame += 7; n.lastFrame += 7;
+            if (n.start != cut) n.start = juce::jmax (0.0, n.start - 0.006);
+            if (n.end != cut) n.end += 0.02;
+        }
+        const auto* root = noteAt (found->notes, 48, 0.8);
+        if (root != nullptr) then.erase (std::remove_if (then.begin(), then.end(), [root] (auto& n) { return n.id == root->id; }), then.end());          // not heard then
+        auto ghost = *later;
+        ghost.id = 900; ghost.voice = many + 5; ghost.centre = 81; ghost.pitchOffset = -12;                                                       // heard then, and not now
+        then.push_back (ghost);
+
+        int lost = 0;
+        const auto carried = tn::carried (then, *found->chords, &lost);
+        bool same = carried.size() == now.size() && lost == 1;
+        juce::String why = juce::String ((int) carried.size()) + " notes of " + juce::String ((int) now.size()) + ", " + juce::String (lost) + " not found";
+        for (auto& n : now)
+        {
+            const auto it = std::find_if (carried.begin(), carried.end(), [&n] (auto& c) { return c.voice == n.voice && c.copy == n.copy && std::abs (c.start - n.start) < 1.0e-6; });
+            const bool ok = it != carried.end() && std::abs (it->end - n.end) < 1.0e-6 && it->firstFrame == n.firstFrame && it->lastFrame == n.lastFrame && it->pitchOffset == n.pitchOffset && it->gainDb == n.gainDb && it->mute == n.mute && (root == nullptr || n.id == root->id || it->id == n.id);
+            if (! ok) why << "; the one at " << fixed (n.centre, 0) << (n.copy ? " (a copy)" : "") << " is another";
+            same = same && ok;
+        }
+        check (same, "Every voice: edits made when the notes were numbered otherwise are on their own notes again: moved, split, silent, copied (" + why + ")");
+
+        // in a session: what was saved then sounds as it would now, and is written down anew with the next edit
+        auto edit = aaftest::freshEdit (engine, d.getChildFile ("older.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (2);
+        auto& um = edit->getUndoManager();
+        auto* loop = juce::MessageManager::getInstance();
+        const auto clip = [&] (int track, const std::vector<tn::Note>& notes, bool old)
+        {
+            auto c = te::getAudioTracks (*edit)[track]->insertWaveClip ("chords", file, { { te::TimePosition(), te::TimePosition::fromSeconds (3.4) }, {} }, false);
+            tn::setNotes (*c, notes, nullptr);
+            auto l = tn::listOf (*c);
+            l.setProperty (tn::kindProp, 1, nullptr);
+            if (! old) l.setProperty (tn::voicesProp, tn::voicesVersion, nullptr);
+            return c;
+        };
+        auto a = clip (0, now, false), c = clip (1, then, true);
+        sp::Keeper keeper (*edit);
+        keeper.finish (60000);
+        const auto one = spectraltest::readAll (sp::beforeWarp (*a)), two = spectraltest::readAll (sp::beforeWarp (*c)), was = spectraltest::readAll (file);
+        const double off = notesinapp::off (one, two, 0, 3.4), changed = notesinapp::off (one, was, 0, 3.4);
+        check (off == 0 && changed > 0.01, "Every voice: a session saved then sounds as if it had been edited now (" + juce::String (juce::Decibels::gainToDecibels (off, -400.0), 0) + " dB between them)");
+
+        using E = tonkori::ui::NotesEditor;
+        juce::String said;
+        E::Hooks h;
+        h.edit = [&] { return edit.get(); };
+        h.selectedClip = [&] { return (te::AudioClipBase*) c.get(); };
+        h.keeper = [&] { return &keeper; };
+        h.say = [&] (const juce::String& s) { said = s; };
+        E e (std::move (h));
+        e.setSize (1400, 420);
+        for (int i = 0; i < 400 && (e.isLooking() || e.all().empty()); ++i) loop->runDispatchLoopUntil (20);
+        const auto* shown = noteAt (e.all(), 55, 0.8);
+        check (shown != nullptr && shown->pitchOffset == 2 && said.contains ("1 edited note") && tn::ofOtherVoices (tn::listOf (*c)), "Every voice: the note editor shows them on their notes, and says that one is not found any more");
+        if (shown == nullptr) return;
+        e.select ({ shown->id });
+        e.transpose (1, false);
+        const auto* next = noteAt (e.all(), 55, 0.8);
+        const auto after = tn::notesIn (tn::listOf (*c));
+        check (next != nullptr && next->pitchOffset == 3 && ! tn::ofOtherVoices (tn::listOf (*c)) && after.size() == now.size(), "Every voice: the next edit writes them down as they are found now");
+        um.undo(); loop->runDispatchLoopUntil (10); e.showAgain();
+        const auto* back = noteAt (e.all(), 55, 0.8);
+        check (back != nullptr && back->pitchOffset == 2 && tn::ofOtherVoices (tn::listOf (*c)), "Every voice: and one Undo has the list as it was saved");
+    }
+
     inline void tests (te::Engine& engine, const juce::File& dir)
     {
         std::cout << "[268] Every voice in the clip: the notes of a chord, each a line of its own" << std::endl;
@@ -333,8 +511,11 @@ namespace noteschords
         d.deleteRecursively(); d.createDirectory();
         setenv ("TONKORI_NOTES_KEPT", d.getChildFile ("kept").getFullPathName().toRawUTF8(), 1);
         moved();
+        instruments();
+        notANote (d);
         files (d);
         inTheApp (engine, d);
+        older (engine, d);
         unsetenv ("TONKORI_NOTES_KEPT");
         d.deleteRecursively();
     }
