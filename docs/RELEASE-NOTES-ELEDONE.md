@@ -41,13 +41,17 @@ It starts from Pompilius' branch (#131), so this pull request holds #127's to #1
 
 - **A window closed in its first seconds made the app wait** until the water or the sea bed behind the animal was drawn, over two seconds on the test bench. It now closes within 5 ms. Turning the animal in those seconds follows the hand at once too.
 
-## Carried over from #121
-
-- The self-test "Dynamics: its history has no colour" waits until enough of the history is drawn, however slow the machine (dc2eb16, unchanged). It had failed on main and on #129. With the test bench slowed down, the old check fails for Dynamics and this one does not.
-
 ## Changed for all the animals
 
 - A part can now be moved two ways at once, and clicked. The other animals' parts move as before.
+
+## Fixed after the first run on the Mac
+
+- **Sepia did not rest in the middle of Hide or Show on the Mac.** The knob's own arithmetic leaves 0.0000015 there on the Mac's processor, so the sound went through Sepia and came out 0.000000007 different. Now the middle is exactly nothing, and what leaves is what came in, to the bit.
+- **Two paintings of one moment could differ**, in Pallium's, Mesonych's, Sepia's and later animals' windows, when a new picture was ready in between. A new picture is now taken up between two paintings, never during. A test holds it.
+- **Pompilius:** the middle of Small or Large is exactly the middle on the Mac too.
+- **Eledone** would have had the same fault as Sepia in the middle of each arm's Level, Place and Pitch. It was found before its run.
+- **How such faults are found from now on:** the test bench also builds the animals to multiply and add in one step, as the Mac's processor does. It then gives the Mac's own number for the fault above, and all the animals pass there now.
 
 ## How it was tested
 
