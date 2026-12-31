@@ -220,6 +220,8 @@ public:
         if (opt.mode == "spectral") buildSpectralScript();   // RobotSpectral.inc on its own (it is part of the File menu's robot too)
         if (opt.mode == "nomos") buildNomosScript();     // RobotNomos.inc on its own (it is part of the midi robot too)
         if (opt.mode == "manual") buildManualScript();
+        if (opt.only.isNotEmpty())
+            script.erase (std::remove_if (script.begin(), script.end(), [this] (const auto& s) { return ! s.name.contains (opt.only); }), script.end());
         started = now();
         startTimer (opt.stepMs);
     }
@@ -1463,6 +1465,8 @@ private:
                tonkori::tc::setStart (*edit(), 3600.0, nullptr);
                auto enc = std::make_shared<tonkori::ltc::Encoder>();
                auto t0 = std::make_shared<double> (-1.0);
+               // how much sound the card gave, and how much of it the engine took: it leaves blocks out when it finds the processor too busy
+               ltcFed = t0; ltcStreamFrom = mc.engine.getDeviceManager().getCurrentStreamTime();
                {
                    const juce::ScopedLock sl (tonkori::audio::VirtualAudioDevice::inputLock());
                    tonkori::audio::VirtualAudioDevice::inputSource() = [enc, t0] (float* const* ins, int numIns, int n, double rate)
@@ -1502,6 +1506,11 @@ private:
                const auto st = mc.sync->getStatus();
                auto& t = mc.edit->getTransport();
                juce::String result;
+               auto& dm = mc.engine.getDeviceManager();
+               const double leftOut = ltcFed != nullptr ? *ltcFed - (dm.getCurrentStreamTime() - ltcStreamFrom) : 0.0;
+               const auto card = " (the card's blocks: " + juce::String (tonkori::audio::VirtualAudioDevice::lateBlocks().load()) + " a block late or more, the worst "
+                               + juce::String (tonkori::audio::VirtualAudioDevice::worstLateMs().load(), 1) + " ms; the engine left out " + juce::String (juce::roundToInt (leftOut * 1000.0))
+                               + " ms of them; " + juce::String (st.relocks) + " relocks, " + juce::String (st.fineTrims) + " fine trims)";
                // the readings in stretches without a correction, less each stretch's first four (the 150 ms the chase
                // waits after a jump, and its first readings after it); the last stretch of a second and a half or more
                const auto raw = chaseErrors != nullptr ? *chaseErrors : std::vector<double>();
@@ -1532,7 +1541,7 @@ private:
                    // within a quarter frame (10 ms at 25 fps), or not surely beyond it: two of the median's standard
                    // errors (the chase itself corrects only past four)
                    if (errors.empty())
-                       result = "it never held still for a second and a half: " + juce::String (stretches) + " stretches between corrections in six seconds";
+                       result = "it never held still for a second and a half: " + juce::String (stretches) + " stretches between corrections in six seconds" + card;
                    else if (std::abs (median) - 2.0 * medianSe > 10.0 || std::abs (at - expected) > 0.25)
                        result = "locked " + juce::String (median, 1) + " ms off (the sound card's blocks: " + juce::String (tonkori::audio::VirtualAudioDevice::lateBlocks().load())
                               + " a block late or more, the worst " + juce::String (tonkori::audio::VirtualAudioDevice::worstLateMs().load(), 1) + " ms; median of "
@@ -1546,7 +1555,7 @@ private:
                log ("  LTC chase: incoming " + juce::String (st.incoming - 3600.0, 3) + " s, error now " + juce::String (st.errorMs, 2) + " ms, median " + juce::String (median, 2)
                     + " ms (its standard error " + juce::String (medianSe, 2) + " ms) over " + juce::String ((int) errors.size()) + " readings held still, of "
                     + juce::String (stretches) + " stretches (" + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1))
-                    + "), relocks " + juce::String (st.relocks));
+                    + ")" + card);
                chaseErrors = nullptr;
                tonkori::audio::VirtualAudioDevice::wakesLateMs().store (0.0);
                {
@@ -3411,6 +3420,8 @@ private:
 
     te::Plugin::Ptr spacePlugin;
     std::shared_ptr<std::vector<double>> chaseErrors;
+    std::shared_ptr<double> ltcFed;               // the seconds of LTC the simulated card has given
+    double ltcStreamFrom = 0;                     // and the engine's own count when it began
 
     tonkori::ui::AppearancePage* appearancePage()
     {

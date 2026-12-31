@@ -15,12 +15,13 @@ namespace lateblockstest
         bool playing = false, starting = false;
         std::vector<std::pair<int, double>> jumps;  // blocks to wait, where to
         int startIn = -1;
-        std::function<double()> wall;
-        double position() override { const double since = wall() - heardAt; return heard + (playing && since >= 0 && since < 0.1 ? since : 0.0); }
+        int moved = 0;                              // how often it was moved while it played: each is heard
+        std::function<double()> wall, since;
+        double position() override { return heard + (playing ? since() : 0.0); }
         bool isPlaying() override { return playing || starting; }
         void play() override { starting = true; startIn = 2; }
         void stop() override { playing = starting = false; startIn = -1; }
-        void locate (double s) override { jumps.push_back ({ 2, s }); }
+        void locate (double s) override { jumps.push_back ({ 2, s }); if (playing) ++moved; }
         /** One block of n samples plays, and is heard. */
         void block (int n, double rate)
         {
@@ -39,9 +40,10 @@ namespace lateblockstest
         double rate = 48000.0;
         double stopAt = -1, stopFor = 0;    // no blocks at all for a while, and what was played in to it is lost
         double seconds = 14.0;
+        double nudgeAt = -1, nudge = 0;     // the transport is moved by hand
         int seed = 1;
     };
-    struct Heard { double median = 1.0, worst = 1.0; int moves = 0, lateBlocks = 0, stops = 0; bool played = false; };
+    struct Heard { double median = 1.0, worst = 1.0; int moves = 0, moved = 0, lateBlocks = 0, stops = 0; bool played = false; };
 
     inline Heard chase (te::Engine& engine, juce::PropertiesFile& props, const Card& card)
     {
@@ -56,6 +58,7 @@ namespace lateblockstest
         auto owned = std::make_unique<Player>();
         auto& player = *owned;
         player.wall = sync.clock;
+        player.since = [&sync] { return sync.sinceLastBlock(); };
         sync.setTransport (std::move (owned));
         ts::SyncController::Settings s;
         s.chase = ts::SyncController::Source::ltc;
@@ -72,7 +75,7 @@ namespace lateblockstest
         juce::Random rnd (card.seed);
         const double start = wall, period = card.block / card.rate;
         double due = start + period, wake = due, played = 0, nextTick = wall + 0.01, lost = 0;
-        bool wasPlaying = false;
+        bool wasPlaying = false, nudged = false;
         std::vector<double> errors;
         Heard h;
         while (wall < start + card.seconds)
@@ -82,6 +85,7 @@ namespace lateblockstest
                 wall = juce::jmax (wall, wake);
                 if (card.stopAt > 0 && wall - start > card.stopAt && lost == 0) { lost = card.stopFor; due += lost; wake = due; played += lost; continue; }
                 if (wall - due >= period) ++h.lateBlocks;
+                if (card.nudgeAt > 0 && wall - start > card.nudgeAt && ! nudged) { nudged = true; player.pos += card.nudge; player.moved = 0; }
                 enc.render (in.data(), card.block, 3610.0 + played);
                 player.block (card.block, card.rate);
                 sync.audioDeviceIOCallbackWithContext (ins, 1, outs, 2, card.block, context);
@@ -103,6 +107,7 @@ namespace lateblockstest
         }
         const auto st = sync.getStatus();
         h.moves = st.relocks + st.fineTrims;
+        h.moved = player.moved;
         h.played = player.playing && ! errors.empty();
         if (h.played)
         {
@@ -140,6 +145,19 @@ namespace lateblockstest
                 check (played && worst < 0.005, "LTC chase on a card whose blocks come up to 34 ms late and then back to back (up to " + juce::String (late) + " of them a block late or more): within 5 ms of the timecode, eight times of eight (the worst "
                                                     + each.joinIntoString (", ") + " ms)");
                 check (played && moves == 0, "  and it is not moved once for it, for each move is heard (the most in one go: " + juce::String (moves) + ")");
+            }
+            {
+                // moved by hand on such a card: a jump takes effect with the card's next block, whenever the thread comes to run it. Aimed
+                // by the wall clock it landed up to 34 ms from where it was sent, and was sent again (the build Mac, 31 Dec: 16 in six seconds)
+                double worst = 0; int moved = 0; bool played = true; juce::StringArray each;
+                for (int seed = 1; seed <= 12; ++seed)
+                {
+                    Card c; c.late = 0.034; c.seed = seed; c.nudgeAt = 6.0; c.nudge = seed % 2 == 0 ? 0.05 : -0.05;
+                    const auto h = chase (engine, p, c);
+                    played = played && h.played; worst = juce::jmax (worst, h.worst); moved = juce::jmax (moved, h.moved); each.add (juce::String (h.worst * 1000.0, 1) + "/" + juce::String (h.moved));
+                }
+                check (played && worst < 0.005 && moved <= 2, "LTC chase on the late card, and the transport moved by hand by 50 ms: back within 5 ms of the timecode in two moves at the most, twelve times of twelve (the worst in ms / moves: "
+                                                    + each.joinIntoString (", ") + ")");
             }
             {
                 Card c; c.late = 0.034; c.block = 1024; c.rate = 96000.0; c.seed = 3;

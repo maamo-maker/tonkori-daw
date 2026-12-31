@@ -19,9 +19,7 @@ struct SyncController::EditTransport : Chase::Transport
         if (auto* ctx = t.getCurrentPlaybackContext())
         {
             double p = ctx->getAudibleTimelineTime().inSeconds();
-            const double since = owner.now() - owner.lastCallbackAt.load (std::memory_order_relaxed);
-            if (t.isPlaying() && since >= 0.0 && since < 0.1) p += since;
-            return p;
+            return t.isPlaying() ? p + owner.sinceLastBlock() : p;
         }
         return t.getPosition().inSeconds();
     }
@@ -232,6 +230,14 @@ void SyncController::audioDeviceIOCallbackWithContext (const float* const* ins, 
 }
 
 //==============================================================================
+double SyncController::sinceLastBlock() const
+{
+    // chasing LTC, both are read as of the card's last block (see tick)
+    if (settings.chase == Source::ltc) return 0.0;
+    const double since = now() - lastCallbackAt.load (std::memory_order_relaxed);
+    return since >= 0.0 && since < longestQuiet ? since : 0.0;
+}
+
 void SyncController::tick (double t)
 {
     // the session's timecode can change at any time (Inspector, Session Info, an AAF import)
@@ -274,8 +280,20 @@ void SyncController::tick (double t)
 
     if (settings.chase != Source::off && transport != nullptr)
     {
-        // LTC and the transport both step with the card's blocks, and are compared by its time; MTC comes by the wall clock
-        chase.update (*transport, settings.chase == Source::ltc ? card.at (t) : t);
+        // LTC and the transport both step with the card's blocks, so they are compared as of the end of its last one, by its
+        // own time. That is also where a jump lands: a command takes effect with the next block, which begins there, however
+        // long the audio thread is in coming to run it. (Aimed at where the timecode was by the wall clock, a jump landed
+        // as far off as the thread was late, and was made again, and again.) MTC comes by the wall clock
+        bool judge = true;
+        double at = t;
+        if (settings.chase == Source::ltc)
+        {
+            const double quiet = t - lastCallbackAt.load (std::memory_order_relaxed);
+            const bool stopped = quiet > chase.settings.freewheelSeconds;      // then time goes on without it, and the chase stops
+            judge = stopped || quiet < longestQuiet;                            // a card that is only slow in coming: nothing has moved, neither the timecode nor the transport
+            at = stopped ? card.at (t) : card.end();
+        }
+        if (judge) chase.update (*transport, at);
         status.state = chase.state;
         status.incomingRunning = chase.incomingRunning;
         status.errorMs = chase.error * 1000.0;
