@@ -32,4 +32,12 @@ if [ -n "$found" ]; then
   echo "$found"
   exit 1
 fi
+# 24-bit pixels written into a picture by hand: a Mac gives 32 bits where juce::Image::RGB is asked for, and every pixel so
+# written is see-through (the Spectral Editor's window, empty on a Mac until 30 December). Image::ARGB and PixelARGB, or setPixelAt.
+found=$(grep -rnE "PixelRGB *\*|PixelRGB *>|pixelStride *== *3|\* *3 *\+ *[012] *\]" src --include=*.h --include=*.cpp --include=*.inc | grep -v "^src/vendor/" | grep -iE "PixelRGB|pixelStride" | grep -vE ":[0-9]+: *//")
+if [ -n "$found" ]; then
+  echo "24-bit pixels written by hand are see-through on a Mac (use juce::Image::ARGB with PixelARGB):"
+  echo "$found"
+  exit 1
+fi
 echo "check-mac-traps: none found"

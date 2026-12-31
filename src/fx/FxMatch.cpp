@@ -769,6 +769,7 @@ namespace tonkori::fx
                 }
 
                 // the spectra: each about its own mean between 100 Hz and 10 kHz, 60 dB from top to bottom
+                bool under = false;
                 auto drawSpectrum = [&] (const match::Spectrum& s, juce::Colour c, float thickness)
                 {
                     if (! s.valid()) return;
@@ -786,10 +787,20 @@ namespace tonkori::fx
                         const float y = juce::jlimit (upper.getY(), upper.getBottom(), upper.getCentreY() - (float) (db / 30.0) * upper.getHeight() * 0.5f);
                         if (! started) { path.startNewSubPath (x, y); started = true; } else path.lineTo (x, y);
                     }
+                    if (under && started)
+                    {
+                        auto fill = path; const float end = fill.getCurrentPosition().x;
+                        fill.lineTo (end, upper.getBottom()); fill.lineTo (upper.getX(), upper.getBottom()); fill.closeSubPath();
+                        g.setGradientFill (spectral::octaves (upper.getX(), upper.getRight(), 20.0, 20000.0, col::bg.darker (0.18f), 0.5f)); g.fillPath (fill);
+                    }
                     g.setColour (c);
                     g.strokePath (path, juce::PathStrokeType (thickness, juce::PathStrokeType::curved));
                 };
+                const auto ground = col::bg.darker (0.18f);
+                auto hues = [&] (float alpha) { return spectral::octaves (lower.getX(), lower.getRight(), 20.0, 20000.0, ground, alpha); };
+                under = spectral::inSpectra();                          // (what is under the source, in the colours of its pitches; the lines stay two inks, to be told apart)
                 drawSpectrum (source, col::textDim.withAlpha (0.85f), 1.2f);
+                under = false;
                 drawSpectrum (reference, col::accent, 1.6f);
 
                 g.setFont (tonkori::ui::font (10.5f));
@@ -798,6 +809,9 @@ namespace tonkori::fx
                 {
                     const float w = (float) text.length() * 6.0f + 22.0f;
                     auto a = legend.removeFromLeft (w);
+                    // (on a plate: a loud spectrum reaches up behind it)
+                    g.setColour (ground.withAlpha (0.82f));
+                    g.fillRoundedRectangle (a.withWidth (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 22.0f).expanded (3.0f, 1.0f), 2.0f);
                     g.setColour (c);
                     g.fillRect (a.getX(), a.getCentreY() - 0.5f, 12.0f, 1.6f);
                     g.setColour (col::textDim);
@@ -827,8 +841,7 @@ namespace tonkori::fx
                     }
                     auto fill = path;
                     fill.lineTo (lower.getRight(), yFor (0.0)); fill.lineTo (lower.getX(), yFor (0.0)); fill.closeSubPath();
-                    g.setColour (col::accent.withAlpha (0.13f));
-                    g.fillPath (fill);
+                    spectral::fillUnder (g, fill, hues (0.55f), col::accent.withAlpha (0.13f));
                     g.setColour (col::accent);
                     g.strokePath (path, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved));
                 }

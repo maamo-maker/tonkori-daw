@@ -510,7 +510,9 @@
     "The presets of Delay, Echo and Flanger are listed as Build 81 has them.",
     "The MIDI editor: Quantise to a value, Humanise and the grid's choices on the right-click of the notes; a Quantise button on its bar; grid values from 8 bars to 1/64 with triplets and dotted values.",
     "The MIDI editor: the Draw tool bears a pencil, on its button, as the pointer and in the right-click; the editor closes when its clip is deleted.",
-    "The MIDI editor's look: the rows of the black keys stand apart in every scheme, the row under the pointer is lit and its key named, notes have a body and light up as they sound."
+    "The MIDI editor's look: the rows of the black keys stand apart in every scheme, the row under the pointer is lit and its key named, notes have a body and light up as they sound.",
+    "The colours of the sound, in the Spectral Editor, the plug-ins and the meters as on the waveforms: what each colour is stands under View, where Frequency colours and Pitch colours were both described wrongly until now.",
+    "New pictures of the Spectral Editor, which were empty, and of the plug-ins whose windows were made easier to read or have the colours now."
    ]
   },
   {
