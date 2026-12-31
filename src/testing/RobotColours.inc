@@ -50,6 +50,14 @@
                 const double a = regionAt (i, 0.25), b = regionAt (i, 0.75), wantA = i == 1 ? high : low, wantB = i == 1 ? low : high;
                 if (std::abs (a - wantA) > 0.6 || std::abs (b - wantB) > 0.6) wrong << names[i] << ": regions " << juce::String (a, 1) << " and " << juce::String (b, 1) << ", not " << juce::String (wantA, 0) << " and " << juce::String (wantB, 0) << (clipAt (i) != nullptr && clipAt (i)->usesTimeStretchedProxy() ? " (from the file made for it)" : "") << (clipAt (i) != nullptr ? " drawn from " + clipAt (i)->getPlaybackFile().getFile().getFileName() + (clipAt (i)->getPlaybackFile().getFile().existsAsFile() ? "" : ", which is not there") : juce::String()) << "; ";
             }
+            if (wrong.isNotEmpty())
+            {
+                auto canvases = allById ("arrange.canvas");
+                auto* c = clipAt (0);
+                if (c != nullptr && ! canvases.isEmpty())
+                    wrong << "(the first clip at " << canvases.getFirst()->getLocalArea (nullptr, mc.arrange->getScreenBoundsOfClip (*c)).toString() << " of " << canvases.getFirst()->getLocalBounds().toString()
+                          << ", scrolled down " << mc.view->scrollY << ", " << tracks().size() << " tracks)";
+            }
             return wrong;
         }, 2500);
     S ("Colours of the sound: View > Waveform Colours takes them out of the spectra, and puts them back", [this] { mc.setSpectraColours (false); },
