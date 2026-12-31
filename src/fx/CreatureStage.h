@@ -81,7 +81,7 @@ namespace tonkori::fx::creature
             const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
             while (juce::Time::getMillisecondCounter() < until)
             {
-                if (pictureReady()) { shownKey = Kind::key (pose); repaint(); return true; }
+                if (pictureReady()) { showNewest(); repaint(); return true; }
                 if (! moving) patient = true;
                 notify(); juce::Thread::sleep (4);
             }
@@ -121,7 +121,7 @@ namespace tonkori::fx::creature
         {
             const auto px = (float) g.getInternalContext().getPhysicalPixelScaleFactor();
             if (std::abs (px - pixelScale) > 0.01f) { pixelScale = px; juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Stage> (this)] { if (safe != nullptr) safe->ask(); }); }
-            std::shared_ptr<const Water> under; { const std::lock_guard<std::mutex> l (lock); under = water; }
+            const auto under = lastWater;
             g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
             if (under != nullptr) g.drawImageTransformed (under->image, juce::AffineTransform::scale (1.0f / under->scale)); else g.fillAll (col::bg.darker (0.3f));
             auto f = frameShown();
@@ -265,8 +265,6 @@ namespace tonkori::fx::creature
         template <typename Fn> void set (const char* id, Fn&& to) { if (auto* p = proc.apvts.getParameter (id)) { const float v = to (*p); p->beginChangeGesture(); p->setValueNotifyingHost (v); p->endChangeGesture(); } }
         std::shared_ptr<Frame> frameShown() const
         {
-            const std::lock_guard<std::mutex> l (lock);
-            if (auto it = frames.find (shownKey); it != frames.end()) last = it->second; else if (last == nullptr && ! frames.empty()) last = frames.begin()->second;
             if (last != nullptr) last->moved = carried;
             return last;
         }
@@ -296,7 +294,7 @@ namespace tonkori::fx::creature
         std::shared_ptr<const Water> water;                                     // guarded by lock, as the next three are
         std::map<std::uint64_t, std::shared_ptr<Frame>> frames; std::vector<std::uint64_t> madeInOrder;
         Ask wanted;
-        mutable std::shared_ptr<Frame> last;                                    // the message thread's: what is shown while the next is drawn
+        std::shared_ptr<Frame> last; std::shared_ptr<const Water> lastWater;     // the message thread's, taken up in showNewest() and nowhere else: so two paintings of one moment are the same
         std::atomic<int> posesMade { 0 }, watersMade { 0 };
         std::atomic<bool> stop { false }, putDown { false }, turnedAway { false }, patient { false };  // putDown: leave the fine work, something is needed at once; turnedAway: the water too, it is another one now; patient: nothing has moved for a moment
         int serial = 0, waterShown = 0, frameShownId = 0; std::uint64_t shownKey = 0, keyAsked = 0; float pixelScale = 2.0f;
@@ -428,6 +426,7 @@ namespace tonkori::fx::creature
                 // (while poses are asked for faster than they are drawn, the one drawn last is shown)
                 const auto key = Kind::key (pose), to = frames.count (key) != 0 ? key : (madeInOrder.empty() ? shownKey : madeInOrder.back()); shownKey = to;
                 const int w = water != nullptr ? water->id : 0, f = frames.count (to) != 0 ? frames[to]->id : 0; changed = w != waterShown; moved = f != frameShownId; waterShown = w; frameShownId = f;
+                lastWater = water; if (auto it = frames.find (to); it != frames.end()) last = it->second;
             }
             if (changed) repaint(); else if (moved) repaint (animalArea());
         }

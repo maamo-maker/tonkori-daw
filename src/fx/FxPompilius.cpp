@@ -79,7 +79,7 @@ namespace tonkori::fx
                 const double ratio = v ("ratio"); c.ratio = std::abs (ratio - 1.333) < 0.0006 ? 4.0 / 3.0 : ratio;                 // (at 4 : 3 it is a fourth exactly)
                 c.chambers = juce::roundToInt (v ("chambers")); c.first = 1.0 / (440.0 * std::exp2 ((v ("first") - 69.0) / 12.0));
                 c.ring = v ("ring"); c.pearl = v ("pearl") * 0.01; c.liquid = v ("liquid") * 0.01; c.tube = v ("tube"); c.depth = v ("depth");
-                c.drift = v ("drift") * 0.01; c.wind = v ("wind") * 0.01; c.tilt = v ("tilt") * 0.01; c.hood = v ("hood") * 0.01;
+                c.drift = v ("drift") * 0.01; c.wind = v ("wind") * 0.01; c.tilt = std::abs (v ("tilt")) < 0.05f ? 0.0 : v ("tilt") * 0.01; c.hood = v ("hood") * 0.01;
                 c.room = v ("room") * 0.01; c.body = v ("body") * 0.01; c.crush = v ("crush"); c.grow = v ("grow");
                 const int when = juce::jlimit (0, 5, juce::roundToInt (v ("when"))); const double round = when >= 1 && when <= 4 ? bar * (double) (1 << (when - 1)) : 0.0;
                 if (const bool p = v ("now") > 0.5f; p != pressed) { pressed = p; engine.implode(); }
