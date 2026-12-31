@@ -110,12 +110,13 @@ namespace frequencycolourtest
 
         // ===== a level's history: a low note, then a high one, then nothing
         {
-            double now = 1.0; fx::DynMeters::Snapshot s; s.in = s.out = -10.0f; fx::HistoryView h ([&] { return s; }, [&] { return now; }); h.setSize (480, 120); h.addToDesktop (0); h.setVisible (true); auto run = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
-            run (1500); now = 5.0; run (1500); now = -1.0; run (1000);
+            double now = 1.0; int ticks = 0; fx::DynMeters::Snapshot s; s.in = s.out = -10.0f; fx::HistoryView h ([&] { ++ticks; return s; }, [&] { return now; }); h.setSize (480, 120); h.addToDesktop (0); h.setVisible (true); // (so many moments of it, however long the machine takes: a busy Mac drew a third of what was asked for in a second)
+            auto run = [&] (int moments) { const int to = ticks + moments; for (const auto end = juce::Time::getMillisecondCounter() + 30000; ticks < to && juce::Time::getMillisecondCounter() < end;) juce::MessageManager::getInstance()->runDispatchLoopUntil (20); };
+            run (45); now = 5.0; run (45); now = -1.0; run (30);
             const auto on = shot (h, true), off = shot (h, false); const auto k = columns (on, off, h.getLocalBounds()); int low = 0, high = 0; bool order = true; for (auto& [x, v] : k.at) { if (std::abs (v - 1.0) < 0.4) { ++low; order = order && high == 0; } else if (std::abs (v - 5.0) < 0.4) ++high; }
             const bool quiet = k.at.empty() || k.at.back().first < 470;
             // what is taken away, in Dynamics: a red edge under a dimmed part, and none where nothing is
-            s.gr = -10.0f; run (700); int red = 0; { const auto im = shot (h, true); for (int x = 474; x < 479; ++x) for (int y = 50; y < 70; ++y) { const auto c = im.getPixelAt (x, y); red += c.getSaturation() > 0.5f && c.getBrightness() > 0.5f; } }
+            s.gr = -10.0f; run (20); int red = 0; { const auto im = shot (h, true); for (int x = 474; x < 479; ++x) for (int y = 50; y < 70; ++y) { const auto c = im.getPixelAt (x, y); red += c.getSaturation() > 0.5f && c.getBrightness() > 0.5f; } }
             check (red >= 4, "Frequency colours: over them, gain reduction has a red edge, where there is some (" + juce::String (red) + " pixels at 10 of 20 dB)");
             check (low > 4 && high > 4 && order && quiet, "Frequency colours: a level's history keeps each moment's own (" + juce::String (low) + " columns of the low note, then " + juce::String (high) + " of the high one, and none for silence)");
         }

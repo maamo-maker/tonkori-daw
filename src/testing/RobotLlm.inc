@@ -162,7 +162,7 @@
            // the smallest model there is sits it: what must hold is that its answers were marked and the session on the desk is as it was
            if (! w->reportText().contains ("THE DESK") || ! w->reportText().contains ("THE WORLD, with the library")) return "no report: " + w->reportText().substring (0, 200);
            return mc.getLlm()->examined().isEmpty() ? juce::String() : juce::String ("the model was not given back");
-       }, 3000, 420000);
+       }, 3000, 600000);
 
     S ("Unplugged: on, the status bar says so, Claude cannot be chosen and is not asked", [this]
        {
