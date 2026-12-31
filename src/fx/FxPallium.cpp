@@ -1,6 +1,7 @@
 #include "Fx64.h"
 #include "FxProcessors.h"
 #include "PalliumDsp.h"
+#include "PalliumPanel.h"
 
 /*  Pallium (a Tonkori original): a vampire squid. The sound turned inside out, and the lights it leaves. The DSP is
     PalliumDsp.h; this is the processor: its controls, and the song's beats for the flashes and the snow. Its window is the
@@ -21,6 +22,7 @@ namespace tonkori::fx
             {
                 Info i { "fx.pallium", "Pallium", "Creative & Multi-FX", "Tonkori original",
                          "A vampire squid: the sound turned inside out, and what has ended goes on glowing" };
+                i.width = pallium3d::Panel::width; i.height = pallium3d::Panel::height;
                 return i;
             }
 
@@ -94,10 +96,18 @@ namespace tonkori::fx
                     for (int k = 0; k < chans; ++k) at[(size_t) k] = io.getWritePointer (k, s);
                     engine.process (at.data(), chans, len);
                 }
+                // for the window: how it is, and the loudest since it last looked
+                const auto s = engine.state(); constexpr auto plain = std::memory_order_relaxed;
+                for (size_t k = 0; k < 8; ++k) live.lights[k].store ((float) s.lights[k], plain);
+                live.glow.store ((float) s.glow, plain); live.turn.store ((float) s.turn, plain); live.gathered.store ((float) s.gathered, plain); live.falling.store ((float) s.falling, plain); live.hits.store (s.hits, plain);
+                double top = 0.0; for (int k = 0; k < chans; ++k) top = juce::jmax (top, io.getMagnitude (k, 0, n));
+                if (const auto loud = (float) top; loud > live.peak.load (plain)) live.peak.store (loud, plain);
             }
 
-            std::unique_ptr<juce::Component> createPanel() override { return std::make_unique<juce::Component>(); }
+            std::unique_ptr<juce::Component> createPanel() override { return std::make_unique<pallium3d::Panel> (*this, live); }
             pa::State now() const { return engine.state(); }
+
+            pallium3d::Live live;
 
         private:
             pa::Engine engine;
