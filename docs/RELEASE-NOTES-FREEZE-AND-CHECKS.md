@@ -12,7 +12,7 @@ The colours of the sound (`docs/RELEASE-NOTES-FREQUENCY-COLOURS.md`) and the Spe
 | The colour tests of a level's history | They waited so many seconds, and a slow Mac drew too little in them: main's own run of 31 December failed on it (Dynamics, in Paper). They count what is drawn | 255 |
 | The transport walk-through | It took a slow start for a start in the wrong place. The place is read from the engine, and the delay is told by itself | the transport robot |
 | The colours' walk-through in the File menu's session | Its clips were on a track below the window. The track is brought into view | the File menu robot |
-| Import OMF, and the local AI's exam | A slow Mac was not done when they were looked at. They are looked at again until they are, up to a limit | the File menu and AI robots |
+| The local AI's exam | A slow Mac was not done when it was looked at. It is looked at again until it is, up to ten minutes | the AI robot |
 
 ## Deferred
 
