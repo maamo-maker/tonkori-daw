@@ -82,11 +82,13 @@ namespace tonkori::fx::milnesium
         {
             rate = r; chans = juce::jlimit (1, 64, channels);
             n = 4096 * juce::jmax (1, juce::nextPowerOfTwo (juce::roundToInt (rate / 48000.0)));
-            hop = n / 4; bins = n / 2 + 1;
+            hop = n / 4; lead = hop / 4; bins = n / 2 + 1;
             fft = std::make_unique<acoustics::Fft> (n);
             window.resize ((size_t) n);
             for (int i = 0; i < n; ++i) window[(size_t) i] = 0.5 - 0.5 * std::cos (2.0 * acoustics::pi * i / n);
-            frameIn.assign ((size_t) n, 0.0); frameOut.assign ((size_t) n, 0.0);
+            taper.assign ((size_t) n, 0.0);
+            for (int j = 0; j < n; ++j) { for (int m = 0; m * hop + j < n; ++m) taper[(size_t) j] += window[(size_t) (m * hop + j)] * window[(size_t) (m * hop + j)]; taper[(size_t) j] /= 1.5; }
+            frameIn.assign ((size_t) n, 0.0);
             shaped.assign ((size_t) bins, {}); power.assign ((size_t) bins, 0.0);
 
             // the memory: 20 s of sleep and the longest stride behind it (less with very many channels: 96 MB at most)
@@ -116,7 +118,8 @@ namespace tonkori::fx::milnesium
             hit = {}; seed = 0x7A4D696C6E657369ull; budget = exponential(); hits = 0;
         }
 
-        int latency() const noexcept { return n; }
+        /** A frame, and the time its work is spread over. */
+        int latency() const noexcept { return n + lead; }
         double memorySeconds() const noexcept { return (double) (cap - reach) / rate; }
         /** The share of a round a leg is in the air. */
         double swingShare (double roundSeconds) const noexcept { return juce::jmin (0.5, swing / juce::jmax (1.0e-6, roundSeconds)); }
@@ -191,15 +194,19 @@ namespace tonkori::fx::milnesium
                 // ===== the frames
                 if (reading)
                 {
-                    if (sinceStart % hop == 0)
+                    const int into = (int) (sinceStart % hop);
+                    if (into == 0 && sinceStart > 0) finish (body);
+                    if (into == hop - lead)
                     {
-                        const auto at = (std::int64_t) std::llround (place);
+                        // the frame that begins `lead` samples from now: its place then, and its work spread over the time till then
                         const bool rests = ! needed;
-                        if (rests && settled == 0) { place = (double) at; plain = at; }        // from here the place is a whole sample, and stays one
-                        const bool open = ctl.shield > 0.0 && pace > 0.5 && onsetIn (at + n / 8, at + 5 * n / 8);
-                        frame (body, at, kept(), rests ? 1.0 / (double) juce::jmax (1, settleHops - 4 - settled) : 0.0, open ? 0.9 * ctl.shield : 0.0, true);
+                        if (rests && settled == 0) { place = (double) std::llround (place); plain = (std::int64_t) place; }       // from here the place is a whole sample, and stays one
+                        const auto from = juce::jmin (presentPlace() + lead, (std::int64_t) std::llround (place + pace * lead));
+                        const bool open = ctl.shield > 0.0 && pace > 0.5 && onsetIn (from + n / 8, from + 5 * n / 8);
+                        start (body, from, kept(), rests ? 1.0 / (double) juce::jmax (1, settleHops - 5 - settled) : 0.0, open ? 0.9 * ctl.shield : 0.0, true, lead);
                         if (rests) ++settled;
                     }
+                    work (body);
                     ++sinceStart;
                 }
                 walk (wants, perSample, inAir, roundS);
@@ -240,17 +247,23 @@ namespace tonkori::fx::milnesium
             std::int64_t place = never;
             int peaks = 0;
             double whole = 0.0, makeup = 1.0;
-            bool begins = true;
+            bool begins = true, first = false;                      // its first frame is not turned; its first follows the memory itself
+            std::int64_t firstPlace = never;
+            std::vector<std::vector<double>> next;                  // the frame being made, per channel
+
+            /** The making of a frame, a piece at a time. */
+            struct Work { enum Stage { idle, out0, earlier, later, turn, back, ready } stage = idle; int c = 0, wait = 0, gap = 1; std::int64_t from = 0; double keep = 1.0, home = 0.0, least = 0.0; bool glides = false; } job;
 
             void prepare (int channels, int bins, int n)
             {
                 for (auto* s : { &before, &after, &out }) s->assign ((size_t) channels, std::vector<cd> ((size_t) bins));
                 ola.assign ((size_t) channels, std::vector<double> ((size_t) n, 0.0));
+                next.assign ((size_t) channels, std::vector<double> ((size_t) n, 0.0));
                 gain.assign ((size_t) bins, 1.0);
                 strength.assign ((size_t) bins, 0.0); crest.assign ((size_t) bins, 0.0); peak.assign ((size_t) bins, 0); edge.assign ((size_t) bins + 1, 0); order.assign ((size_t) bins, 0);
             }
             void silence() { for (auto& o : ola) std::fill (o.begin(), o.end(), 0.0); begin(); }
-            void begin() { place = never; begins = true; peaks = 0; makeup = 1.0; std::fill (gain.begin(), gain.end(), 1.0); }
+            void begin() { place = never; begins = true; first = false; job = {}; peaks = 0; makeup = 1.0; std::fill (gain.begin(), gain.end(), 1.0); }
         };
         struct Leg
         {
@@ -264,13 +277,13 @@ namespace tonkori::fx::milnesium
         struct Hit { int at = 0, length = 0, edge = 1; int side = 2; bool hole = false, backwards = false; std::int64_t from = 0; };
 
         static constexpr std::int64_t never = std::numeric_limits<std::int64_t>::min();
-        static constexpr int settleHops = 13;           // nine to turn the partials home, and four until only such frames are heard
+        static constexpr int settleHops = 14;           // nine to turn the partials home, and five until only such frames are heard
 
         Controls ctl;
         double rate = 48000.0;
-        int chans = 2, n = 4096, hop = 1024, bins = 2049;
+        int chans = 2, n = 4096, hop = 1024, lead = 256, bins = 2049;
         std::unique_ptr<acoustics::Fft> fft;
-        std::vector<double> window, frameIn, frameOut, power, sum;
+        std::vector<double> window, taper, frameIn, power, sum;
         std::vector<cd> shaped;
 
         std::vector<std::vector<double>> memory, lately;
@@ -368,20 +381,21 @@ namespace tonkori::fx::milnesium
             plain = presentPlace(); plainGain = 0.0;
         }
 
-        /** The reader takes over from the memory without a seam: the frames that would have begun before are the memory
-            itself through their windows, and the first of its own is not turned. */
+        /** The reader takes over from the memory without a seam: the frames that would have begun before now, and the one that
+            begins now, are the memory itself through their windows. The first of its own comes a quarter of a frame later. */
         void startReading()
         {
             reading = true; sinceStart = 0; settled = 0;
             place = (double) plain;
             body.silence();
+            body.begins = false; body.first = true; body.firstPlace = plain;
             for (int c = 0; c < chans; ++c)
-                for (int j = 0; j < 3 * hop; ++j)
-                {
-                    double w = 0.0;
-                    for (int m = 1; m * hop + j < n; ++m) w += window[(size_t) (m * hop + j)] * window[(size_t) (m * hop + j)];
-                    body.ola[(size_t) c][(size_t) ((tick + j) & (n - 1))] = w / 1.5 * at (c, plain + j);
-                }
+            {
+                const auto& m = memory[(size_t) c]; auto& o = body.ola[(size_t) c];
+                std::int64_t k = plain; int j = 0;
+                for (; j < n && k < 0; ++j, ++k) {}
+                for (auto slot = (size_t) (j < n ? k % cap : 0); j < n && k < written; ++j, ++k) { o[(size_t) ((tick + j) & (n - 1))] = taper[(size_t) j] * m[slot]; if (++slot == (size_t) cap) slot = 0; }
+            }
         }
 
         /** How many partials there is water for. */
@@ -402,14 +416,73 @@ namespace tonkori::fx::milnesium
             fft->forward (frameIn.data(), out.data());
         }
 
-        /** Reads the two frames for a place, finds the peaks in the later one and orders them. */
-        void analyse (Reader& r, std::int64_t from)
+        /** A frame to be made: the place's own, its partials turned on from where the last frame left them. `home` takes that
+            share of the turn away, until they are the memory's own; `least` is kept of every partial. Its work (two
+            transforms a channel in, one out, and the peaks) is done a piece at a time over the next `over` samples. */
+        void start (Reader& r, std::int64_t from, double keep, double home, double least, bool glides, int over)
         {
-            if (r.place == from) return;
-            if (r.place != never && from - hop == r.place) std::swap (r.before, r.after);
-            else for (int c = 0; c < chans; ++c) transform (c, from - hop, r.before[(size_t) c]);
-            for (int c = 0; c < chans; ++c) transform (c, from, r.after[(size_t) c]);
-            r.place = from;
+            using W = typename Reader::Work;
+            auto& j = r.job;
+            j = {}; j.from = from; j.keep = keep; j.home = home; j.least = least; j.glides = glides;
+            j.stage = r.first ? W::out0 : W::earlier;
+            if (! r.first) arrive (r);
+            const int pieces = (r.first ? chans : 0) + (j.stage == W::turn ? 0 : 2 * chans) + 1 + chans;
+            j.gap = juce::jmax (1, over / (pieces + 1)); j.wait = 1;
+        }
+        /** At the frames in: none to read if the place has not moved; one if it has moved by just a quarter of a frame. */
+        void arrive (Reader& r) noexcept
+        {
+            using W = typename Reader::Work;
+            auto& j = r.job; j.c = 0;
+            if (r.place == j.from) j.stage = W::turn;
+            else if (r.place != never && j.from - hop == r.place) { std::swap (r.before, r.after); j.stage = W::later; }
+            else j.stage = W::earlier;
+        }
+        void work (Reader& r) { if (r.job.stage != Reader::Work::idle && r.job.stage != Reader::Work::ready && --r.job.wait <= 0) { piece (r); r.job.wait = r.job.gap; } }
+        void piece (Reader& r)
+        {
+            using W = typename Reader::Work;
+            auto& j = r.job; const auto c = (size_t) j.c;
+            switch (j.stage)
+            {
+                case W::out0:    transform (j.c, r.firstPlace, r.out[c]); if (++j.c == chans) { r.first = false; arrive (r); } break;
+                case W::earlier: transform (j.c, j.from - hop, r.before[c]); if (++j.c == chans) { j.c = 0; j.stage = W::later; } break;
+                case W::later:   transform (j.c, j.from, r.after[c]); if (++j.c == chans) { j.c = 0; j.stage = W::turn; } break;
+                case W::turn:    analyse (r); turn (r); j.stage = W::back; break;
+                case W::back:
+                {
+                    const auto* o = r.out[c].data(); auto* to = r.next[c].data();
+                    for (int b = 0; b < bins; ++b) shaped[(size_t) b] = o[b] * r.gain[(size_t) b];
+                    fft->inverse (shaped.data(), to);
+                    const double k = r.makeup / 1.5;
+                    for (int i = 0; i < n; ++i) to[i] *= k * window[(size_t) i];
+                    if (++j.c == chans) j.stage = W::ready;
+                    break;
+                }
+                case W::ready: case W::idle: break;
+            }
+        }
+        /** The frame begins at the sample now being played: what is left of its work, and it is added. */
+        void finish (Reader& r)
+        {
+            using W = typename Reader::Work;
+            if (r.job.stage == W::idle) return;
+            while (r.job.stage != W::ready) piece (r);
+            const int slot = (int) (tick & (n - 1));
+            for (int c = 0; c < chans; ++c)
+            {
+                const auto* f = r.next[(size_t) c].data(); auto* o = r.ola[(size_t) c].data();
+                for (int i = 0; i < n - slot; ++i) o[slot + i] += f[i];
+                for (int i = n - slot; i < n; ++i) o[i - (n - slot)] += f[i];
+            }
+            r.job.stage = W::idle;
+        }
+
+        /** Finds the peaks in the later frame and orders them. */
+        void analyse (Reader& r)
+        {
+            if (r.place == r.job.from) return;
+            r.place = r.job.from;
 
             std::fill (power.begin(), power.end(), 0.0);
             for (int c = 0; c < chans; ++c) { const auto* a = r.after[(size_t) c].data(); for (int b = 0; b < bins; ++b) power[(size_t) b] += std::norm (a[b]); }
@@ -449,12 +522,9 @@ namespace tonkori::fx::milnesium
             });
         }
 
-        /** One frame out, starting at the sample now being played: the place's own, its partials turned on from where the last
-            frame left them. `home` takes that share of the turn away, until they
-            are the memory's own; `least` is kept of every partial. */
-        void frame (Reader& r, std::int64_t from, double keep, double home, double least, bool glides)
+        void turn (Reader& r)
         {
-            analyse (r, from);
+            const double keep = r.job.keep, home = r.job.home, least = r.job.least; const bool glides = r.job.glides;
             if (r.begins || r.peaks == 0) for (int c = 0; c < chans; ++c) r.out[(size_t) c] = r.after[(size_t) c];
             else
                 for (int k = 0; k < r.peaks; ++k)
@@ -487,16 +557,6 @@ namespace tonkori::fx::milnesium
             r.makeup = glides && ! r.begins ? r.makeup + (lift - r.makeup) * 0.4 : (glides ? 1.0 : lift);
             if (std::abs (r.makeup - lift) < 1.0e-9) r.makeup = lift;
 
-            const int slot = (int) (tick & (n - 1));
-            for (int c = 0; c < chans; ++c)
-            {
-                const auto* o = r.out[(size_t) c].data();
-                for (int b = 0; b < bins; ++b) shaped[(size_t) b] = o[b] * r.gain[(size_t) b];
-                fft->inverse (shaped.data(), frameOut.data());
-                auto* sumTo = r.ola[(size_t) c].data();
-                const double k = r.makeup / 1.5;
-                for (int i = 0; i < n; ++i) sumTo[(slot + i) & (n - 1)] += k * window[(size_t) i] * frameOut[(size_t) i];
-            }
             r.begins = false;
         }
 
@@ -539,18 +599,23 @@ namespace tonkori::fx::milnesium
                 l.inAir = air;
                 if (l.lifts) { l.lift -= l.liftStep; if (l.lift <= 0.0) { l.lifts = false; l.lift = 0.0; } }
 
-                if (((tick + (std::int64_t) k * hop / legs) % hop) != 0) continue;
-                if (l.catches)
+                const int into = (int) ((tick + (std::int64_t) k * hop / legs) % hop), over = hop / legs;           // each leg's work at a time of its own
+                if (into == over) finish (l.sound);
+                if (into == 0)
                 {
-                    // where the foot goes: the rear foot's next place is where the one before it stood. Four places along the stride, the right side's halfway between the left's
-                    double u = (double) (3 - pair) * 0.25 + (double) side * 0.125 + (double) (l.rounds & 3) * 0.25;
-                    u -= std::floor (u);
-                    const auto from = (std::int64_t) std::llround (place - juce::jlimit (0.0, longestStride, ctl.strideMs * 0.001) * rate * (1.0 - u));
-                    l.sound.begin();
-                    frame (l.sound, from, kept(), 0.0, 0.0, false);
-                    ++l.rounds; l.catches = false; l.ready = true; l.there = true;
+                    if (l.catches)
+                    {
+                        // where the foot goes: the rear foot's next place is where the one before it stood. Four places along the stride, the right side's halfway between the left's
+                        double u = (double) (3 - pair) * 0.25 + (double) side * 0.125 + (double) (l.rounds & 3) * 0.25;
+                        u -= std::floor (u);
+                        const auto from = (std::int64_t) std::llround (place - juce::jlimit (0.0, longestStride, ctl.strideMs * 0.001) * rate * (1.0 - u));
+                        l.sound.begin();
+                        start (l.sound, from, kept(), 0.0, 0.0, false, over);
+                        ++l.rounds; l.catches = false; l.ready = true; l.there = true;
+                    }
+                    else if (l.there) start (l.sound, l.sound.place, kept(), 0.0, 0.0, false, over);
                 }
-                else if (l.there) frame (l.sound, l.sound.place, kept(), 0.0, 0.0, false);
+                work (l.sound);
             }
         }
         void land (Leg& l, double roundS, double inAir)

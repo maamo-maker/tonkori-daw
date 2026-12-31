@@ -25,6 +25,7 @@ namespace milnesiumtest
     static constexpr double rate = 48000.0;
 
     inline std::unique_ptr<fx::Processor> make() { return fx::create ("fx.milnesium"); }
+    inline double eased (double x) { return x * x * (3.0 - 2.0 * x); }
     inline double db (double ratio) { return 20.0 * std::log10 (juce::jmax (1.0e-30, ratio)); }
 
     /** A song's position, moved on by whoever runs the blocks. */
@@ -449,17 +450,23 @@ namespace milnesiumtest
 
         // ===== it walks over what it heard: with a long stride the feet find different notes
         {
-            auto in = notes (10.0);
+            // notes a third apart, so a short footfall of one is not taken for its neighbour
+            auto hz = [] (int k) { return 300.0 * std::pow (2.0, (double) k / 4.0); };
+            juce::AudioBuffer<double> in (2, (int) (10.0 * rate));
+            for (int i = 0; i < in.getNumSamples(); ++i)
+            {
+                const double t = i / rate; const int k = juce::jmin (18, (int) (t / 0.25)); const double u = std::fmod (t, 0.25), v = 0.4 * std::sin (2.0 * fd::pi * hz (k) * u) * eased (juce::jlimit (0.0, 1.0, juce::jmin (u, 0.25 - u) / 0.010));
+                in.setSample (0, i, v); in.setSample (1, i, v);
+            }
             auto p = make();
             setP (*p, "dry", 60.0f); setP (*p, "steps", 1.0f); setP (*p, "pace", 3.0f); setP (*p, "ground", 30.0f); setP (*p, "stride", 2000.0f); setP (*p, "partials", 100.0f);
             auto out = play (*p, in, { { 2.6, [&] { setP (*p, "water", 5.0f); } } });
             std::set<int> found;
             for (double t = 5.0; t < 9.8; t += 1.0 / 12.0)          // every note heard in each twelfth of a second, not only the loudest: two feet land together
             {
-                const int top = noteAt (out, t, t + 0.12, 0, 39);
-                if (top < 0) continue;
-                const double level = tone (out, 0, t, t + 0.12, noteHz (top));
-                for (int k = 0; k < 40; ++k) if (std::abs (k - top) != 1 && tone (out, 0, t, t + 0.12, noteHz (k)) > level * 0.5) found.insert (k);
+                double top = 0.0; std::array<double, 19> level {};
+                for (int k = 0; k < 19; ++k) top = juce::jmax (top, level[(size_t) k] = tone (out, 0, t, t + 0.12, hz (k)));
+                for (int k = 0; k < 19; ++k) if (top > 0.01 && level[(size_t) k] > top * 0.4) found.insert (k);
             }
             int last = found.empty() ? -1 : *found.rbegin(), first = found.empty() ? -1 : *found.begin();
             check (found.size() >= 6 && last <= 10 && first >= 1, "Milnesium: with a stride of 2 s the feet find " + juce::String ((int) found.size()) + " of the notes it had just heard (from note " + juce::String (first) + " to " + juce::String (last) + "), and none that came after");
@@ -645,7 +652,8 @@ namespace milnesiumtest
             check (peakOf (out, 0, 0.0, 4.0) == 0.0 && peakOf (out, 1, 0.0, 4.0) == 0.0, "Milnesium: silence in, silence out, with every part on");
         }
 
-        // ===== every control thrown end to end while drums play with every part on
+        // ===== every control thrown end to end while drums play with every part on. (Present at 30 % over what is held, and the
+        //       lift that makes up for the partials gone, can add 4.6 dB between them: 6 dB is over that, and under a runaway)
         {
             juce::StringArray bad; double most = 0.0; int moved = 0;
             auto in = drums (4.0, 170.0, 0.6);
@@ -664,7 +672,7 @@ namespace milnesiumtest
                 const double peak = finite ? juce::jmax (peakOf (out, 0, 0.0, 4.0), peakOf (out, 1, 0.0, 4.0)) : 1.0e9;
                 most = juce::jmax (most, peak);
                 if (! finite) bad.add (juce::String (id) + " (not finite)");
-                else if (peak > top * 1.6) bad.add (juce::String (id) + " (" + juce::String (db (peak / top), 1) + " dB over)");
+                else if (peak > top * 2.0) bad.add (juce::String (id) + " (" + juce::String (db (peak / top), 1) + " dB over)");
             }
             check (bad.isEmpty() && moved == 14, "Milnesium: each of " + juce::String (moved) + " controls thrown end to end, again and again, on drums with every part on: finite, and the loudest sample is " + juce::String (db (most / top), 1) + " dB from the drums' own"
                        + (bad.isEmpty() ? juce::String() : " (not: " + bad.joinIntoString (", ") + ")"));
