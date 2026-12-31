@@ -131,8 +131,8 @@ namespace tonkori::fx::pompilius
                     }
                 }
                 const double want = q.hood * std::min (1.0, loud * 12.0); if (pair == 0) hoodTo = want;
-                // (falling together it is loud, but never louder than the loudest that came in)
-                if (held > 0.0 && top > 0.0) { const double bound = top; for (int side = 0; side < sides; ++side) for (int i = 0; i < len; ++i) { double& v = out[(size_t) side][(size_t) i]; v += (bound * std::tanh (v / bound) - v) * held; } }
+                // (falling together it is loud, the most at the very end, but never louder than the loudest that came in)
+                if (held > 0.0 && top > 0.0) { const double bound = top * closing; for (int side = 0; side < sides; ++side) for (int i = 0; i < len; ++i) { double& v = out[(size_t) side][(size_t) i]; v += (bound * std::tanh (v / bound) - v) * held; } }
                 for (int side = 0; side < sides; ++side) { double* to = io[pair + side]; for (int i = 0; i < len; ++i) to[i] = to[i] * (dry0 + (dry1 - dry0) * i / len) + out[(size_t) side][(size_t) i] * (wet0 + (wet1 - wet0) * i / len); }
             }
             now += len;
@@ -152,7 +152,7 @@ namespace tonkori::fx::pompilius
         };
         struct Shell { std::array<Chamber, most> c; double env = 0.0, top = 0.0; };          // env: how loud what comes in is; top: the loudest it has been lately
         std::vector<Shell> shells; const double* table = nullptr; double rate = 48000.0, limit = longest; int chans = 2, count = 0; Controls q; bool fresh = true, crushed = false;
-        double liquid = 0.0, squeezed = 1.0, bob = 0.0, hood = 0.0, hoodTo = 0.0, collapse = 0.0, growth = 1.0, wet = 0.5, dry = 1.0, wet0 = 0, wet1 = 0, dry0 = 0, dry1 = 0, envUp = 0.1, envDown = 0.999, topDown = 0.99999, held = 0.0; int implosions = 0; std::int64_t now = 0; std::uint64_t seed = 1;
+        double liquid = 0.0, squeezed = 1.0, bob = 0.0, hood = 0.0, hoodTo = 0.0, collapse = 0.0, growth = 1.0, wet = 0.5, dry = 1.0, wet0 = 0, wet1 = 0, dry0 = 0, dry1 = 0, envUp = 0.1, envDown = 0.999, topDown = 0.99999, held = 0.0, closing = 1.0; int implosions = 0; std::int64_t now = 0; std::uint64_t seed = 1;
         std::array<double, most> target {}, stays {}, goes {}, stay0 {}, go0 {}, soft {}, gain0 {}, gain1 {}, share {}, voice {}, pan {}, pan0 {}, here {}, fill {}; double slew = 0.1, fastest = 0.35, bornStep = 0.002;                     // how a chamber goes to its length: no faster than this many samples a sample
 
         static double squeeze (double depth) noexcept { return std::exp2 (-1.0 * std::pow (std::max (0.0, std::min (1.0, depth / 800.0)), 1.15)); }        // (an octave at the bottom)
@@ -169,7 +169,7 @@ namespace tonkori::fx::pompilius
 
             // how many there are: as many as are asked for and are not longer than they may be
             int n = 0; double d = q.first; while (n < q.chambers && d <= limit) { ++n; d *= q.ratio; } const int was = count; count = std::max (n, was); double all = 0.0; const double large = q.first * std::pow (q.ratio, std::max (0, n - 1));
-            const double begun = smooth (0.0, 1.0, collapse); held = smooth (0.0, 0.15, collapse); d = q.first; gain0 = gain1; for (int k = was; k < count; ++k) { gain0[(size_t) k] = 0.0; if (! fresh) for (auto& s : shells) s.c[(size_t) k].born = true; }
+            const double begun = smooth (0.0, 1.0, collapse); held = smooth (0.0, 0.15, collapse); closing = 0.35 + 0.65 * begun * begun; d = q.first; gain0 = gain1; for (int k = was; k < count; ++k) { gain0[(size_t) k] = 0.0; if (! fresh) for (auto& s : shells) s.c[(size_t) k].born = true; }
             for (int k = 0; k < count; ++k, d *= q.ratio)
             {
                 const auto i = (size_t) k; const double place = n > 1 ? (double) std::min (k, n - 1) / (n - 1) : 0.0;
