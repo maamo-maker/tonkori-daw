@@ -35,13 +35,13 @@ namespace tonkori::fx::pallium3d
         static Pose rounded (const Pose& p)
         {
             Pose q; q.turn = to (p.turn, 24.0f); q.swim = (float) (juce::roundToInt (p.swim * (float) beats) % beats) / (float) beats; q.shut = to (p.shut, 3.0f);
-            q.gazeX = to (p.gazeX, 2.0f); q.gazeY = to (p.gazeY, 2.0f); q.gathered = to (p.gathered, 7.0f); return q;
+            q.gazeX = to (p.gazeX, 2.0f); q.gazeY = to (p.gazeY, 2.0f); return q;
         }
         static std::uint64_t key (const Pose& p)
         {
             const auto q = rounded (p); std::uint64_t k = 0;
             auto add = [&] (float v, float steps, int most) { k = k * (std::uint64_t) (most + 1) + (std::uint64_t) juce::jlimit (0, most, juce::roundToInt (v * steps)); };
-            add (q.turn, 24.0f, 24); add (q.swim, (float) beats, beats); add (q.shut, 3.0f, 3); add (q.gazeX + 1.0f, 2.0f, 4); add (q.gazeY + 1.0f, 2.0f, 4); add (q.gathered, 7.0f, 7); return k + 1;
+            add (q.turn, 24.0f, 24); add (q.swim, (float) beats, beats); add (q.shut, 3.0f, 3); add (q.gazeX + 1.0f, 2.0f, 4); add (q.gazeY + 1.0f, 2.0f, 4); return k + 1;
         }
         static bool rounds (const Pose& p) { return p.swim > 0.001f; }
         static void water (Painting& out, const View& v, int w, int h, const Look& l) { drawDeep (out, v, w, h, l); }
@@ -63,6 +63,8 @@ namespace tonkori::fx::pallium3d
             }
         }
         int sparksNow() const { return (int) sparks.size(); }
+        float ballNow() const { return ball; }
+        float fallingNow() const { return falling; }
 
     protected:
         View viewNow() const override { View v; v.yaw = -0.95f + turnYaw; v.pitch = 0.10f + turnPitch; v.distance = 15.5f; v.zoom = 3.72f; v.target = { 0.18f, -0.66f, 0.0f }; return v; }
@@ -73,7 +75,7 @@ namespace tonkori::fx::pallium3d
             return l;
         }
         bool alike (Part a, Part b) const override { return a == b; }
-        void touched (Part p) override { if (p == Part::eyes) blinkIn = 0.0; }        // poked in the eye, it blinks
+        void touched (Part p) override { if (p == Part::eyes) blinkFor = 0.17; }        // poked in the eye, it blinks
 
         bool live (double dt) override
         {
@@ -83,30 +85,32 @@ namespace tonkori::fx::pallium3d
 
             // the cloak goes where the control is, even while no sound comes
             pose.turn = near (pose.turn, plain ("turn") * 0.01f, quick);
-            if (! still && quiet < 1.5) swim += dt / 4.2;
+            const bool swims = ! still && quiet < 1.5; if (swims) swim += dt / 4.2;
             pose.swim = (float) (swim - std::floor (swim));
 
-            blinkIn -= dt; if (blinkIn < -0.17) blinkIn = 2.0 + 4.0 * random.nextDouble();
-            pose.shut = blinkIn < 0.0 && ! still ? 1.0f : near (pose.shut, 0.0f, 0.75f);
+            // (swimming, it blinks at two places of its beat and looks ahead, so each round of it is the same pictures)
+            blinkIn -= dt; blinkFor -= dt;
+            if (blinkIn < 0.0 && (! swims || juce::roundToInt (pose.swim * (float) Kind::beats) % (Kind::beats / 2) == 6)) { blinkIn = 2.0 + 4.0 * random.nextDouble(); blinkFor = 0.17; }
+            pose.shut = blinkFor > 0.0 && ! still ? 1.0f : near (pose.shut, 0.0f, 0.75f);
             glanceIn -= dt; if (glanceIn < 0.0) { glanceIn = 3.0 + 4.0 * random.nextDouble(); glance = random.nextInt (3) * 0.5f - 0.5f; }
-            float gx = still ? 0.0f : glance, gy = 0.0f;
+            float gx = still || swims ? 0.0f : glance, gy = 0.0f;
             if (watching) { gx = juce::jlimit (-1.0f, 1.0f, -(pointer.x - (float) getWidth() * 0.5f) / 260.0f); gy = juce::jlimit (-1.0f, 1.0f, -(pointer.y - (float) getHeight() * 0.42f) / 200.0f); }
             pose.gazeX = near (pose.gazeX, gx, slow); pose.gazeY = near (pose.gazeY, gy, slow);
 
-            // its lights: as bright as the sound's, and a glimmer of its own so it is never quite dark
+            // its lights: as bright as the sound's (by its loudness in dB, so a fading one is seen to the end), and a glimmer of its own so it is never quite dark
             const float own = 0.10f + 0.10f * plain ("glow") * 0.01f;
             float top = 0.0f;
             for (int k = 0; k < 8; ++k)
             {
-                const float to = own * (still ? 1.0f : 0.80f + 0.20f * (float) std::sin (clock * 0.9 + k * 1.9)) + 1.35f * std::pow (juce::jlimit (0.0f, 1.0f, sound.lights[(size_t) k].load() * 3.2f), 0.55f); top = juce::jmax (top, to);
+                const float to = own * (still ? 1.0f : 0.80f + 0.20f * (float) std::sin (clock * 0.9 + k * 1.9)) + 1.25f * std::pow (clamp01 ((juce::Decibels::gainToDecibels (sound.lights[(size_t) k].load(), -100.0f) + 62.0f) / 54.0f), 1.7f); top = juce::jmax (top, to);
                 auto& l = lamp[(size_t) k]; const float was = l; l = near (l, to, to > l ? 0.75f : 0.40f); changed = changed || std::abs (l - was) > 0.004f;
             }
             { auto& l = lamp[8]; const float was = l; l = near (l, 0.22f + 0.85f * juce::jmin (1.0f, top), slow); changed = changed || std::abs (l - was) > 0.004f; }
 
             // the thread: the ball grows, and the old one sinks away
             const float fell = sound.falling.load(), has = sound.gathered.load() * juce::jmin (1.0f, plain ("snow") * 0.05f);
-            if (fell > 0.0f && falling <= 0.0f) ballFell = juce::jmax (0.15f, pose.gathered);
-            changed = changed || fell != falling; falling = fell; pose.gathered = near (pose.gathered, has, slow);
+            if (fell > 0.0f && falling <= 0.0f) { ballFell = juce::jmax (0.15f, ball); ball = 0.0f; }
+            changed = changed || fell != falling || std::abs (ball - has) > 0.004f; falling = fell; ball = near (ball, has, slow);
 
             auto f = frameShown();
             if (const int n = sound.hits.load(); n != hitsShown)
@@ -136,6 +140,7 @@ namespace tonkori::fx::pallium3d
 
         void drawBehind (juce::Graphics& g, const Frame& f) override
         {
+            if (! ballShows (f)) drawBalls (g, f);
             // (a light the animal hides shines round it)
             for (int k = 0; k < 8; ++k) halo (g, f.at (f.face.tips[k]), f.sizeAt (f.face.tips[k]) * (0.60f + 1.05f * lamp[(size_t) k]), tone(), strength() * lamp[(size_t) k] * 0.72f);
             const float middle = f.camera.toScreen (f.face.mantle).iw; for (auto& q : flakes) if (f.camera.toScreen (q.at).iw < middle) flake (g, f, q.at, q.own);
@@ -146,12 +151,7 @@ namespace tonkori::fx::pallium3d
             for (auto l : f.face.lamps) if (partAt (f.at (l)) == Part::lamps) halo (g, f.at (l), f.sizeAt (l) * (0.26f + 0.40f * lamp[8]), tone(), strength() * lamp[8] * 0.55f);
             const float middle = f.camera.toScreen (f.face.mantle).iw; for (auto& q : flakes) if (f.camera.toScreen (q.at).iw >= middle) flake (g, f, q.at, q.own);
             for (auto& q : crumbs) { const float t = smooth (0.0f, 1.0f, q.age); const auto at = f.at (mix (q.from, f.face.threadEnd, t * t)); const float r = 1.5f; g.setColour (snowColour().withAlpha (0.85f * juce::jmin (1.0f, 5.0f * q.age))); g.fillEllipse (juce::Rectangle<float> (r * 2, r * 2).withCentre (at)); }
-            if (falling > 0.0f)
-            {
-                const V3 at = f.face.threadEnd - V3 { 0.25f * falling, 0.3f + 3.4f * falling, 0.0f }; const float r = f.sizeAt (at) * mix (0.055f, 0.30f, std::sqrt (ballFell)); const auto c = f.at (at);
-                if (! ballPicture.isValid() || ballLight != col::lightTheme) { ballLight = col::lightTheme; Painting p; drawBall (p, 96, lookNow()); ballPicture = asImage (p, { 0, 0, 96, 96 }); }
-                g.setOpacity (juce::jmin (1.0f, 2.5f * (1.0f - falling))); g.drawImage (ballPicture, juce::Rectangle<float> (r * 2.3f, r * 2.3f).withCentre (c)); g.setOpacity (1.0f);
-            }
+            if (ballShows (f)) drawBalls (g, f);
             for (auto& s : sparks)
             {
                 const float t = s.age / s.life, a = juce::jmin (1.0f, 12.0f * t) * (1.0f - t) * (0.55f + 0.45f * (float) std::sin (s.age * 9.0 + s.own * 40.0)); if (a <= 0.02f) continue;
@@ -187,9 +187,22 @@ namespace tonkori::fx::pallium3d
 
     private:
         pallium3d::Live& sound;
-        double swim = 0.0, quiet = 10.0, blinkIn = 2.4, glanceIn = 1.5; float glance = 0.0f, falling = 0.0f, ballFell = 0.3f; int hitsShown = 0;
+        double swim = 0.0, quiet = 10.0, blinkIn = 2.4, blinkFor = 0.0, glanceIn = 1.5; float glance = 0.0f, falling = 0.0f, ball = 0.0f, ballFell = 0.3f; int hitsShown = 0;
         struct Spark { V3 at, go; float age, life, own; }; struct Flake { V3 at; float own; }; struct Crumb { V3 from; float age; };
         std::vector<Spark> sparks; std::vector<Flake> flakes; std::vector<Crumb> crumbs; juce::Image ballPicture, dot; bool ballLight = false, dotLight = false;
+
+        // ---- the ball at the end of its thread, and the one that has been let go
+        static float ballSize (float of) { return mix (0.05f, 0.34f, std::sqrt (clamp01 (of))); }
+        V3 ballAt (const Frame& f) const { return f.face.threadEnd - V3 { 0, ballSize (ball) * 0.6f, 0 }; }
+        static bool ballShows (const Frame& f) { return f.partAt (f.at (f.face.threadEnd)) == Part::thread; }
+        Part onTop (const Frame& f, juce::Point<float> p) const override { return ball > 0.02f && ballShows (f) && p.getDistanceFrom (f.at (ballAt (f))) < f.sizeAt (ballAt (f)) * ballSize (ball) ? Part::thread : Part::none; }
+        void drawBalls (juce::Graphics& g, const Frame& f)
+        {
+            if (! ballPicture.isValid() || ballLight != col::lightTheme) { ballLight = col::lightTheme; Painting p; drawBall (p, 96, lookNow()); ballPicture = asImage (p, { 0, 0, 96, 96 }); }
+            auto put = [&] (V3 at, float size, float solid) { const float r = f.sizeAt (at) * size * 1.15f; g.setOpacity (solid); g.drawImage (ballPicture, juce::Rectangle<float> (r * 2, r * 2).withCentre (f.at (at))); g.setOpacity (1.0f); };
+            if (falling > 0.0f) put (f.face.threadEnd - V3 { 0.25f * falling, 0.3f + 3.4f * falling, 0.0f }, ballSize (ballFell), juce::jmin (1.0f, 2.5f * (1.0f - falling)));
+            if (ball > 0.02f) put (ballAt (f), ballSize (ball), juce::jmin (1.0f, ball * 12.0f));
+        }
 
         /** A spark: a white point in a soft light of its own colour. */
         void makeDot()

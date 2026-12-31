@@ -26,7 +26,6 @@ namespace tonkori::fx::pallium3d
         float swim = 0.0f;                          // where in its slow beat, 0 to 1
         float shut = 0.0f;                          // the eyes
         float gazeX = 0.0f, gazeY = 0.0f;           // where it looks, -1 to 1
-        float gathered = 0.0f;                      // the ball at the end of its thread
     };
 
     inline V3 around (float a) noexcept { return { std::cos (a), 0.0f, std::sin (a) }; }
@@ -52,7 +51,7 @@ namespace tonkori::fx::pallium3d
     };
 
     /** Where things of it are, for whoever draws lines to them or lights them. */
-    struct Face { Xf whole; V3 tips[8], lamps[2], eyes[2], mantle, crown[6], finTip[2], webs[16], threadEnd; float ball = 0.1f; V3 eyeOut[2]; };
+    struct Face { Xf whole; V3 tips[8], lamps[2], eyes[2], mantle, crown[6], finTip[2], webs[16], threadEnd; V3 eyeOut[2]; };
 
     inline V3 bodyAt (float a, float th) noexcept
     {
@@ -187,8 +186,9 @@ namespace tonkori::fx::pallium3d
             as (Mat::thread, Part::thread); b.tube (7, 90, { 0, 0, 1 }, line, [] (float s) { return mix (0.026f, 0.014f, s); });
             if (k == 0)
             {
-                face.threadEnd = line (1.0f); face.ball = mix (0.055f, 0.30f, std::sqrt (clamp01 (p.gathered))); as (Mat::snow, Part::thread); Xf x; x.t = face.threadEnd - V3 { 0, face.ball * 0.4f, 0 }; const float r = face.ball;
-                b.ball (54, 40, x, { r, r, r }, [] (V3 q) { return 0.72f + 0.55f * fbm (q * 2.3f + V3 { 4, 7, 2 }, 4) - 0.16f * smooth (0.35f, 0.10f, cell (q * 4.0f).first); });
+                // (what it has gathered there is laid over the picture, for it grows with the sound; this is the thread's own end)
+                face.threadEnd = line (1.0f); as (Mat::snow, Part::thread); Xf x; x.t = face.threadEnd;
+                b.ball (20, 14, x, { 0.050f, 0.050f, 0.050f }, [] (V3 q) { return 0.85f + 0.3f * noise (q * 2.0f + V3 { 4, 7, 2 }); });
             }
         }
         return m;

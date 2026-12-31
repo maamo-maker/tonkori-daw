@@ -312,3 +312,5 @@ namespace palliumtest
         }
     }
 }
+
+#include "PalliumWindowTests.inc"

@@ -89,7 +89,8 @@ namespace tonkori::fx::creature
 
         Part partAt (juce::Point<float> at) const
         {
-            auto f = frameShown(); return f == nullptr ? Part::none : f->partAt (at);
+            auto f = frameShown(); if (f == nullptr) return Part::none;
+            const auto top = onTop (*f, at); return top != Part::none ? top : f->partAt (at);
         }
         /** For the self-test: a place in the window where this part shows, or (-1, -1). */
         juce::Point<float> placeOf (Part p) const
@@ -213,6 +214,8 @@ namespace tonkori::fx::creature
         virtual float crossing (int /*tie*/, Part) const { return 6.0f; }
         virtual bool alike (Part a, Part b) const { return a == b; }
         virtual void touched (Part) {}
+        /** A part that is laid over the picture and not in it, if it is there. */
+        virtual Part onTop (const Frame&, juce::Point<float>) const { return Part::none; }
         virtual juce::Colour lampColour() const { return juce::Colour (0xff78d7ff); }
 
         Processor& proc;
@@ -434,7 +437,7 @@ namespace tonkori::fx::creature
         struct Way { juce::Point<float> from, knee, end; int choice = -1; };
         /** From the group's edge up or down, then across to the place: with as little of the animal under it as there can be. It
             keeps to the way it has unless another is clearly better, so it does not jump about as the animal moves. */
-        Way wayFor (const Frame& f, const Link& l, int had) const
+        Way wayFor (const Frame& f, const Link& l, int had, const std::vector<Way>& others) const
         {
             std::vector<juce::Point<float>> ends; anchors (f, l.tie, ends); Way best; float least = 1.0e9f;
             const float left = (float) l.box.getX() + 10.0f, right = (float) l.box.getRight() - 10.0f, y = l.above ? (float) l.box.getBottom() + 2.0f : (float) l.box.getY() - 2.0f;
@@ -445,6 +448,7 @@ namespace tonkori::fx::creature
                     Way w; w.from = { x, y }; w.knee = { x, l.above ? juce::jmax (y + 6.0f, end.y - std::abs (end.x - x)) : juce::jmin (y - 6.0f, end.y + std::abs (end.x - x)) }; w.end = end; w.choice = e * 3 + k;
                     const float one = w.from.getDistanceFrom (w.knee), two = w.knee.getDistanceFrom (w.end); float cost = 0.12f * (one + two) + 200.0f * (l.above ? juce::jmax (0.0f, w.knee.y > end.y + 40.0f ? 1.0f : 0.0f) : (w.knee.y < end.y - 40.0f ? 1.0f : 0.0f));
                     for (float d = 0.0f; d < one + two - 9.0f; d += 6.0f) { const auto q = d < one ? w.from + (w.knee - w.from) * (d / juce::jmax (1.0f, one)) : w.knee + (w.end - w.knee) * ((d - one) / juce::jmax (1.0f, two)); const auto part = f.partAt (q); if (part != Part::none) cost += crossing (l.tie, part); }
+                    for (auto& o : others) if (o.choice >= 0) for (auto [a, b] : { std::pair { w.from, w.knee }, { w.knee, w.end } }) for (auto [c, d] : { std::pair { o.from, o.knee }, { o.knee, o.end } }) if (juce::Line<float> (a, b).intersects (juce::Line<float> (c, d))) cost += 90.0f;
                     if (w.choice == had) cost -= 45.0f;
                     if (cost < least) { least = cost; best = w; }
                 }
@@ -457,7 +461,7 @@ namespace tonkori::fx::creature
             if (f != nullptr && (waysOf != f->id || waysNow.size() != links.size()))
             {
                 if (ways.size() != links.size()) ways.assign (links.size(), -1);
-                waysOf = f->id; waysNow.assign (links.size(), {}); for (size_t k = 0; k < links.size(); ++k) if (links[k].tie >= 0) { waysNow[k] = wayFor (*f, links[k], ways[k]); ways[k] = waysNow[k].choice; }
+                waysOf = f->id; waysNow.assign (links.size(), {}); for (size_t k = 0; k < links.size(); ++k) if (links[k].tie >= 0) { waysNow[k] = wayFor (*f, links[k], ways[k], waysNow); ways[k] = waysNow[k].choice; }
             }
             for (size_t k = 0; k < links.size(); ++k)
             {
