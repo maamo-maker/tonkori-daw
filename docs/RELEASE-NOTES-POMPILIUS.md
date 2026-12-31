@@ -41,6 +41,13 @@ It starts from Sepia's branch (#130), so this pull request holds #127's, #128's,
 - Some animals number their parts. That number is no longer averaged where two parts meet, so the light has a clean edge there. The other animals' pictures are the same as before.
 - A part can be pulled down for more, as the shell and the hood are. The hint under the pointer says so.
 
+## Fixed after the first run on the Mac
+
+- **Sepia did not rest in the middle of Hide or Show on the Mac.** The knob's own arithmetic leaves 0.0000015 there on the Mac's processor, so the sound went through Sepia and came out 0.000000007 different. Now the middle is exactly nothing, and what leaves is what came in, to the bit.
+- **Two paintings of one moment could differ**, in Pallium's, Mesonych's, Sepia's and later animals' windows, when a new picture was ready in between. A new picture is now taken up between two paintings, never during. A test holds it.
+- **Pompilius:** the middle of Small or Large is exactly the middle on the Mac too.
+- **How such faults are found from now on:** the test bench also builds the animals to multiply and add in one step, as the Mac's processor does. It then gives the Mac's own number for the fault above, and all the animals pass there now.
+
 ## How it was tested
 
 On the Linux test bench, before this pull request:
