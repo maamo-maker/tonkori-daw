@@ -14,6 +14,7 @@
 
 #include "../src/fx/MilnesiumPanel.h"
 #include "../src/ui/Theme.h"
+#include <map>
 
 namespace milnesiumwindowtest
 {
@@ -58,7 +59,8 @@ namespace milnesiumwindowtest
                 if (k == 1) { p.dry = 1.0f; p.legsOut = 0.0f; p.shut = 1.0f; }
                 if (k >= 2) { p.stride = 1.0f; p.round = (float) (k - 2) / 12.0f; p.dry = k % 3 == 0 ? 0.42f : 0.0f; p.headYaw = -0.3f; }
                 m3::Face face;
-                const auto m = m3::build (p, face);
+                std::vector<m3::Organ> inside;
+                const auto m = m3::build (p, face, 1.0f, &inside);
                 int odd = 0, bent = 0; float low = 9.0f, left = 0.0f, right = 0.0f, back = 9.0f, front = -9.0f;
                 for (auto& v : m.v)
                 {
@@ -66,14 +68,14 @@ namespace milnesiumwindowtest
                     if (std::abs (m3::length (v.n) - 1.0f) > 0.001f) ++bent;
                     low = std::min (low, v.p.y); left = std::min (left, v.p.z); right = std::max (right, v.p.z);
                 }
-                std::set<int> partsThere; int clawTriangles = 0;
+                std::set<int> partsThere; std::map<int, int> clawsOf;
                 for (auto& t : m.t)
                 {
                     partsThere.insert ((int) t.part);
-                    if (t.mat == m3::Mat::claw) ++clawTriangles;
+                    if (t.mat == m3::Mat::claw) ++clawsOf[t.index];
                     if (t.part != m3::Part::feet && t.part != m3::Part::legs && t.part != m3::Part::snout) for (auto q : { t.a, t.b, t.c }) { back = std::min (back, m.v[q].p.x); front = std::max (front, m.v[q].p.x); }
                 }
-                if (k == 0) { longAwake = front - back; claws = clawTriangles; }
+                if (k == 0) { longAwake = front - back; claws = (int) clawsOf.size(); for (auto& c : clawsOf) if (c.second != clawsOf[0] || c.second < 400) bad.add (who + "leg " + juce::String (c.first) + " has other claws"); }
                 if (k == 1) longDry = front - back;
                 if (odd + bent > 0) bad.add (who + juce::String (odd) + " places not finite, " + juce::String (bent) + " normals not one long");
                 if (low < -0.08f) bad.add (who + "something is under the moss (" + juce::String (low, 3) + ")");
@@ -81,7 +83,7 @@ namespace milnesiumwindowtest
                 if (partsThere.size() != (k == 1 ? 5u : 6u)) bad.add (who + juce::String ((int) partsThere.size()) + " parts");       // (a tun shows no claws)
             }
             const float shrunk = 100.0f * (1.0f - longDry / longAwake);
-            if (claws != 32 * (10 * 8 * 2 - 10)) bad.add (juce::String (claws) + " triangles of claws");
+            if (claws != 8) bad.add (juce::String (claws) + " legs with claws");
             check (bad.isEmpty() && shrunk > 33.0f && shrunk < 41.0f, "Milnesium's animal: the model is sound in 14 poses: every place finite, every normal one long, left like right, eight legs with four claws each, none of it under the moss; dried it is "
                        + juce::String (juce::roundToInt (shrunk)) + " % shorter (the animal: nearly 40)" + (bad.isEmpty() ? juce::String() : " (not: " + bad.joinIntoString ("; ").substring (0, 300) + ")"));
         }
@@ -93,6 +95,10 @@ namespace milnesiumwindowtest
         auto scheme = [&] (const juce::String& name) { if (auto* p = tonkori::ui::findPalette (name)) tonkori::ui::applyPalette (*p); laf.refreshColours(); };
         scheme ("Ink");
         using P = m3::Part;
+
+        // (the pictures here are made with a small skin and two passes of the moss: what is tested is the same)
+        struct Small { float d = m3::Kept::detail().exchange (0.15f); int n = m3::Kept::passes().exchange (2); ~Small() { m3::Kept::detail() = d; m3::Kept::passes() = n; } } small_;
+        auto keptOpen = m3::Kept::get();
 
         // ===== the picture
         {
@@ -116,6 +122,21 @@ namespace milnesiumwindowtest
             r.setPose ({}); r.draw (a, r.extent(), {}); r.setPose ({}); r.draw (b, r.extent(), {});
             int solid = 0, edge = 0; for (size_t i = 0; i < a.argb.size(); ++i) { if (a.part[i] == 0) continue; const auto cover = a.argb[i] >> 24; if (cover == 255) ++solid; else ++edge; }
             check (a.argb == b.argb && a.part == b.part && a.glow == b.glow && solid > 15000 && edge > 250, "Milnesium's picture: the same to the byte each time, and its edges are smooth (" + juce::String (edge) + " points partly covered beside " + juce::String (solid) + " covered)");
+        }
+
+        // ===== quick first, then fine
+        {
+            Window w; w.stage->waitForPicture (30000);
+            const bool wasFine = w.stage->pictureReady();
+            const int grounds = w.stage->groundsDrawn();
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            w.stage->turnTo (0.3f, 0.05f);
+            while (w.stage->groundsDrawn() == grounds && juce::Time::getMillisecondCounterHiRes() - t0 < 20000.0) juce::Thread::sleep (2);
+            const double took = juce::Time::getMillisecondCounterHiRes() - t0;
+            const bool rough = ! w.stage->pictureReady();
+            w.steps (12, 0.033);                              // the hand rests
+            const bool fineAgain = w.stage->waitForPicture (30000);
+            check (wasFine && rough && fineAgain && took < 2500.0, "Milnesium's window: turned, it follows the hand with a quick picture (" + juce::String (juce::roundToInt (took)) + " ms), and draws the fine one when the hand rests");
         }
 
         // ===== the hands
@@ -298,7 +319,19 @@ namespace milnesiumwindowtest
                 w.close();
                 longest = juce::jmax (longest, juce::Time::getMillisecondCounterHiRes() - t0);
             }
-            check (longest < 400.0, "Milnesium's window: it shuts at once, whatever it is drawing (the longest of six: " + juce::String (longest, 1) + " ms)");
+            // and while the skin is being worked out in full, for the last window takes that with it
+            keptOpen = nullptr; m3::Kept::detail() = 1.0f;
+            for (int k = 0; k < 2; ++k)
+            {
+                Window w;
+                w.stage->createComponentSnapshot (w.stage->getLocalBounds(), true, 2.0f);
+                juce::Thread::sleep (250 + 500 * k);
+                const double t0 = juce::Time::getMillisecondCounterHiRes();
+                w.close();
+                longest = juce::jmax (longest, juce::Time::getMillisecondCounterHiRes() - t0);
+            }
+            m3::Kept::detail() = 0.15f;
+            check (longest < 400.0, "Milnesium's window: it shuts at once, whatever it is drawing, its skin too (the longest of eight: " + juce::String (longest, 1) + " ms)");
         }
     }
 }

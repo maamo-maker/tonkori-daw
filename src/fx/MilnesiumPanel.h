@@ -21,8 +21,10 @@
     the sound's do. Its belly glows with what is heard; each hit of the radiation is a spark on its skin. Awake, it looks at
     the pointer.
 
-    The drawing is done on a thread of its own. Each pose is drawn once and kept while the window looks the same way, so a
-    steady walk costs almost nothing after its first round; while the window cannot be seen, nothing is drawn. */
+    The drawing is done on a thread of its own, twice over: a quick picture at once, so it follows the hand and the sound,
+    and a fine one as soon as there is time, at the screen's full resolution. The moss gets finer pass by pass, the skin's
+    detail is worked out once for all windows on a second thread. Each pose is kept while the window looks the same way, so
+    a steady walk costs almost nothing after its first rounds; while the window cannot be seen, nothing is drawn. */
 
 namespace tonkori::fx::milnesium3d
 {
@@ -32,6 +34,52 @@ namespace tonkori::fx::milnesium3d
         std::atomic<bool> asleep { false }, walks { false };
         std::atomic<float> dryness { 0.0f }, pace { 1.0f }, lag { 0.0f }, round { 0.0f }, peak { 0.0f };
         std::atomic<int> hits { 0 };
+    };
+
+    /** What all of Milnesium's windows share, and is let go with the last of them: the moss, and the skin's detail, which is
+        there roughly at once and in full a few seconds later. */
+    class Kept : private juce::Thread
+    {
+    public:
+        static std::shared_ptr<Kept> get()
+        {
+            static std::mutex door; static std::weak_ptr<Kept> there;
+            const std::lock_guard<std::mutex> g (door);
+            auto k = there.lock();
+            if (k == nullptr) { k = std::make_shared<Kept>(); there = k; }
+            return k;
+        }
+        Kept() : juce::Thread ("Milnesium's skin") { startThread (juce::Thread::Priority::low); }
+        ~Kept() override { stop = true; signalThreadShouldExit(); stopThread (4000); }
+
+        /** 0: nothing yet; 1: enough to draw; 2: the plump skin in full; 3: the dried one too. */
+        int stage() const noexcept { return done.load(); }
+        static constexpr int last = 3;
+        std::shared_ptr<const Skins> skins() const { const std::lock_guard<std::mutex> g (lock); return worn; }
+        std::shared_ptr<const Moss> moss() const { const std::lock_guard<std::mutex> g (lock); return grown; }
+
+        /** How large the full maps are and how many passes the moss gets. (A test may ask for less.) */
+        static std::atomic<float>& detail() { static std::atomic<float> d { 1.0f }; return d; }
+        static std::atomic<int>& passes() { static std::atomic<int> n { 24 }; return n; }
+
+    private:
+        mutable std::mutex lock;
+        std::shared_ptr<const Skins> worn; std::shared_ptr<const Moss> grown;
+        std::atomic<int> done { 0 };
+        std::atomic<bool> stop { false };
+
+        void run() override
+        {
+            auto m = std::make_shared<Moss>(); m->grow();
+            Skins s; s.bake (0.125f, &stop);
+            for (int k = 1; k <= last && ! threadShouldExit(); ++k)
+            {
+                if (k > 1) s.bake (k - 2, detail().load(), &stop);
+                if (threadShouldExit()) return;
+                { const std::lock_guard<std::mutex> g (lock); worn = std::make_shared<Skins> (s); if (k == 1) grown = m; }
+                done = k;
+            }
+        }
     };
 
     class Stage : public juce::Component, private juce::Thread, private juce::AsyncUpdater, private juce::Timer
@@ -47,7 +95,7 @@ namespace tonkori::fx::milnesium3d
         ~Stage() override
         {
             stopTimer();
-            stop = true;
+            stop = true; putDown = true;
             signalThreadShouldExit();
             notify();
             stopThread (4000);
@@ -65,10 +113,16 @@ namespace tonkori::fx::milnesium3d
         juce::Point<float> sunHome() const  { return { (float) getWidth() - 116.0f, 318.0f }; }
 
         //==============================================================================
+        /** Whether what is shown is the finished picture: the fine kind of everything. */
         bool pictureReady() const
         {
+            if (kept->stage() < Kept::last) return false;
             const std::lock_guard<std::mutex> g (lock);
-            return ground != nullptr && ground->serial == serial && ground->fine && frames.count (keyFor (pose)) != 0 && (dropStep (waterShown) == 0 || drops.count (dropStep (waterShown)) != 0);
+            if (ground == nullptr || ground->serial != serial || ground->passes < Kept::passes().load()) return false;
+            const auto f = frames.find (keyFor (pose)); if (f == frames.end() || ! f->second->fine || f->second->skin < Kept::last) return false;
+            const int d = dropStep (waterShown); if (d == 0) return true;
+            const auto w = drops.find (d);
+            return w != drops.end() && w->second->fine && w->second->of == ground->id && (d >= wholeDrop || f->second->water == w->second->id);
         }
         /** The picture as it should be now, waited for (a test's, or a picture for the manual). */
         bool waitForPicture (int ms)
@@ -78,6 +132,8 @@ namespace tonkori::fx::milnesium3d
             while (juce::Time::getMillisecondCounter() < until)
             {
                 if (pictureReady()) { shownKey = keyFor (pose); shownDrop = dropStep (waterShown); repaint(); return true; }
+                if (! moving) patient = true;
+                notify();
                 juce::Thread::sleep (4);
             }
             return false;
@@ -93,8 +149,8 @@ namespace tonkori::fx::milnesium3d
             if (at.getDistanceFrom (sunAt()) < 34.0f) return sunPart;
             auto f = frameShown();
             if (f == nullptr) return Part::none;
-            const int x = juce::roundToInt (at.x * f->scale) - f->x, y = juce::roundToInt (at.y * f->scale) - f->y;
-            return x >= 0 && y >= 0 && x < f->w && y < f->h ? (Part) f->part[(size_t) (y * f->w + x)] : Part::none;
+            const int x = (juce::roundToInt (at.x * f->scale) - f->x) / 2, y = (juce::roundToInt (at.y * f->scale) - f->y) / 2;
+            return x >= 0 && y >= 0 && x < f->halfW && y < f->halfH ? (Part) f->part[(size_t) (y * f->halfW + x)] : Part::none;
         }
 
         /** The parameter a part is, or nullptr for one that is none. */
@@ -124,13 +180,13 @@ namespace tonkori::fx::milnesium3d
                 if (const juce::Point<float> q ((float) x, (float) y); partAt (q) == p && (best.x < 0 || q.getDistanceFrom (mid) < best.getDistanceFrom (mid))) best = q;
             return best;
         }
-        int pixelsOf (Part p) const { auto f = frameShown(); return f == nullptr ? 0 : (int) std::count (f->part.begin(), f->part.end(), (std::uint8_t) p); }
+        int pixelsOf (Part p) const { auto f = frameShown(); return f == nullptr ? 0 : 4 * (int) std::count (f->part.begin(), f->part.end(), (std::uint8_t) p); }
         const Pose& poseNow() const { return pose; }
         float waterNow() const { return waterShown; }
         int sparksNow() const { return (int) sparks.size(); }
         /** One step of the picture's clock (the timer's; a test's too). */
         void step (double seconds) { advance (seconds); }
-        /** How many poses, and how many grounds, have been drawn since the window opened. */
+        /** How many poses (each quick or fine), and how many grounds, have been drawn since the window opened. */
         int posesDrawn() const { return posesMade.load(); }
         int groundsDrawn() const { return groundsMade.load(); }
 
@@ -141,37 +197,40 @@ namespace tonkori::fx::milnesium3d
         {
             const auto px = (float) g.getInternalContext().getPhysicalPixelScaleFactor();
             if (std::abs (px - pixelScale) > 0.01f) { pixelScale = px; juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Stage> (this)] { if (safe != nullptr) safe->ask(); }); }
-            std::shared_ptr<const Ground> under; std::shared_ptr<const Overlay> water;
+            std::shared_ptr<const Ground> under; std::shared_ptr<const Water> water;
             {
                 const std::lock_guard<std::mutex> l (lock);
                 under = ground;
                 if (auto it = drops.find (shownDrop); it != drops.end()) water = it->second;
             }
-            g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
             if (under != nullptr) g.drawImageTransformed (under->image, juce::AffineTransform::scale (1.0f / under->scale));
             else g.fillAll (col::bg.darker (0.3f));
+            auto lay = [&g] (const Water& w, const juce::Image& im) { g.setOpacity (1.0f); g.drawImageTransformed (im, juce::AffineTransform::translation ((float) w.x, (float) w.y).scaled (1.0f / w.scale)); };
+            if (water != nullptr) lay (*water, water->behind);
 
             auto f = frameShown();
             if (f != nullptr)
             {
-                const auto at = juce::AffineTransform::translation ((float) f->x, (float) f->y).scaled (1.0f / f->scale);
+                const auto at = juce::AffineTransform::translation ((float) f->x, (float) f->y).scaled (1.0f / f->scale), half = juce::AffineTransform::scale (2.0f).translated ((float) f->x, (float) f->y).scaled (1.0f / f->scale);
                 g.setOpacity (1.0f);
                 g.drawImageTransformed (f->colour, at);
                 // what is heard, in its belly
                 if (glowShown > 0.01f)
                 {
-                    g.setColour ((live.asleep.load() ? juce::Colour (0xffffb14a) : juce::Colour (0xffc6ff6a)).withAlpha (juce::jmin (0.72f, glowShown)));
-                    g.drawImageTransformed (f->glow, at, true);
+                    g.setColour ((live.asleep.load() ? juce::Colour (0xffffb14a) : juce::Colour (0xffc6ff6a)).withAlpha (juce::jmin (0.62f, glowShown)));
+                    g.drawImageTransformed (f->glow, half, true);
                 }
                 if (hovered != Part::none && hovered < Part (50))
                 {
                     if (f->lit != hovered) { f->lit = hovered; f->litImage = maskOf (*f, hovered); }
                     g.setColour (juce::Colours::white.withAlpha (0.20f));
-                    g.drawImageTransformed (f->litImage, at, true);
+                    g.drawImageTransformed (f->litImage, half, true);
                 }
             }
             drawSparks (g);
-            if (water != nullptr) { g.setOpacity (1.0f); g.drawImageTransformed (water->image, juce::AffineTransform::scale (1.0f / water->scale)); }
+            // (of an animal taller than its water, only what is under it is behind it)
+            if (water != nullptr) lay (*water, f != nullptr && f->water == water->id ? f->front : water->front);
             drawSplash (g);
             drawSleep (g);
             drawVeils (g);
@@ -250,20 +309,25 @@ namespace tonkori::fx::milnesium3d
 
     private:
         //==============================================================================
-        /** The animal in one pose. */
+        static int nextId() { static std::atomic<int> n { 0 }; return ++n; }
+        struct Ground { juce::Image image; float scale = 1.0f; int serial = 0, passes = 0, id = nextId(); };
+        /** The water: the moss as it bends it, and what its near side mirrors. */
+        struct Water { juce::Image behind, front; std::vector<float> near; int x = 0, y = 0, w = 0, h = 0; float scale = 1.0f; bool fine = false; int of = 0, id = nextId(); };        // of: the ground it was made from
+        /** The animal in one pose. The part, the glow and how near it is are kept at half its size. */
         struct Frame
         {
-            juce::Image colour, glow;
+            juce::Image colour, glow, front;
             mutable juce::Image litImage; mutable Part lit = Part::none;
-            std::vector<std::uint8_t> part;
-            int x = 0, y = 0, w = 0, h = 0;
+            std::vector<std::uint8_t> part; std::vector<float> near;
+            int x = 0, y = 0, w = 0, h = 0, halfW = 0, halfH = 0, skin = 0;
+            bool fine = false; int water = 0, id = nextId();                         // water: the one that `front` was cut from
             float scale = 1.0f;
             Face face; Camera camera; V3 back, leg, claws;                      // where lines to it end
             juce::Point<float> at (V3 p) const { const auto q = camera.toScreen (p); return { q.x / scale, q.y / scale }; }
+            size_t bytes() const { return (size_t) (w * h) * 4 + (size_t) (halfW * halfH) * 6 + (front.isValid() ? (size_t) (front.getWidth() * front.getHeight()) * 4 : 0); }
         };
-        struct Ground { juce::Image image; float scale = 1.0f; int serial = 0; bool fine = true; };
-        struct Overlay { juce::Image image; float scale = 1.0f; };
-        struct Ask { int serial = 0; bool fine = true; float scale = 1.0f; int width = 0, height = 0; View view; Look look; Pose pose; int drop = 0; };
+        struct Ask { int serial = 0; bool turning = false; float scale = 1.0f; int width = 0, height = 0; View view; Look look; Pose pose; int drop = 0; };
+        static constexpr int wholeDrop = 27;                                    // from this much of it on, the drop holds all of the animal
 
         Processor& proc;
         Live& live;
@@ -271,15 +335,17 @@ namespace tonkori::fx::milnesium3d
         std::shared_ptr<const Ground> ground;                                   // guarded by lock, as the next four are
         std::map<std::uint64_t, std::shared_ptr<Frame>> frames;
         std::vector<std::uint64_t> madeInOrder;
-        std::map<int, std::shared_ptr<const Overlay>> drops;
+        std::map<int, std::shared_ptr<const Water>> drops; std::vector<int> dropsInOrder;
+        juce::Image dropTool, sunTool;
         Ask wanted;
+        std::shared_ptr<Kept> kept = Kept::get();
         mutable std::shared_ptr<Frame> last;                                    // the message thread's: what is shown while the next is drawn
         std::atomic<int> posesMade { 0 }, groundsMade { 0 };
-        std::atomic<bool> stop { false };
-        int serial = 0, serialShown = 0, shownDrop = 0;
+        std::atomic<bool> stop { false }, putDown { false }, patient { false };  // putDown: leave the fine work, something is needed at once; patient: nothing has moved for a moment
+        int serial = 0, shownDrop = 0;
         std::uint64_t shownKey = 0, keyAsked = 0; int dropAsked = -1;
         float pixelScale = 2.0f;
-        Look lookAsked; View viewAsked; juce::Point<int> sizeAsked; bool fineAsked = false; float scaleAsked = 0.0f;
+        Look lookAsked; View viewAsked; juce::Point<int> sizeAsked; bool turningAsked = false; float scaleAsked = 0.0f; int skinAsked = 0; double poseSince = 0.0;
 
         // the picture's clock
         Pose pose;
@@ -343,7 +409,7 @@ namespace tonkori::fx::milnesium3d
             auto add = [&] (float v, float steps, int most) { k = k * (std::uint64_t) (most + 1) + (std::uint64_t) juce::jlimit (0, most, juce::roundToInt (v * steps)); };
             add (p.dry, 14.0f, 14); add (p.legsOut, 6.0f, 6); add (p.shut, 3.0f, 3);
             add (p.headYaw + 0.8f, 16.0f, 26); add (p.headPitch + 0.4f, 14.0f, 12);
-            add (p.stride, 2.0f, 2); add (steps (p) ? p.round : 0.0f, 32.0f, 32); add (p.breath + 1.0f, 2.0f, 4);
+            add (p.stride, 2.0f, 2); add (steps (p) ? p.round : 0.0f, 32.0f, 32); add (p.breath + 1.0f, 3.0f, 6);
             return k + 1;
         }
         static Pose rounded (const Pose& p)
@@ -351,7 +417,7 @@ namespace tonkori::fx::milnesium3d
             Pose q = p;
             auto r = [] (float v, float steps) { return (float) juce::roundToInt (v * steps) / steps; };
             q.dry = r (p.dry, 14.0f); q.legsOut = r (p.legsOut, 6.0f); q.shut = r (p.shut, 3.0f); q.headYaw = r (p.headYaw + 0.8f, 16.0f) - 0.8f; q.headPitch = r (p.headPitch + 0.4f, 14.0f) - 0.4f;
-            q.stride = r (p.stride, 2.0f); q.round = steps (p) ? r (p.round, 32.0f) : 0.0f; q.breath = r (p.breath + 1.0f, 2.0f) - 1.0f;
+            q.stride = r (p.stride, 2.0f); q.round = steps (p) ? r (p.round, 32.0f) : 0.0f; q.breath = r (p.breath + 1.0f, 3.0f) - 1.0f;
             return q;
         }
         static int dropStep (float water) { return juce::roundToInt (juce::jlimit (0.0f, 1.0f, water) * 28.0f); }
@@ -361,122 +427,255 @@ namespace tonkori::fx::milnesium3d
         {
             if (getWidth() < 8 || getHeight() < 8) return;
             const auto look = lookNow(); const auto view = viewNow();
-            const bool fine = ! moving;
-            const float scale = fine ? juce::jlimit (1.0f, 1.6f, pixelScale) : 0.75f;       // soft as it is, it needs no more
+            const bool turning = moving;
+            const float scale = juce::jlimit (1.0f, 2.0f, pixelScale);
             auto same = [] (V3 a, V3 b) { return length (a - b) < 1.0e-5f; };
             const juce::Point<int> size (getWidth(), getHeight());
-            const bool fresh = serial == 0 || size != sizeAsked || fine != fineAsked || scale != scaleAsked || look.light != lookAsked.light || ! same (look.high, lookAsked.high) || ! same (look.low, lookAsked.low) || ! same (look.ground, lookAsked.ground)
+            const bool fresh = serial == 0 || size != sizeAsked || turning != turningAsked || scale != scaleAsked || look.light != lookAsked.light || ! same (look.high, lookAsked.high) || ! same (look.low, lookAsked.low) || ! same (look.ground, lookAsked.ground)
                             || view.yaw != viewAsked.yaw || view.pitch != viewAsked.pitch;
-            if (fresh) { ++serial; sizeAsked = size; fineAsked = fine; scaleAsked = scale; lookAsked = look; viewAsked = view; }
+            if (fresh) { ++serial; sizeAsked = size; turningAsked = turning; scaleAsked = scale; lookAsked = look; viewAsked = view; }
             const auto key = keyFor (pose); const int drop = dropStep (waterShown);
-            if (! fresh && key == keyAsked && drop == dropAsked) return;
+            const double now = juce::Time::getMillisecondCounterHiRes();
+            if (fresh || key != keyAsked || drop != dropAsked) { poseSince = now; patient = false; }
+            // (nothing has moved for a moment: time for the fine pictures)
+            const bool rested = ! patient.load() && now - poseSince > 140.0;
+            if (rested) patient = true;
+            if (! fresh && key == keyAsked && drop == dropAsked)
+            {
+                if (rested || kept->stage() != skinAsked) { skinAsked = kept->stage(); notify(); }
+                return;
+            }
             keyAsked = key; dropAsked = drop;
+            bool missing = fresh;
             {
                 const std::lock_guard<std::mutex> g (lock);
-                wanted = { serial, fine, scale, size.x, size.y, view, look, rounded (pose), drop };
+                wanted = { serial, turning, scale, size.x, size.y, view, look, rounded (pose), drop };
+                missing = missing || frames.count (key) == 0 || (drop > 0 && drops.count (drop) == 0);
             }
+            if (missing) putDown = true;
             notify();
         }
 
         //==============================================================================
         void run() override
         {
-            Renderer body, scenery;
-            body.stop = scenery.stop = &stop;
-            Picture a, s;
+            while (kept->stage() == 0) { if (threadShouldExit()) return; wait (5); }
+            Renderer body, careful; Scenery moss;
+            body.stop = &stop; careful.stop = &putDown; moss.moss = kept->moss();
+            Picture a, s, t; Canvas full, half;
             int drawn = 0;
+            bool begun = false;                                 // the fine moss of this view
             while (! threadShouldExit())
             {
-                Ask k;
+                putDown = stop.load();
+                Ask k; std::shared_ptr<Frame> f; std::shared_ptr<const Water> water; std::shared_ptr<const Ground> under;
                 { const std::lock_guard<std::mutex> g (lock); k = wanted; }
                 if (k.serial == 0) { wait (-1); continue; }
-                bool did = false;
+                const auto key = keyFor (k.pose); const int skin = kept->stage();
                 const auto w = [&] (float scale) { return juce::roundToInt ((float) k.width * scale); }; const auto h = [&] (float scale) { return juce::roundToInt ((float) k.height * scale); };
-                const auto key = keyFor (k.pose);
-                const float still = k.fine ? 1.0f : 0.5f;
+                const float mossScale = juce::jmin (1.5f, k.scale), quickScale = k.turning ? 0.75f : juce::jmin (1.5f, k.scale);
+                body.skins = careful.skins = kept->skins();
+
+                // ---- 1. a new view: all of it at once, roughly
                 if (k.serial != drawn)
                 {
+                    moss.stop = &stop;
+                    moss.begin (k.view, w (0.5f), h (0.5f), k.look, true); moss.pass(); moss.settle (full);
                     auto g = std::make_shared<Ground>();
-                    g->scale = still; g->serial = k.serial; g->fine = k.fine;
-                    scenery.setView (k.view, w (still), h (still));
-                    scenery.drawGround (s, k.look);
+                    Scenery::show (full, s);
+                    g->scale = 0.5f; g->serial = k.serial; g->image = asImage (s, { 0, 0, s.w, s.h });
+                    f = drawFrame (body, a, k, quickScale, quick, skin);
                     if (threadShouldExit()) return;
-                    g->image = asImage (s, { 0, 0, s.w, s.h });
-                    auto f = drawFrame (body, a, k, w (k.scale), h (k.scale));
-                    auto d = k.drop > 0 ? drawDrop (scenery, s, k) : nullptr;
+                    auto d = k.drop > 0 ? drawWater (s, t, k, full, 0.5f, false, *g) : nullptr;
+                    if (d != nullptr) wet (*f, *d, k.drop);
+                    juce::Image one, two;
+                    if (! sunTool.isValid() || k.look.light != toolsLight) { toolsLight = k.look.light; Tools::drop (s, 140, k.look); one = asImage (s, { 0, 0, s.w, s.h }); Tools::sun (s, 220); two = asImage (s, { 0, 0, s.w, s.h }); }
                     if (threadShouldExit()) return;
-                    const std::lock_guard<std::mutex> l (lock);
-                    ground = g; frames.clear(); madeInOrder.clear(); drops.clear();
-                    keep (key, f);
-                    if (d != nullptr) drops[k.drop] = d;
-                    drawn = k.serial; ++groundsMade; ++posesMade;
-                    did = true;
+                    {
+                        const std::lock_guard<std::mutex> l (lock);
+                        ground = g; frames.clear(); madeInOrder.clear(); drops.clear(); dropsInOrder.clear();
+                        keep (key, f); if (d != nullptr) keep (k.drop, d);
+                        if (one.isValid()) { dropTool = one; sunTool = two; }
+                    }
+                    drawn = k.serial; begun = false; half.passes = -1; ++groundsMade; ++posesMade;
+                    triggerAsyncUpdate();
+                    continue;
                 }
-                else
                 {
-                    bool needsFrame = false, needsDrop = false;
-                    { const std::lock_guard<std::mutex> l (lock); needsFrame = frames.count (key) == 0; needsDrop = k.drop > 0 && drops.count (k.drop) == 0; }
-                    if (needsFrame)
-                    {
-                        auto f = drawFrame (body, a, k, w (k.scale), h (k.scale));
-                        if (threadShouldExit()) return;
-                        const std::lock_guard<std::mutex> l (lock);
-                        keep (key, f); ++posesMade; did = true;
-                    }
-                    if (needsDrop)
-                    {
-                        scenery.setView (k.view, w (still), h (still));
-                        auto d = drawDrop (scenery, s, k);
-                        if (threadShouldExit()) return;
-                        const std::lock_guard<std::mutex> l (lock);
-                        drops[k.drop] = d; did = true;
-                    }
+                    const std::lock_guard<std::mutex> l (lock);
+                    under = ground;
+                    if (auto it = frames.find (key); it != frames.end()) f = it->second;
+                    if (auto it = drops.find (k.drop); it != drops.end()) water = it->second;
                 }
-                if (did) triggerAsyncUpdate(); else wait (-1);
+                // ---- 2. a pose or a drop that is not there yet: quickly
+                if (f == nullptr)
+                {
+                    f = drawFrame (body, a, k, quickScale, quick, skin);
+                    if (threadShouldExit()) return;
+                    if (water != nullptr) wet (*f, *water, k.drop);
+                    { const std::lock_guard<std::mutex> l (lock); keep (key, f); }
+                    ++posesMade; triggerAsyncUpdate(); continue;
+                }
+                if (water == nullptr && k.drop > 0)
+                {
+                    if (half.w != w (0.5f) || full.passes != half.passes) shrink (full, half, w (0.5f), h (0.5f));
+                    auto d = drawWater (s, t, k, half, 0.5f, false, *under);
+                    if (threadShouldExit()) return;
+                    { const std::lock_guard<std::mutex> l (lock); keep (k.drop, d); }
+                    triggerAsyncUpdate(); continue;
+                }
+                // (a frame whose water has changed is cut anew: a copy, for the window may be painting the old one)
+                if (water != nullptr && k.drop < wholeDrop && f->water != water->id)
+                {
+                    auto n = std::make_shared<Frame> (*f); n->id = nextId(); wet (*n, *water, k.drop);
+                    { const std::lock_guard<std::mutex> l (lock); keep (key, n); }
+                    triggerAsyncUpdate(); continue;
+                }
+                if (k.turning) { wait (-1); continue; }
+
+                // ---- 3. and when there is time, finely: the animal, then the moss pass by pass, and the water with it
+                const bool again = seen (key), time = patient.load() || again;
+                if (time && (! f->fine || f->skin < skin))
+                {
+                    auto n = drawFrame (careful, a, k, steps (k.pose) ? juce::jmin (1.6f, k.scale) : k.scale, fine, skin);       // (a walk is many pictures: a little smaller)
+                    if (threadShouldExit()) return;
+                    if (putDown.load()) continue;
+                    if (water != nullptr) wet (*n, *water, k.drop);
+                    { const std::lock_guard<std::mutex> l (lock); keep (key, n); }
+                    ++posesMade; triggerAsyncUpdate(); continue;
+                }
+                const int passes = juce::jmax (1, Kept::passes().load());
+                if (! begun) { moss.stop = &putDown; moss.begin (k.view, w (mossScale), h (mossScale), k.look, false); begun = true; }
+                if (moss.passes() < passes)
+                {
+                    moss.pass();
+                    if (threadShouldExit()) return;
+                    if (putDown.load()) continue;
+                    if (const int n = moss.passes(); n == 1 || n == 4 || n == 10 || n >= passes)
+                    {
+                        moss.settle (full); Scenery::show (full, s);
+                        auto g = std::make_shared<Ground>();
+                        g->scale = mossScale; g->serial = k.serial; g->passes = n; g->image = asImage (s, { 0, 0, s.w, s.h });
+                        { const std::lock_guard<std::mutex> l (lock); ground = g; }
+                        triggerAsyncUpdate();
+                    }
+                    continue;
+                }
+                if (patient.load() && water != nullptr && (! water->fine || water->of != under->id))
+                {
+                    auto d = drawWater (s, t, k, full, mossScale, true, *under);
+                    if (threadShouldExit()) return;
+                    if (putDown.load()) continue;
+                    { const std::lock_guard<std::mutex> l (lock); keep (k.drop, d); }
+                    triggerAsyncUpdate(); continue;
+                }
+                wait (-1);
+            }
+        }
+        bool toolsLight = false;
+        std::map<std::uint64_t, int> asked;                     // the drawing thread's: how often a pose has come round
+        std::uint64_t askedLast = 0;
+        /** Whether this pose has come round before (a walk's do): then its fine picture is worth the time. */
+        bool seen (std::uint64_t key)
+        {
+            if (key != askedLast) { askedLast = key; if (asked.size() > 600) asked.clear(); ++asked[key]; }
+            return asked[key] >= 2;
+        }
+        /** (with the lock) At most so many bytes of poses are kept, the newest. */
+        void keep (std::uint64_t key, std::shared_ptr<Frame> f)
+        {
+            if (frames.count (key) == 0) madeInOrder.push_back (key);
+            frames[key] = std::move (f);
+            size_t all = 0; for (auto& q : frames) all += q.second->bytes();
+            while (all > (size_t) 170 * 1024 * 1024 && madeInOrder.size() > 40)
+            {
+                const auto old = madeInOrder.front(); madeInOrder.erase (madeInOrder.begin());
+                if (old == key) { madeInOrder.push_back (old); continue; }
+                all -= frames[old]->bytes(); frames.erase (old);
             }
         }
         /** (with the lock) */
-        void keep (std::uint64_t key, std::shared_ptr<Frame> f)
+        void keep (int step, std::shared_ptr<const Water> d)
         {
-            if (madeInOrder.size() >= 44) { frames.erase (madeInOrder.front()); madeInOrder.erase (madeInOrder.begin()); }
-            frames[key] = std::move (f); madeInOrder.push_back (key);
+            dropsInOrder.erase (std::remove (dropsInOrder.begin(), dropsInOrder.end(), step), dropsInOrder.end());
+            dropsInOrder.push_back (step); drops[step] = std::move (d);
+            if (dropsInOrder.size() > 7) { drops.erase (dropsInOrder.front()); dropsInOrder.erase (dropsInOrder.begin()); }
         }
-        static std::shared_ptr<Frame> drawFrame (Renderer& r, Picture& p, const Ask& k, int w, int h)
+        static void shrink (const Canvas& from, Canvas& to, int w, int h)
         {
+            to.size (w, h); to.passes = from.passes;
+            const float kx = (float) from.w / (float) w, ky = (float) from.h / (float) h;
+            for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) to.c[(size_t) (y * w + x)] = (from.at (((float) x + 0.3f) * kx, ((float) y + 0.3f) * ky) + from.at (((float) x + 0.7f) * kx, ((float) y + 0.7f) * ky)) * 0.5f;
+        }
+        std::shared_ptr<Frame> drawFrame (Renderer& r, Picture& p, const Ask& k, float scale, const Quality& q, int skin) const
+        {
+            const int w = juce::roundToInt ((float) k.width * scale), h = juce::roundToInt ((float) k.height * scale);
             r.setView (k.view, w, h);
-            r.setPose (k.pose);
+            r.setPose (k.pose, q);
             if (p.w != w || p.h != h) p.size (w, h);
             const auto box = r.extent();
-            r.draw (p, box, k.look);
             auto f = std::make_shared<Frame>();
-            f->x = box.x0; f->y = box.y0; f->w = juce::jmax (0, box.x1 - box.x0); f->h = juce::jmax (0, box.y1 - box.y0); f->scale = k.scale;
+            if (r.stopped()) return f;
+            r.draw (p, box, k.look);
+            f->x = box.x0; f->y = box.y0; f->w = juce::jmax (0, box.x1 - box.x0); f->h = juce::jmax (0, box.y1 - box.y0); f->scale = scale; f->fine = q.over > 1; f->skin = skin;
+            f->halfW = (f->w + 1) / 2; f->halfH = (f->h + 1) / 2;
             f->colour = asImage (p, box);
-            f->glow = juce::Image (juce::Image::SingleChannel, juce::jmax (1, f->w), juce::jmax (1, f->h), true, juce::SoftwareImageType());
-            f->part.resize ((size_t) (f->w * f->h));
+            f->glow = juce::Image (juce::Image::SingleChannel, juce::jmax (1, f->halfW), juce::jmax (1, f->halfH), true, juce::SoftwareImageType());
+            f->part.resize ((size_t) (f->halfW * f->halfH)); f->near.resize (f->part.size());
             juce::Image::BitmapData d (f->glow, juce::Image::BitmapData::writeOnly);
-            for (int y = 0; y < f->h; ++y)
-                for (int x = 0; x < f->w; ++x)
+            for (int y = 0; y < f->halfH; ++y)
+                for (int x = 0; x < f->halfW; ++x)
                 {
-                    const auto i = (size_t) ((y + box.y0) * p.w + x + box.x0);
-                    f->part[(size_t) (y * f->w + x)] = p.part[i];
+                    const auto i = (size_t) ((juce::jmin (f->h - 1, y * 2 + 1) + box.y0) * p.w + juce::jmin (f->w - 1, x * 2 + 1) + box.x0), o = (size_t) (y * f->halfW + x);
+                    f->part[o] = p.part[i]; f->near[o] = p.near[i];
                     *d.getPixelPointer (x, y) = p.glow[i];
                 }
-            f->face = r.faceNow(); f->camera = r;
-            f->camera.view = k.view;
+            f->face = r.faceNow(); f->camera = Camera (k.view, w, h);
             // where the lines to it end: on the side that is nearer
-            const float near = f->camera.eye.z < 0 ? -1.0f : 1.0f, e = smooth (0.0f, 1.0f, k.pose.dry), len = mix (3.95f, 2.75f, e), x0 = -0.5f * len - 0.55f + 0.22f * e, high = mix (1.60f, 1.16f, e), fat = mix (1.46f, 1.24f, e);
-            f->back = { x0 + len * 0.70f, high + 0.94f * fat, 0.0f };
-            f->leg = mix (V3 { x0 + len * 0.735f, high - 0.6f * fat, near * 1.05f }, V3 { x0 + len * 0.735f + 0.10f, 0.62f, near * 1.40f }, k.pose.legsOut);
-            f->claws = mix (V3 { x0 + len * 0.245f, 0.10f, near * 1.0f }, V3 { x0 + len * 0.245f + 0.12f, 0.12f, near * 1.72f }, k.pose.legsOut);
+            const Trunk body (k.pose);
+            const float near = f->camera.eye.z < 0 ? -1.0f : 1.0f;
+            f->back = body.line (0.70f) + V3 { 0.0f, 0.94f * body.fat, 0.0f };
+            f->leg = mix (V3 { body.x0 + body.len * 0.735f, body.high - 0.6f * body.fat, near * 1.05f }, V3 { body.x0 + body.len * 0.735f + 0.10f, 0.62f, near * 1.40f }, k.pose.legsOut);
+            f->claws = mix (V3 { body.x0 + body.len * 0.245f, 0.10f, near * 1.0f }, V3 { body.x0 + body.len * 0.245f + 0.12f, 0.12f, near * 1.72f }, k.pose.legsOut);
             return f;
         }
-        static std::shared_ptr<const Overlay> drawDrop (Renderer& r, Picture& p, const Ask& k)
+        std::shared_ptr<const Water> drawWater (Picture& behind, Picture& front, const Ask& k, const Canvas& from, float scale, bool fine_, const Ground& of) const
         {
-            r.drawDrop (p, (float) k.drop / 28.0f, k.look);
-            auto o = std::make_shared<Overlay>();
-            o->scale = (float) p.w / (float) juce::jmax (1, k.width);
-            o->image = asImage (p, { 0, 0, p.w, p.h });
+            Scenery::drawDrop (behind, front, (float) k.drop / 28.0f, k.view, from, k.look, fine_ ? &putDown : &stop);
+            auto o = std::make_shared<Water>();
+            o->scale = scale; o->fine = fine_; o->of = of.id;
+            // only as much of the picture as it covers
+            Box b { front.w, front.h, 0, 0 };
+            for (int y = 0; y < front.h; ++y) for (int x = 0; x < front.w; ++x) if (const auto i = (size_t) (y * front.w + x); (front.argb[i] | behind.argb[i]) != 0) { b.x0 = juce::jmin (b.x0, x); b.x1 = juce::jmax (b.x1, x + 1); b.y0 = juce::jmin (b.y0, y); b.y1 = juce::jmax (b.y1, y + 1); }
+            if (b.empty()) b = { 0, 0, 1, 1 };
+            o->x = b.x0; o->y = b.y0; o->w = b.x1 - b.x0; o->h = b.y1 - b.y0;
+            o->behind = asImage (behind, b); o->front = asImage (front, b);
+            o->near.resize ((size_t) (o->w * o->h));
+            for (int y = 0; y < o->h; ++y) std::copy_n (front.near.begin() + (std::ptrdiff_t) ((y + b.y0) * front.w + b.x0), o->w, o->near.begin() + (std::ptrdiff_t) (y * o->w));
             return o;
+        }
+        /** The water in front of this pose: gone where the animal stands out of it. */
+        static void wet (Frame& f, const Water& w, int step)
+        {
+            f.water = w.id;
+            if (step >= wholeDrop || f.halfW < 1) { f.front = w.front; return; }
+            f.front = w.front.createCopy();
+            juce::Image::BitmapData d (f.front, juce::Image::BitmapData::readWrite);
+            const float to = f.scale / w.scale * 0.5f;
+            auto at = [&] (int x, int y) { return x < 0 || y < 0 || x >= f.halfW || y >= f.halfH ? 0.0f : f.near[(size_t) (y * f.halfW + x)]; };
+            for (int y = 0; y < w.h; ++y)
+                for (int x = 0; x < w.w; ++x)
+                {
+                    const float n = w.near[(size_t) (y * w.w + x)];
+                    if (n <= 0.0f) continue;
+                    const float fx = ((float) (x + w.x) + 0.5f) * to - (float) f.x * 0.5f - 0.5f, fy = ((float) (y + w.y) + 0.5f) * to - (float) f.y * 0.5f - 0.5f;
+                    const int i = (int) std::floor (fx), j = (int) std::floor (fy); const float u = fx - (float) i, v = fy - (float) j;
+                    auto out = [&] (int p, int q) { return at (p, q) > n ? 1.0f : 0.0f; };
+                    const float share = mix (mix (out (i, j), out (i + 1, j), u), mix (out (i, j + 1), out (i + 1, j + 1), u), v);
+                    if (share <= 0.0f) continue;
+                    auto* px = reinterpret_cast<juce::PixelARGB*> (d.getPixelPointer (x, y));
+                    px->multiplyAlpha (1.0f - share);
+                }
         }
         static juce::Image asImage (const Picture& p, Box b)
         {
@@ -492,10 +691,10 @@ namespace tonkori::fx::milnesium3d
         }
         static juce::Image maskOf (const Frame& f, Part which)
         {
-            juce::Image im (juce::Image::SingleChannel, juce::jmax (1, f.w), juce::jmax (1, f.h), true, juce::SoftwareImageType());
+            juce::Image im (juce::Image::SingleChannel, juce::jmax (1, f.halfW), juce::jmax (1, f.halfH), true, juce::SoftwareImageType());
             juce::Image::BitmapData d (im, juce::Image::BitmapData::writeOnly);
             auto alike = [which] (Part p) { return p == which || (which == Part::eyes && p == Part::head) || (which == Part::head && p == Part::eyes); };
-            for (int y = 0; y < f.h; ++y) for (int x = 0; x < f.w; ++x) if (alike ((Part) f.part[(size_t) (y * f.w + x)])) *d.getPixelPointer (x, y) = 255;
+            for (int y = 0; y < f.halfH; ++y) for (int x = 0; x < f.halfW; ++x) if (alike ((Part) f.part[(size_t) (y * f.halfW + x)])) *d.getPixelPointer (x, y) = 255;
             return im;
         }
 
@@ -512,20 +711,21 @@ namespace tonkori::fx::milnesium3d
         void showNewest()
         {
             const auto key = keyFor (pose); const int drop = dropStep (waterShown);
-            bool turned = false, moved = false, wetter = false;
+            bool changed = false, moved = false;
             {
                 const std::lock_guard<std::mutex> l (lock);
-                turned = ground != nullptr && ground->serial != serialShown;
-                if (turned) serialShown = ground->serial;
                 // (while poses are asked for faster than they are drawn, the one drawn last is shown)
                 const auto to = frames.count (key) != 0 ? key : (madeInOrder.empty() ? shownKey : madeInOrder.back());
-                moved = to != shownKey; shownKey = to;
-                const int d = drop == 0 ? 0 : (drops.count (drop) != 0 ? drop : shownDrop);
-                wetter = d != shownDrop; shownDrop = d;
+                shownKey = to;
+                shownDrop = drop == 0 ? 0 : (drops.count (drop) != 0 ? drop : (drops.count (shownDrop) != 0 || dropsInOrder.empty() ? shownDrop : dropsInOrder.back()));
+                const int g = ground != nullptr ? ground->id : 0, w = drops.count (shownDrop) != 0 ? drops[shownDrop]->id : 0, f = frames.count (to) != 0 ? frames[to]->id : 0;
+                changed = g != groundShown || w != waterPictureShown; moved = f != framePictureShown;
+                groundShown = g; waterPictureShown = w; framePictureShown = f;
             }
-            if (turned || wetter) repaint();
+            if (changed) repaint();
             else if (moved) repaint (animalArea());
         }
+        int groundShown = 0, waterPictureShown = 0, framePictureShown = 0;
         juce::Rectangle<int> animalArea() const { return { 90, 60, juce::jmax (10, getWidth() - 280), juce::jmax (10, getHeight() - 120) }; }
 
         void timerCallback() override
@@ -572,7 +772,7 @@ namespace tonkori::fx::milnesium3d
             // the head: it looks at the pointer, or about
             glanceIn -= dt;
             if (glanceIn < 0.0) { glanceIn = 2.0 + 3.5 * random.nextDouble(); glance = 0.30f * (random.nextFloat() - 0.5f); }
-            float toYaw = still ? homeYaw : homeYaw + glance, toPitch = 0.0f;
+            float toYaw = still || strideNow > 0.3f ? homeYaw : homeYaw + glance, toPitch = 0.0f;       // (its head keeps still as it ambles, so each round of its walk is the same pictures)
             if (watching && ! asleep)
             {
                 const auto d = pointer - juce::Point<float> ((float) getWidth() * 0.40f, (float) getHeight() * 0.52f);
@@ -590,12 +790,12 @@ namespace tonkori::fx::milnesium3d
             if (const int n = live.hits.load(); n != hitsShown)
             {
                 hitsShown = n;
-                if (auto f = frameShown(); f != nullptr && f->w > 0 && sparks.size() < 12)
+                if (auto f = frameShown(); f != nullptr && f->halfW > 0 && sparks.size() < 12)
                     for (int k = 0; k < 40; ++k)
                     {
-                        const int x = random.nextInt (f->w), y = random.nextInt (f->h);
-                        const auto q = (Part) f->part[(size_t) (y * f->w + x)];
-                        if (q == Part::body || q == Part::legs) { sparks.push_back ({ { (float) (x + f->x) / f->scale, (float) (y + f->y) / f->scale }, 0.0f, random.nextBool() }); break; }
+                        const int x = random.nextInt (f->halfW), y = random.nextInt (f->halfH);
+                        const auto q = (Part) f->part[(size_t) (y * f->halfW + x)];
+                        if (q == Part::body || q == Part::legs) { sparks.push_back ({ { (float) (x * 2 + 1 + f->x) / f->scale, (float) (y * 2 + 1 + f->y) / f->scale }, 0.0f, random.nextBool() }); break; }
                     }
             }
             const bool sparked = ! sparks.empty();
@@ -688,51 +888,38 @@ namespace tonkori::fx::milnesium3d
         {
             const auto c = col::lightTheme ? col::bg : col::bg.darker (0.5f);
             const float h = (float) rowHeight + 26.0f, w = (float) getWidth(), bottom = (float) getHeight();
-            auto veil = [&] (float from0, float to, juce::Rectangle<float> r)
+            auto veil = [&] (float from0, float to, float middle, float there, juce::Rectangle<float> r)
             {
                 juce::ColourGradient v (c.withAlpha (0.92f), 0, from0, c.withAlpha (0.0f), 0, to, false);
-                v.addColour (0.55, c.withAlpha (0.78f));
+                v.addColour (middle, c.withAlpha (there));
                 g.setGradientFill (v);
                 g.fillRect (r);
             };
-            veil (0.0f, h, { 0, 0, w, h });
-            veil (bottom, bottom - h, { 0, bottom - h, w, h });
+            veil (0.0f, h, 0.55f, 0.78f, { 0, 0, w, h });
+            veil (bottom, bottom - h - 26.0f, 0.68f, col::lightTheme ? 0.80f : 0.86f, { 0, bottom - h - 26.0f, w, h + 26.0f });        // (the moss under the titles there is bright)
         }
 
         /** The drop and the sun, and how it is. */
         void drawTools (juce::Graphics& g) const
         {
             const auto ink = col::lightTheme ? col::text : juce::Colours::white;
-            // the drop
+            juce::Image one, two;
+            { const std::lock_guard<std::mutex> l (lock); one = dropTool; two = sunTool; }
+            auto put = [&g] (const juce::Image& im, juce::Point<float> at, float size, float turn)
             {
-                const auto c = dropAt(); const float s = hovered == dropPart ? 1.10f : 1.0f, r = 19.0f * s;
-                juce::Path p;
-                p.startNewSubPath (c.x, c.y - r * 1.55f);
-                p.cubicTo (c.x + r * 0.35f, c.y - r * 0.75f, c.x + r, c.y - r * 0.30f, c.x + r, c.y + r * 0.25f);
-                p.cubicTo (c.x + r, c.y + r * 0.85f, c.x + r * 0.55f, c.y + r * 1.20f, c.x, c.y + r * 1.20f);
-                p.cubicTo (c.x - r * 0.55f, c.y + r * 1.20f, c.x - r, c.y + r * 0.85f, c.x - r, c.y + r * 0.25f);
-                p.cubicTo (c.x - r, c.y - r * 0.30f, c.x - r * 0.35f, c.y - r * 0.75f, c.x, c.y - r * 1.55f);
-                juce::ColourGradient water (juce::Colour (0xffc4f2ff), c.x - r * 0.4f, c.y - r * 0.2f, juce::Colour (0xff2b93b8), c.x + r * 0.6f, c.y + r * 1.4f, true);
-                water.addColour (0.55, juce::Colour (0xff63c3e0));
-                g.setGradientFill (water); g.fillPath (p);
-                g.setColour (juce::Colours::white.withAlpha (0.9f)); g.fillEllipse (juce::Rectangle<float> (r * 0.42f, r * 0.62f).withCentre ({ c.x - r * 0.45f, c.y + r * 0.05f }));
-                g.setColour (juce::Colours::white.withAlpha (0.45f)); g.fillEllipse (juce::Rectangle<float> (r * 0.5f, r * 0.2f).withCentre ({ c.x + r * 0.25f, c.y + r * 0.85f }));
-            }
-            // the sun
+                if (! im.isValid()) return;
+                const float k = size / (float) im.getWidth();
+                g.setOpacity (1.0f);
+                g.drawImageTransformed (im, juce::AffineTransform::translation (-0.5f * (float) im.getWidth(), -0.5f * (float) im.getHeight()).scaled (k).rotated (turn).translated (at));
+            };
+            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
             {
-                const auto c = sunAt(); const float s = hovered == sunPart ? 1.10f : 1.0f, r = 15.0f * s, turn = tonkori::ui::motion::reduced() ? 0.0f : (float) clock * 0.10f;
-                juce::ColourGradient halo (juce::Colour (0xffffcf5a).withAlpha (asleepShown ? 0.55f : 0.28f), c.x, c.y, juce::Colour (0x00ffcf5a), c.x + r * 3.1f, c.y, true);
-                g.setGradientFill (halo); g.fillEllipse (juce::Rectangle<float> (r * 6.2f, r * 6.2f).withCentre (c));
-                juce::Path rays;
-                for (int k = 0; k < 9; ++k)
-                {
-                    const float a = turn + (float) k * juce::MathConstants<float>::twoPi / 9.0f;
-                    rays.addLineSegment ({ c.getPointOnCircumference (r * 1.38f, a), c.getPointOnCircumference (r * 1.86f, a) }, 4.0f * s);
-                }
-                g.setColour (juce::Colour (0xffffb93e)); g.fillPath (rays);
-                juce::ColourGradient disc (juce::Colour (0xfffff0b0), c.x - r * 0.4f, c.y - r * 0.5f, juce::Colour (0xffffa62e), c.x + r * 0.8f, c.y + r, true);
-                g.setGradientFill (disc); g.fillEllipse (juce::Rectangle<float> (r * 2, r * 2).withCentre (c));
+                const auto c = sunAt(); const float r = 46.0f;
+                juce::ColourGradient halo (juce::Colour (0xffffc24a).withAlpha (asleepShown ? 0.42f : 0.16f), c.x, c.y, juce::Colour (0x00ffc24a), c.x + r, c.y, true);
+                g.setGradientFill (halo); g.fillEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c));
+                put (two, c, hovered == sunPart ? 98.0f : 88.0f, tonkori::ui::motion::reduced() ? 0.0f : (float) clock * 0.06f);
             }
+            put (one, dropAt(), hovered == dropPart ? 62.0f : 56.0f, 0.0f);
             g.setFont (font (11.0f, true));
             auto under = [&] (juce::Point<float> home, const juce::String& t, bool lit) { words (g, t, juce::Rectangle<float> (150.0f, 14.0f).withCentre ({ home.x, home.y + 38.0f }), lit ? ink : ink.withAlpha (0.80f)); };
             under (dropHome(), "A drop: wakes it", hovered == dropPart);

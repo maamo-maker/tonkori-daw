@@ -152,7 +152,9 @@ It also shows what the sound is doing:
 - **Each hit of the radiation** is a spark on its skin.
 - The line under the sun says how it is: awake, asleep and for how long, or how far behind the present it is.
 
-Awake, it looks at the pointer. With **Settings > Appearance > Motion** on Reduced it stands still.
+Look through its skin and you see what is inside it: golden cells of stored food, the green of its last meal, the round of its throat.
+
+Awake, it looks at the pointer. With **Settings > Appearance > Motion** on Reduced it stands still. When you turn it, the picture follows your hand quickly and roughly; let go, and it is drawn again in full detail over the next few seconds.
 
 ### Controls
 
