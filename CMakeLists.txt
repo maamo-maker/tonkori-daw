@@ -91,6 +91,7 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxSuite2.cpp
     src/fx/FxSquilla.cpp
     src/fx/FxMilnesium.cpp
+    src/fx/FxPallium.cpp
     src/fx/FxMatch.cpp
     src/fx/FxKelvin.cpp
     src/fx/FxLapidary.cpp
