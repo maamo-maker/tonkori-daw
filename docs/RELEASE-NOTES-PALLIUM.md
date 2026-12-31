@@ -39,7 +39,7 @@ It starts from Milnesium's branch (#127), so this pull request holds that one's 
 On the Linux test bench, before this pull request:
 - Group 277: 42 checks, all pass. It holds the picture to the same bytes each time, every part under the pointer, one gesture for each drag, each arm's light to its own range of pitch, and words that read at 6.5 to 1 or better in all 8 colour schemes.
 - Groups 115 (presets), 199 (every control of every effect moved while playing) and 224 (reset): all pass. The manual's own check: 0 faults.
-- @ASAN@
+- The memory and undefined-behaviour checkers over the whole group: no report. The sound engine alone, 120 runs of random settings, block sizes, rates and channels under them: no report; 300 more without them: every sample finite. The thread checker over the window: nothing in its own code; five reports inside the toolkit's own thread shutdown, which its other threads give too.
 - Cost of the sound (stereo, 48 kHz, one core of the test bench): 0.1 % with everything at 0, 0.8 % turned, 3.5 % with 109 lights, 6.8 % with every part on. At 192 kHz with every part on, 27 %.
 - Cost of the picture: about a second for the finished one after the window opens. A round of its slow beat is drawn once and then kept, and the lights never cause it to be drawn again.
 
