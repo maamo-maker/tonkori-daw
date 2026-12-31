@@ -4561,6 +4561,7 @@ private:
                [] { return juce::String(); }, 300);
         }
        #include "RobotLapidary.inc"
+       #include "RobotSquilla.inc"
     }
     te::EditItemID shotMidiClip;
 

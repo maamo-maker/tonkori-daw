@@ -32,6 +32,7 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | NOMOS | Nomos | note.nomos | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | YENISEI | Yenisei | inst.yenisei | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | YENISEI, with the plain word Mouth | Yenisei Mouth | fx.yenisei | 9 | With YENISEI |
+| SQUILLA | Squilla | fx.squilla | 9 | To be searched in the Trademarks Database, then filed at first sale |
 
 The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
 
@@ -89,6 +90,20 @@ Checked on 30 Dec 2026, before the pull request, on the plug-in market only.
 A Greek nomos was both a law and a melody. The Yenisei is the river that rises in Tuva. Neither says what the product does.
 Yenisei Mouth is the mark with a plain word, for the effect that shares its mouth. The tongues' own names (Hamlet, Alton, Fort
 Worth and the rest) are places, names inside the plug-in as presets are, and are not filed.
+
+## Squilla's name
+
+Chosen by the owner on 30 Dec 2026, before it entered code. The first choice, Dactyl, was dropped that day under rule 3:
+another company sells a multiband dynamics plug-in called Polydactyl, and this is a dynamics effect too.
+- **The plug-in market** (three web searches, one of them of KVR Audio): no audio product called Squilla, and none called
+  Stomatopod, the other name that was considered.
+- **Canadian Trademarks Database**: not searched yet. It is a form that could not be reached from where this was built. Search
+  the name there (classes 9, 15, 41 and 42) before it is sold or filed.
+
+Squilla is the old Latin word for a shrimp, and the genus of the Mediterranean mantis shrimp; in Italian it is also the
+peal of a bell. It says nothing of what the product does. The words inside it (Saddle, Dactyl, Cavitation, Rumble,
+Fluoresce, Helicoid, Telson) are the animal's own parts and habits, names inside the plug-in as presets are, and are not
+filed.
 
 ## Plain names
 

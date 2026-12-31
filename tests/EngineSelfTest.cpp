@@ -688,6 +688,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "DialogFoldersTests.inc"          // Build 71: dialogs start in the session's folder; exports take its name (group 200)
 #include "LapidaryDimTests.inc"            // Build 71: Lapidary dims what does nothing (group 198)
 #include "EveryControlTests.inc"           // Build 71: every control of every processor moved while playing (group 199)
+#include "SquillaTests.inc"                // Squilla, a mantis shrimp's strike: stage 1, the sound (group 254)
 #include "../src/model/TakeAbsorber.h"
 #include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
 #include "TransportRulesTests.inc"       // where Play and Record start, Loop, Punch and count-in (group 228)
@@ -1468,6 +1469,12 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[199] Every control of every Tonkori processor, moved while the sound plays: finite, and no overshoot past the settled levels" << std::endl;
                 everycontroltest::tests();
+            }
+            if (all || only.contains ("254"))
+            {
+                std::cout << "[254] Squilla, a mantis shrimp's strike: the spring, the blow, the bubble's second blow, the low voice, the layers and the true-peak ceiling; its window, the animal in three dimensions" << std::endl;
+                squillatest::tests();
+                squillawindowtest::tests();
             }
             if (all || only.contains ("200"))
             {
