@@ -776,8 +776,27 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "StemBench.inc"
 
 //==============================================================================
+/** Whatever ends the program from a thread nobody was looking at says which thread, what it was, and where it was thrown. */
+[[noreturn]] static void saysWhere()
+{
+    juce::String what ("nothing thrown");
+    if (const auto e = std::current_exception())
+    {
+        try { std::rethrow_exception (e); }
+        catch (const std::exception& x) { what = x.what(); }
+        catch (...) { what = "something else than an exception"; }
+    }
+    auto* t = juce::Thread::getCurrentThread();
+    char name[64] = {};
+    ::pthread_getname_np (::pthread_self(), name, sizeof (name));
+    std::cout << "  FAIL  The program was ended: " << what << ", on the thread \"" << (t != nullptr ? t->getThreadName() : juce::String (name)) << "\"" << std::endl
+              << juce::SystemStats::getStackBacktrace() << std::endl;
+    std::abort();
+}
+
 int main (int argc, char* argv[])
 {
+    std::set_terminate (saysWhere);
     juce::ScopedJuceInitialiser_GUI init;
 
     // Plug-in scan helper mode (the self-test relaunches itself, as the app does).
