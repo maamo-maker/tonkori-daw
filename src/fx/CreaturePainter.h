@@ -91,6 +91,8 @@ namespace tonkori::fx::creature
         int w = 0, h = 0;
         std::vector<std::uint32_t> argb;                // premultiplied
         std::vector<std::uint8_t> part; std::vector<Lit> lit;
+        const std::atomic<bool>* stop = nullptr;        // a long drawing looks at it row by row, and is left when it is set
+        bool stopped() const noexcept { return stop != nullptr && stop->load (std::memory_order_relaxed); }
         void size (int width, int height) { w = width; h = height; const auto n = (size_t) (w * h); argb.assign (n, 0); part.assign (n, 0); lit.assign (n, {}); }
     };
 

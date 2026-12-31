@@ -138,7 +138,7 @@ namespace tonkori::fx::pompilius3d
     {
         out.size (width, height); const Camera cam (view, width, height); const float turn = view.yaw * 1.4f; const bool light = look.light;
         std::vector<V3> c ((size_t) (width * height));
-        for (int y = 0; y < height; ++y)
+        for (int y = 0; y < height && ! out.stopped(); ++y)
             for (int x = 0; x < width; ++x)
             {
                 const float ax = ((float) x - cam.midX) / (float) height, ay = (cam.midY - (float) y) / (float) height + 0.15f * view.pitch, up = smooth (-0.75f, 0.70f, ay); V3 q = mix (look.low, look.high, light ? up : up * up * 0.92f + 0.06f);

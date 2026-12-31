@@ -174,6 +174,9 @@ namespace eledonewindowtest
                 Window w; w.stage->createComponentSnapshot (w.stage->getLocalBounds(), true, 2.0f); w.stage->turnTo (0.2f * (float) k, 0.1f); juce::Thread::sleep (k < 6 ? 15 * k : 40 * (k - 5)); const double t0 = juce::Time::getMillisecondCounterHiRes(); w.close(); longest = juce::jmax (longest, juce::Time::getMillisecondCounterHiRes() - t0);
             }
             check (longest < 400.0, "Eledone's window: it shuts at once, whatever it is drawing (the longest of eight: " + one (longest) + " ms)");
+            // and later, while the fine sea bed is on its way: that is seconds of work
+            double late = 0.0; for (int ms : { 250, 500, 900, 1400 }) { Window w; w.stage->createComponentSnapshot (w.stage->getLocalBounds(), true, 2.0f); const double from = juce::Time::getMillisecondCounterHiRes(); while (juce::Time::getMillisecondCounterHiRes() - from < ms) { w.stage->step (0.033); juce::MessageManager::getInstance()->runDispatchLoopUntil (15); } const double t0 = juce::Time::getMillisecondCounterHiRes(); w.close(); late = juce::jmax (late, juce::Time::getMillisecondCounterHiRes() - t0); }
+            check (late < 400.0, "Eledone's window: it shuts at once in its first second and a half too, while the ground is drawn finely (the longest of four: " + one (late) + " ms)");
         }
     }
 }

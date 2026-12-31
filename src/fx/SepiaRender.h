@@ -174,7 +174,7 @@ namespace tonkori::fx::sepia3d
             if (fine > 0.0f) { auto g = [] (float u, float v) { return 0.013f * noise ({ u * 13.0f, 4.0f, v * 13.0f }); }; const float g0 = g (x, z), k = fine / e; q.high += fine * g0; q.sx += (g (x + e, z) - g0) * k; q.sz += (g (x, z + e) - g0) * k; } return q;
         };
         auto beyond = [&] (float ax, float ay) { const float up = smooth (-0.25f, 0.75f, ay); V3 c = mix (look.low, look.high, 0.35f + 0.65f * up); const float sx = ax + 0.12f, sy = 1.25f - ay, shaft = std::pow (clamp01 (1.7f * fbm ({ sx / sy * 7.0f + view.yaw + 11.0f, sy * 0.35f, 4.0f }, 4) - 0.55f), 1.6f); return c + look.high * (shaft * (light ? 0.25f : 0.55f) * smooth (-0.4f, 0.5f, ay)); };
-        for (int y = 0; y < height; ++y)
+        for (int y = 0; y < height && ! out.stopped(); ++y)
             for (int x = 0; x < width; ++x)
             {
                 const float ax = ((float) x + 0.5f - cam.midX) / (float) height, ay = (cam.midY - (float) y - 0.5f) / (float) height; const V3 ray = unit (cam.forward * cam.scale + cam.right * ((float) x + 0.5f - cam.midX) + cam.upward * (cam.midY - (float) y - 0.5f)); V3 c = beyond (ax, ay);

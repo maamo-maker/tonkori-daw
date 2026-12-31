@@ -163,7 +163,7 @@ namespace tonkori::fx::mesonych3d
     inline void drawIce (Painting& out, const View& view, int width, int height, const Look& look)
     {
         out.size (width, height); const Camera cam (view, width, height); const float turn = view.yaw * 1.6f;
-        for (int y = 0; y < height; ++y)
+        for (int y = 0; y < height && ! out.stopped(); ++y)
             for (int x = 0; x < width; ++x)
             {
                 const float ax = ((float) x - cam.midX) / (float) height, ay = (cam.midY - (float) y) / (float) height + 0.12f * view.pitch, up = smooth (-0.62f, 0.62f, ay); V3 c = mix (look.low, look.high, up * up * (look.light ? 1.0f : 0.85f));

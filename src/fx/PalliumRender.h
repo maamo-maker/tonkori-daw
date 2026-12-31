@@ -177,7 +177,7 @@ namespace tonkori::fx::pallium3d
     inline void drawDeep (Painting& out, const View& view, int width, int height, const Look& look)
     {
         out.size (width, height); const Camera cam (view, width, height); std::vector<V3> c ((size_t) (width * height));
-        for (int y = 0; y < height; ++y)
+        for (int y = 0; y < height && ! out.stopped(); ++y)
             for (int x = 0; x < width; ++x)
             {
                 const float ax = ((float) x - cam.midX) / (float) height, ay = (cam.midY - (float) y) / (float) height, up = smooth (-0.65f, 0.75f, ay + 0.18f * ax), pool = std::exp (-(ax * ax * 1.1f + (ay - 0.02f) * (ay - 0.02f) * 1.6f) * 3.4f);

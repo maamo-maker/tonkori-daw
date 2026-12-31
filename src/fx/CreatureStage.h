@@ -50,7 +50,7 @@ namespace tonkori::fx::creature
         }
         ~Stage() override
         {
-            stopTimer(); stop = true; putDown = true;
+            stopTimer(); stop = true; putDown = true; turnedAway = true;
             signalThreadShouldExit(); notify(); stopThread (4000); cancelPendingUpdate();
         }
 
@@ -298,7 +298,7 @@ namespace tonkori::fx::creature
         Ask wanted;
         mutable std::shared_ptr<Frame> last;                                    // the message thread's: what is shown while the next is drawn
         std::atomic<int> posesMade { 0 }, watersMade { 0 };
-        std::atomic<bool> stop { false }, putDown { false }, patient { false };  // putDown: leave the fine work, something is needed at once; patient: nothing has moved for a moment
+        std::atomic<bool> stop { false }, putDown { false }, turnedAway { false }, patient { false };  // putDown: leave the fine work, something is needed at once; turnedAway: the water too, it is another one now; patient: nothing has moved for a moment
         int serial = 0, waterShown = 0, frameShownId = 0; std::uint64_t shownKey = 0, keyAsked = 0; float pixelScale = 2.0f;
         Look lookAsked; View viewAsked; juce::Point<int> sizeAsked; bool turningAsked = false; float scaleAsked = 0.0f; double poseSince = 0.0, lastTick = 0.0;
         juce::Image glow; std::array<int, 12> glowFor {}; int glowOf = 0; bool glowLight = false;
@@ -320,6 +320,7 @@ namespace tonkori::fx::creature
             keyAsked = key; bool missing = fresh;
             { const std::lock_guard<std::mutex> g (lock); wanted = { serial, moving, scale, size.x, size.y, view, look, Kind::rounded (pose) }; missing = missing || frames.count (key) == 0; }
             if (missing) putDown = true;
+            if (fresh) turnedAway = true;
             notify();
         }
 
@@ -330,20 +331,21 @@ namespace tonkori::fx::creature
             Painting a, s; int drawn = 0;
             while (! threadShouldExit())
             {
-                putDown = stop.load();
+                putDown = stop.load(); turnedAway = stop.load();
                 Ask k; std::shared_ptr<Frame> f; std::shared_ptr<const Water> under;
                 { const std::lock_guard<std::mutex> g (lock); k = wanted; under = water; }
                 if (k.serial == 0) { wait (-1); continue; }
                 const auto key = Kind::key (k.pose); const float quickScale = k.turning ? 0.75f : juce::jmin (1.5f, k.scale);
                 auto behind = [&] (float scale, bool fine)
                 {
-                    auto o = std::make_shared<Water>(); Kind::water (s, k.view, juce::roundToInt ((float) k.width * scale), juce::roundToInt ((float) k.height * scale), k.look);
+                    auto o = std::make_shared<Water>(); s.stop = fine ? &turnedAway : &stop; Kind::water (s, k.view, juce::roundToInt ((float) k.width * scale), juce::roundToInt ((float) k.height * scale), k.look);
+                    if (s.stopped()) return std::shared_ptr<Water>();         // (left half drawn: the window shuts, or it is seen from elsewhere now)
                     o->image = asImage (s, { 0, 0, s.w, s.h }); o->scale = scale; o->serial = k.serial; o->fine = fine; ++watersMade; return o;
                 };
                 // ---- 1. a new view: all of it at once, roughly
                 if (k.serial != drawn)
                 {
-                    auto o = behind (0.5f, false); f = drawFrame (quick, a, k, quickScale, false); if (threadShouldExit()) return;
+                    auto o = behind (0.5f, false); if (o == nullptr) return; f = drawFrame (quick, a, k, quickScale, false); if (threadShouldExit()) return;
                     { const std::lock_guard<std::mutex> l (lock); water = o; frames.clear(); madeInOrder.clear(); keep (key, f); }
                     drawn = k.serial; ++posesMade; triggerAsyncUpdate(); continue;
                 }
@@ -356,7 +358,7 @@ namespace tonkori::fx::creature
                     ++posesMade; triggerAsyncUpdate(); continue;
                 }
                 // ---- 3. and when there is time, finely
-                if (! k.turning && ! under->fine) { auto o = behind (k.scale, true); { const std::lock_guard<std::mutex> l (lock); water = o; } triggerAsyncUpdate(); continue; }
+                if (! k.turning && ! under->fine) { auto o = behind (k.scale, true); if (o == nullptr) continue; { const std::lock_guard<std::mutex> l (lock); water = o; } triggerAsyncUpdate(); continue; }
                 const bool again = seen (key);
                 if (! k.turning && ! f->fine && (patient.load() || again))
                 {
