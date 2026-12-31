@@ -39,7 +39,8 @@
             log ("    the arrangement is " + juce::String (juce::roundToInt (width)) + " points wide");
         },
         [clipAt] { return clipAt (0) != nullptr && clipAt (1) != nullptr && clipAt (2) != nullptr ? juce::String() : juce::String ("no clips"); }, 9000);
-    S ("Colours of the sound: each clip has them where the sound now lies", [this] { mc.arrange->showTrack (*tracks().getLast()); mc.view->changed(); },
+    // (their track may be the ninth or the eighteenth, in the File menu's own session: brought into view)
+    S ("Colours of the sound: each clip has them where the sound now lies", [this] { mc.arrange->showTrack (*tracks().getLast()); mc.view->changed(); mc.arrange->repaint(); },
         [this, clipAt, regionAt]
         {
             juce::String wrong; const double low = 2.0, high = 5.0;

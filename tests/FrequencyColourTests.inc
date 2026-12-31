@@ -1,4 +1,4 @@
-// The colours of what is sounding, everywhere sound is shown (group 254). The owner, 30 Dec: "add in comparisonics in everything
+// The colours of what is sounding, everywhere sound is shown (group 255). The owner, 30 Dec: "add in comparisonics in everything
 // relevant in the Tonkori application this includes plugins etc...". One palette (ui/FrequencyColour.h): here every plug-in's window
 // is drawn twice from the same moment, with the colours and without; what differs is where they are, and there they must run as the
 // pitches do. Then the parts whose colours move: a level's history, a goniometer, the meter bridge, a space.
@@ -122,7 +122,7 @@ namespace frequencycolourtest
             // what is taken away, in Dynamics: a red edge under a dimmed part, and none where nothing is
             s.gr = -10.0f; run (20); int red = 0; { const auto im = shot (h, true); for (int x = 474; x < 479; ++x) for (int y = 50; y < 70; ++y) { const auto c = im.getPixelAt (x, y); red += c.getSaturation() > 0.5f && c.getBrightness() > 0.5f; } }
             check (red >= 4, "Frequency colours: over them, gain reduction has a red edge, where there is some (" + juce::String (red) + " pixels at 10 of 20 dB)");
-            check (low > 4 && high > 4 && order && quiet, "Frequency colours: a level's history keeps each moment's own (" + juce::String (low) + " columns of the low note, then " + juce::String (high) + " of the high one, and none for silence)");
+            check (low > 10 && high > 10 && order && quiet, "Frequency colours: a level's history keeps each moment's own (" + juce::String (low) + " columns of the low note, then " + juce::String (high) + " of the high one, and none for silence)");
         }
 
         // ===== the goniometers and the meter bridge
