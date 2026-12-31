@@ -217,6 +217,8 @@ namespace tonkori::fx
                 spectrum.push (io, ch);
             }
 
+            float gainNowDb() const override { return meters.nowDb.load(); }
+            double curveNowDb (double hz) const override { return eq.responseNow (hz, rateNow()); }
             std::unique_ptr<juce::Component> createPanel() override;
 
             DynMeters meters;
@@ -322,6 +324,8 @@ namespace tonkori::fx
                 spectrum.push (io, ch);
             }
 
+            float gainNowDb() const override { return meters.nowDb.load(); }
+            double curveNowDb (double hz) const override { return eq.responseNow (hz, rateNow()); }
             std::unique_ptr<juce::Component> createPanel() override;
 
             DynMeters meters;

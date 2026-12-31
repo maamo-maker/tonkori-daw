@@ -213,6 +213,31 @@ namespace tonkori::fx
         virtual std::vector<Preset> factoryPresets() const { return libraryPresets (info.id); }
         /** Extra non-parameter state written next to the parameters (maps, learnt values...). */
         virtual void writeExtraState (juce::ValueTree&) const {}
+
+        //==============================================================================
+        // What the figure in the window is told (src/fx/figure): the machine that does with its parts what this does with the sound.
+        /** How much it changes the gain at this moment, dB. */
+        virtual float gainNowDb() const { return 0.0f; }
+        /** What it does to a pitch, dB. */
+        virtual double curveNowDb (double hz) const { juce::ignoreUnused (hz); return 0.0; }
+        double rateNow() const { return sampleRate; }
+        /** Up to sixteen numbers of its own that its figure shows. */
+        virtual void tellFigure (std::array<float, 16>& to) const { juce::ignoreUnused (to); }
+
+        /** The last moment of the sound, before and after: kept only while a window looks. Written by the audio thread, read by
+            the window's drawing thread. */
+        struct Heard
+        {
+            static constexpr int size = 8192;
+            std::array<std::array<std::atomic<float>, size>, 4> of {};           // in left, in right, out left, out right
+            std::atomic<juce::uint32> at { 0 };
+        };
+        const Heard* watch (bool on)
+        {
+            if (on && heardKept == nullptr) heardKept = std::make_unique<Heard>();
+            heard.store (on ? heardKept.get() : nullptr, std::memory_order_release); return heardKept.get();
+        }
+
         virtual void readExtraState (const juce::ValueTree&) {}
         /** A setting that stays as it is while presets, quick presets and Reset come and go (Nomos' padlocks). */
         virtual bool keptOnLoad (const juce::String& parameterId) const { juce::ignoreUnused (parameterId); return false; }
@@ -576,6 +601,9 @@ namespace tonkori::fx
             if (inGain.isSmoothing() || std::abs (inGain.getTargetValue() - 1.0) > 1e-6)
                 applyGain (inGain, io, n);
 
+            auto* const listener = heard.load (std::memory_order_acquire);
+            if (listener != nullptr) keep (*listener, io, ch, n, 0);
+
             process (io, keyPtr);
 
             outGain.setTargetValue (gainNow (outOnParam, outParam));
@@ -603,7 +631,23 @@ namespace tonkori::fx
                 }
             }
 
+            if (listener != nullptr) keep (*listener, io, ch, n, 2);
+
             if (currentLatency() != reportedLatency) latencyMayHaveChanged();
+        }
+
+        /** For the window's figure: this block, before (0) or after (2). */
+        template <typename T>
+        static void keep (Heard& h, const juce::AudioBuffer<T>& io, int ch, int n, int which) noexcept
+        {
+            if (ch < 1) return;
+            const auto from = h.at.load (std::memory_order_relaxed);
+            for (int c = 0; c < 2; ++c)
+            {
+                const auto* d = io.getReadPointer (juce::jmin (c, ch - 1)); auto& to = h.of[(size_t) (which + c)];
+                for (int i = juce::jmax (0, n - Heard::size); i < n; ++i) to[(size_t) ((from + (juce::uint32) i) & (juce::uint32) (Heard::size - 1))].store ((float) d[i], std::memory_order_relaxed);
+            }
+            if (which == 2) h.at.store (from + (juce::uint32) n, std::memory_order_release);
         }
 
         using juce::AudioPluginInstance::processBlock;
@@ -664,6 +708,7 @@ namespace tonkori::fx
         int dryDelayPos = 0, dryDelayLen = 0;
         std::atomic<int> reportedLatency { 0 };              // written on the message thread, compared on the audio thread
         std::atomic<juce::uint32> channelMask { 0xffffffff };
+        std::atomic<Heard*> heard { nullptr }; std::unique_ptr<Heard> heardKept;       // (kept once made: the audio thread may still be writing as a window shuts)
 
         static double gainNow (std::atomic<float>* on, std::atomic<float>* db)
         {

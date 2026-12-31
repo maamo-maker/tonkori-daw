@@ -151,7 +151,7 @@ namespace tonkori::fx
                     }
                 }
                 float deepest = 0;
-                for (int b = 0; b < 4; ++b) { if (grMin[b] < bandGr[(size_t) b].load()) bandGr[(size_t) b] = grMin[b]; deepest = juce::jmin (deepest, grMin[b]); }
+                for (int b = 0; b < 4; ++b) { if (grMin[b] < bandGr[(size_t) b].load()) bandGr[(size_t) b] = grMin[b]; bandNow[(size_t) b] = grMin[b]; deepest = juce::jmin (deepest, grMin[b]); }
                 meters.publish ((float) gainToDb (inPk), (float) gainToDb (outPk), deepest, 0.0f, 0.0f);
             }
 
@@ -171,12 +171,14 @@ namespace tonkori::fx
             }
 
             DynMeters meters;
+            float gainNowDb() const override { return meters.nowDb.load(); }
+            void tellFigure (std::array<float, 16>& to) const override { for (size_t b = 0; b < 4; ++b) to[b] = bandNow[b].load(); }
 
         private:
             std::array<Recovery, 4> env;
             std::array<double, 4> held {};
             std::array<int, 4> holdLeft {};
-            std::array<std::atomic<float>, 4> bandGr { 0.0f, 0.0f, 0.0f, 0.0f };
+            std::array<std::atomic<float>, 4> bandGr { 0.0f, 0.0f, 0.0f, 0.0f }, bandNow { 0.0f, 0.0f, 0.0f, 0.0f };
         };
 
         //==============================================================================
