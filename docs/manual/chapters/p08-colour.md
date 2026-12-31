@@ -107,3 +107,79 @@ Buttons under the scale jump to landmarks. Near one, the pointer lands on it exa
 - **Destroy a drum fill:** 200,000 K for one bar.
 
 <div data-fxpresets="fx.kelvin"></div>
+
+## Milnesium
+
+<div data-fx="fx.milnesium"></div>
+
+A tardigrade, as sound. When its world dries, the animal pulls in its legs, gives up nearly all its water and stops. One drop, and it goes on from where it was. Milnesium does the same to what passes through it: the sound dries, time stops on one moment, and a drop of water lets it carry on.
+
+**How it works.** Everything that comes in is remembered. What you hear is a place in that memory, so time can slow, stop and hurry without the pitch changing.
+
+- **Water** is the main control. As it falls, fewer partials are kept, the strongest first, and the sound draws in to the middle. Time still runs. At 10 % and under it falls asleep: over **Drying** time slows to a stop, and one moment is held for as long as you like.
+- **Reviving** is how long it takes to come back, from 50 ms to 5 minutes. Then it goes on in one of three ways: **Where it stopped**, and late from there on. **There, and hurries**: it makes up the lost time at up to one and a half times the speed, at its own pitch, until it is back in the present. Or **In the present**, as if it had never slept.
+- It keeps what came after the place where it stopped, up to 20 seconds of it, and it never writes over that place. After a longer sleep it still goes on from there.
+- **Dry spells** put it to sleep by itself: the last part of every beat, bar or bars.
+- **Its walk.** Asleep, it can walk. Eight legs each hold a moment of their own from the stretch before it stopped, and they step in the animal's order: a wave from back to front, left and right in turn, six footfalls to a round. They go at their own pace or with a footfall to each note. A faster walk shortens the time on the ground and never the step, as in the animal.
+- **Ground** is what it walks on. Hard ground gives short separate grains. Soft ground runs them together into one sound.
+- **Radiation** pits the sound: holes, and scraps of what was heard a moment before, some of them backwards. **Shield** keeps the attacks as they were.
+
+Full of water, with no radiation, what leaves is exactly what came in.
+
+### The animal is the window
+
+The window is a tardigrade in three dimensions, in its drop of water on the moss. Each group of controls has a line to the part of the body it belongs to. You can also take hold of the body itself.
+
+| Take hold of | and drag up or down for |
+|---|---|
+| The body | Water |
+| The head | Present |
+| The mouth | Partials |
+| The legs | Pace |
+| The claws | Ground |
+
+Two things stand beside it. **The drop** wakes it, and **the sun** dries it. Click one, or carry it over the animal.
+
+Hold [[Cmd]] while you drag for fine steps. Double-click a part to put its control back. Drag the moss to turn the animal, and double-click the moss to turn it back.
+
+It also shows what the sound is doing:
+
+- **It walks at the pace of time**: slower as time slows, quicker when it hurries.
+- **Dried, it draws in** to a small barrel and shuts its eyes, and the drop round it sinks to a puddle.
+- **Walking in its sleep**, each foot falls when you hear it.
+- **Its belly glows** with what is heard.
+- **Heavy-eyed by its puddle**, its water is out but nothing has played yet. It waits, and holds the first sound it hears.
+- **Each hit of the radiation** is a spark on its skin.
+- The line under the sun says how it is: awake, asleep and for how long, or how far behind the present it is.
+
+Awake, it looks at the pointer. With **Settings > Appearance > Motion** on Reduced it stands still.
+
+### Controls
+
+```fx fx.milnesium
+water | Water | How much is left. Less keeps fewer partials; at 10 % and under it sleeps and time stops
+dry | Drying | How long time takes to stop
+revive | Reviving | How long it takes to run again, 50 ms to 5 minutes
+wake | It wakes | Where it stopped, and late from there; there, and hurrying after the present; or in the present
+spell | Dry spells | By hand, or the last part of every beat, 2 beats, bar, 2 bars or 4 bars
+spellPart | Dry part | How much of each of them it sleeps
+partials | Partials | How many partials the driest sound keeps: 1 is a pure tone, 400 is nearly everything
+present | Present | How much of what plays now is let through while it sleeps
+steps | Walk | Stands still, walks at its own pace, or a footfall to each note of the song
+pace | Pace | Footfalls a second, at its own pace
+stride | Stride | How far back the legs reach into what it heard before it stopped
+ground | Softness | Hard: separate grains. Soft: one unbroken sound
+radiation | Radiation | How often the sound is hit
+shield | Shield | How long after each attack nothing may hit it, and how much of an attack passes while it is drying
+```
+
+### How to use it
+
+- **Stop on a chord and come back:** draw Water down to 5 % on its automation lane, and up again where the song goes on. Set it to wake *In the present* if the song must not run late.
+- **A loop that catches its breath:** Dry spells on Every beat, Dry part 34 %. Preset *Beat Stutter*.
+- **A pad out of the last chord:** let it walk on soft ground with a long Stride, and raise Present to play over it. Preset *Moss Bed*.
+- **A lilt across the bar:** a footfall to each sixteenth. Six footfalls make a round, so the round falls on a new beat each time. Preset *Six Small Steps*.
+- **One second as a landscape:** Reviving at 5 minutes. Preset *Five Minutes to Wake*.
+- It delays the sound by 85 ms at 48 kHz. The app makes up for it, but you will hear it when you play through it live.
+
+<div data-fxpresets="fx.milnesium"></div>

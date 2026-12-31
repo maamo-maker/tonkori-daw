@@ -1458,6 +1458,7 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[275] Milnesium, a tardigrade: the sound dries, stops and is held, and a drop of water brings it back where it stopped; the walk, the radiation; its window, the animal in three dimensions" << std::endl;
                 milnesiumtest::tests();
+                milnesiumwindowtest::tests();
             }
             if (all || only.contains ("200"))
             {

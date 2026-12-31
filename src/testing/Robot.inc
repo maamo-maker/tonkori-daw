@@ -4559,6 +4559,7 @@ private:
         }
        #include "RobotLapidary.inc"
        #include "RobotSquilla.inc"
+       #include "RobotMilnesium.inc"
     }
     te::EditItemID shotMidiClip;
 

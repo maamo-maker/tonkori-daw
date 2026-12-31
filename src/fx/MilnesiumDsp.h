@@ -16,6 +16,7 @@
                       was; at 0 it is one moment, held, at its own pitch; at 1.5 it hurries, and nothing goes sharp. (The
                       phase vocoder with its phases locked to the peaks: Puckette, 1995; Laroche and Dolson, 1999.) When
                       the place runs at pace 1 and nothing is dried, the memory itself is heard: the input, to the bit.
+                      Put to sleep before it has heard anything, it waits for the first sound.
       the water       The drier it is, the fewer partials are kept, the strongest first, and the narrower it is: the sides
                       come down by 40 %, as the animal shrinks by nearly 40 %.
       the legs        Eight of them, each holding a moment of its own from the stretch before it stopped. They step in the
@@ -104,7 +105,7 @@ namespace tonkori::fx::milnesium
 
         void reset()
         {
-            written = 0; tick = 0; recording = true; fadeIn = 0;
+            written = 0; tick = 0; recording = true; fadeIn = 0; heard = 0;
             for (auto& l : lately) std::fill (l.begin(), l.end(), 0.0);
             body.silence();
             for (auto& l : leg) l.clear();
@@ -135,9 +136,8 @@ namespace tonkori::fx::milnesium
         void process (double* const* io, int channels, int count)
         {
             const int ch = juce::jmin (chans, channels);
-            const bool wants = ctl.dries();
             const double drier = 1000.0 / (juce::jmax (1.0, ctl.dryMs) * rate), wetter = 1000.0 / (juce::jmax (1.0, ctl.reviveMs) * rate);
-            const double dryTo = juce::jlimit (0.0, 1.0, (1.0 - ctl.water) / 0.95);
+            const double driest = juce::jlimit (0.0, 1.0, (1.0 - ctl.water) / 0.95);
             const double cross = 1.0 / (rate * juce::jlimit (0.005, 0.040, ctl.dryMs * 0.0005));
             const double roundS = juce::jmax (2.0 * swing, ctl.roundSeconds), perSample = 1.0 / (roundS * rate), inAir = swingShare (roundS);
             const double doseEach = ctl.radiation > 0.0 ? 0.4 * std::pow (45.0, ctl.radiation) / rate : 0.0;
@@ -147,6 +147,8 @@ namespace tonkori::fx::milnesium
             for (int i = 0; i < count; ++i)
             {
                 take (io, ch, i, quick, steady);
+                const bool wants = ctl.dries() && heard >= wakeful();
+                const double dryTo = ctl.dries() && ! wants ? 0.0 : driest;
 
                 // ===== asleep or awake
                 if (wants != wasAsleep) { if (wants) fallAsleep(); else awake(); wasAsleep = wants; }
@@ -273,7 +275,7 @@ namespace tonkori::fx::milnesium
 
         std::vector<std::vector<double>> memory, lately;
         std::int64_t cap = 1, reach = 0, written = 0, tick = 0;
-        bool recording = true; int fadeIn = 0;
+        bool recording = true; int fadeIn = 0, heard = 0;        // heard: samples since the first sound
 
         Reader body;
         std::array<Leg, legs> leg;
@@ -297,6 +299,8 @@ namespace tonkori::fx::milnesium
             auto z = seed; z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull; z = (z ^ (z >> 27)) * 0x94D049BB133111EBull; z ^= z >> 31;
             return (double) (z >> 11) * 0x1.0p-53;
         }
+        /** It does not fall asleep in the silence before a song: it waits until a frame of the first sound is there to hold. */
+        int wakeful() const noexcept { return latency() + latency() / 2; }
         double exponential() noexcept { return -std::log (1.0 - random()); }
 
         std::int64_t presentPlace() const noexcept { return written - 1 - (std::int64_t) latency(); }
@@ -319,6 +323,7 @@ namespace tonkori::fx::milnesium
                 ++written;
             }
             slow += (e - slow) * steady;
+            if (heard > 0 || e > 1.0e-9) heard = juce::jmin (heard + 1, 1 << 24);
         }
 
         /** The memory takes no more when the next sample would be written over what may still be needed. */

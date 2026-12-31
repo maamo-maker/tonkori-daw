@@ -543,6 +543,8 @@ namespace tonkori::fx::milnesium3d
             auto near = [still] (float a, float b, float k) { return still || std::abs (b - a) < 0.003f ? b : a + (b - a) * k; };
             const float quick = 1.0f - (float) std::exp (-dt / 0.05), slow = 1.0f - (float) std::exp (-dt / 0.20);
             const bool asleep = live.asleep.load(), walks = live.walks.load() && asleep;
+            // its water is out and there is nothing to hold yet: heavy-eyed, by its puddle, it waits for a sound
+            const bool drowsy = ! asleep && plain ("water") <= 10.0f;
             const float dry = live.dryness.load(), peak = live.peak.exchange (0.0f);
             const float wasGlow = glowShown, wasLag = lagShown; const bool wasAsleep = asleepShown;
 
@@ -550,7 +552,7 @@ namespace tonkori::fx::milnesium3d
             const float shape = walks ? dry * 0.42f : (asleep ? dry : dry * 0.45f);
             pose.dry = near (pose.dry, shape, quick);
             pose.legsOut = near (pose.legsOut, walks ? 1.0f : (asleep ? 1.0f - smooth (0.15f, 0.95f, dry) : 1.0f - 0.25f * dry), quick);
-            waterShown = near (waterShown, juce::jmax (0.05f, 1.0f - 0.95f * dry), quick);
+            waterShown = near (waterShown, drowsy ? 0.05f : juce::jmax (0.05f, 1.0f - 0.95f * dry), quick);
 
             // awake it ambles at the pace of time while there is something to hear; asleep its feet fall with the sound's
             const bool sounding = peak > 0.001f; quiet = sounding ? 0.0 : quiet + dt;
@@ -565,7 +567,7 @@ namespace tonkori::fx::milnesium3d
             // the eyes: shut in its sleep; awake it blinks now and then
             blinkIn -= dt;
             if (blinkIn < -0.16) blinkIn = 1.6 + 3.6 * random.nextDouble();
-            pose.shut = asleep ? near (pose.shut, dry > 0.35f ? 1.0f : 0.34f, slow) : (blinkIn < 0.0 && ! still ? 1.0f : near (pose.shut, 0.0f, 0.75f));
+            pose.shut = asleep ? near (pose.shut, dry > 0.35f ? 1.0f : 0.34f, slow) : (blinkIn < 0.0 && ! still ? 1.0f : near (pose.shut, drowsy ? 0.36f : 0.0f, 0.75f));
 
             // the head: it looks at the pointer, or about
             glanceIn -= dt;
@@ -581,7 +583,7 @@ namespace tonkori::fx::milnesium3d
             pose.headYaw = headYaw; pose.headPitch = headPitch;
 
             glowShown = near (glowShown, juce::jlimit (0.0f, 0.72f, 0.95f * std::sqrt (juce::jmin (1.0f, peak))), peak > glowShown ? 0.7f : slow);
-            lagShown = live.lag.load(); asleepShown = asleep;
+            lagShown = live.lag.load(); asleepShown = asleep; const bool wasDrowsy = drowsyShown; drowsyShown = drowsy;
             sleepClock = asleep ? sleepClock + dt : 0.0;
 
             // the radiation: a spark where it strikes
@@ -611,9 +613,9 @@ namespace tonkori::fx::milnesium3d
             ask();
             showNewest();
             if (sparked || std::abs (glowShown - wasGlow) > 0.004f || since < 1.0 || (asleep && ! still)) repaint (animalArea());
-            if (asleep != wasAsleep || std::abs (lagShown - wasLag) > 0.04f || (asleep && (int) sleepClock != (int) (sleepClock - dt))) repaint (getWidth() - 236, 370, 236, 60);
+            if (asleep != wasAsleep || drowsy != wasDrowsy || std::abs (lagShown - wasLag) > 0.04f || (asleep && (int) sleepClock != (int) (sleepClock - dt))) repaint (getWidth() - 236, 370, 236, 60);
         }
-        double quiet = 10.0; float lagShown = 0.0f; bool asleepShown = false;
+        double quiet = 10.0; float lagShown = 0.0f; bool asleepShown = false, drowsyShown = false;
 
         void watch (const juce::MouseEvent& e) { watching = true; pointer = e.getEventRelativeTo (this).position; }
         void hover (Part p)
@@ -736,7 +738,7 @@ namespace tonkori::fx::milnesium3d
             under (dropHome(), "A drop: wakes it", hovered == dropPart);
             under (sunHome(), "The sun: dries it", hovered == sunPart);
             // how it is
-            const juce::String how = asleepShown ? "Asleep, " + juce::String ((int) sleepClock) + " s" : (lagShown > 0.02f ? "Awake, " + juce::String (lagShown, 1) + " s behind" : "Awake, in the present");
+            const juce::String how = asleepShown ? "Asleep, " + juce::String ((int) sleepClock) + " s" : drowsyShown ? juce::String ("Drowsy, waits for a sound") : (lagShown > 0.02f ? "Awake, " + juce::String (lagShown, 1) + " s behind" : "Awake, in the present");
             words (g, how, juce::Rectangle<float> (200.0f, 16.0f).withCentre ({ sunHome().x, 402.0f }), ink);
         }
         /** Words over the picture, on a soft ground of their own, so they read over the moss. */

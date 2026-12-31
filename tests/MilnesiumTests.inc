@@ -360,6 +360,23 @@ namespace milnesiumtest
             check (held >= 3 && held <= 4 && inOrder, "Milnesium: asleep for 32 seconds in note " + juce::String (held) + ", it still carries on from there (the notes after it: " + list + ")");
         }
 
+        // ===== put to sleep before there is anything to hear, it waits, and holds the first sound
+        {
+            auto in = tones (6.0, { { 440.0, 0.3 } });
+            in.clear (0, (int) (2.0 * rate)); in.clear ((int) (3.0 * rate), in.getNumSamples() - (int) (3.0 * rate));
+            juce::StringArray wrong;
+            for (float dry : { 20.0f, 500.0f })
+            {
+                auto p = make();
+                setP (*p, "water", 5.0f); setP (*p, "dry", dry); setP (*p, "partials", 100.0f);
+                bool early = false;
+                auto out = play (*p, in, { { 1.9, [&] { early = state (*p).asleep; } } });
+                const double held = tone (out, 0, 4.0, 5.9, 440.0);
+                if (early || held < 0.27) wrong.add ("dry " + juce::String (dry) + ": " + (early ? "asleep in the silence, " : "") + juce::String (held, 3) + " held of 0.3");
+            }
+            check (wrong.isEmpty(), "Milnesium: with its water out before the song begins it stays awake through the silence and holds the first sound it hears" + (wrong.isEmpty() ? juce::String() : " (not: " + wrong.joinIntoString ("; ") + ")"));
+        }
+
         // ===== how fast it dries and revives
         {
             juce::StringArray wrong;
@@ -409,7 +426,7 @@ namespace milnesiumtest
             mn::Engine e; e.prepare (rate, 2);
             const double slow = e.swingShare (4.0) * 4.0, mid = e.swingShare (1.0) * 1.0, quick = e.swingShare (0.4) * 0.4;     // rounds of 4, 1 and 0.4 s: the swing in seconds
             check (wave && std::abs (slow - mid) < 1.0e-9 && std::abs (mid - quick) < 1.0e-9 && slow > 0.08 && slow < 0.16,
-                   "Milnesium: the legs step in a wave from back to front, each a third of a round after the one behind it, opposite legs half a round apart; the swing takes " + juce::String (slow * 1000.0, 0) + " ms at any pace, so a faster walk only shortens the stance");
+                   "Milnesium: the legs step in a wave from back to front, each a third of a round after the one behind it, opposite legs half a round apart; the swing takes " + juce::String (juce::roundToInt (slow * 1000.0)) + " ms at any pace, so a faster walk only shortens the stance");
         }
 
         // ===== on the song's grid
@@ -547,7 +564,7 @@ namespace milnesiumtest
                     if (r > 6.0) bad.add ("wake " + juce::String (wake) + ", dry " + juce::String (dry) + ": " + juce::String (r, 1));
                 }
             check (bad.isEmpty(), "Milnesium: a steady tone put to sleep, revived, thinned, put to sleep and revived again has no click in it, whichever way it wakes (its sharpest bend is " + juce::String (worst, 2) + " times the tone's own; a step of -40 dB would be "
-                       + juce::String (0.01 * 0.4 * 3.0 / smooth, 0) + ")" + (bad.isEmpty() ? juce::String() : " (not: " + bad.joinIntoString ("; ") + ")"));
+                       + juce::String (juce::roundToInt (0.01 * 0.4 * 3.0 / smooth)) + ")" + (bad.isEmpty() ? juce::String() : " (not: " + bad.joinIntoString ("; ") + ")"));
         }
 
         // ===== everything on, for what follows
@@ -674,3 +691,5 @@ namespace milnesiumtest
         }
     }
 }
+
+#include "MilnesiumWindowTests.inc"
