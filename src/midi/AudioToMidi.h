@@ -209,8 +209,8 @@ namespace tonkori::a2m
         }
     }
 
-    /** Puts notes in order, and gives those struck together one start: what parts them by less than `within` seconds is how
-        closely a start can be heard, not how it was played. */
+    /** Puts notes in order, and gives those struck together one start, and those let go together one end: what parts them by
+        less than `within` seconds (an end: one frame) is how closely it can be heard, not how it was played. */
     inline void together (std::vector<Event>& notes, double within = 0.016)
     {
         const auto inOrder = [] (const Event& p, const Event& q) { return p.start != q.start ? p.start < q.start : p.pitch < q.pitch; };
@@ -222,6 +222,12 @@ namespace tonkori::a2m
             while (j < notes.size() && notes[j].start - notes[i].start < within) sum += notes[j++].start;
             const double at = sum / (double) (j - i);
             for (; i < j; ++i) notes[i].start = juce::jmin (at, notes[i].end - 0.01);
+        }
+        std::sort (notes.begin(), notes.end(), [] (const Event& p, const Event& q) { return p.end > q.end; });
+        for (size_t i = 0, last = 0; i < notes.size(); ++i)
+        {
+            if (notes[last].end - notes[i].end > 1.25 * Heard::frameSeconds) last = i;
+            notes[i].end = notes[last].end;
         }
         std::sort (notes.begin(), notes.end(), inOrder);
         letGo (notes);

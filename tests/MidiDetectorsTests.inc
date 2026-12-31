@@ -304,6 +304,18 @@ namespace mididetectors
             a2m::notesOf (h, chord);
             check (chord.size() == 3 && over (chord, false) == 0, "Convert to MIDI: a key struck again as part of a chord is let go first");
 
+            // a chord let go together: ends one step of the finder apart are one moment, and one well before them is its own
+            {
+                std::vector<a2m::Event> held { { 0.10, 1.87, 60, 80 }, { 0.10, 1.85, 67, 80 }, { 0.10, 1.50, 64, 80 }, { 1.86, 2.50, 67, 80 } };
+                a2m::together (held);
+                double c = 0, e = 0, g = 0;
+                for (auto& n : held) if (n.start < 1.0) (n.pitch == 60 ? c : n.pitch == 64 ? e : g) = n.end;
+                check (c == 1.87 && e == 1.50 && g > 1.849 && g < 1.86, "Convert to MIDI: notes let go together end together, and still before their key is struck again (" + juce::String (c, 3) + ", " + juce::String (g, 3) + ")");
+                held = { { 0.10, 1.87, 60, 80 }, { 0.10, 1.85, 67, 80 } };
+                a2m::together (held);
+                check (held[0].end == 1.87 && held[1].end == 1.87, "Convert to MIDI: a chord's notes that end 20 ms apart end as one");
+            }
+
             // a roll on the snare, a stroke every 50 ms
             std::vector<std::uint8_t> roll ((size_t) 100 * a2m::nets::Drums::answers, 0);
             for (int f = 5; f < 95; f += 5) { roll[(size_t) f * a2m::nets::Drums::answers + a2m::snare] = 240; roll[(size_t) f * a2m::nets::Drums::answers + a2m::snare + a2m::drumKinds] = 90; }

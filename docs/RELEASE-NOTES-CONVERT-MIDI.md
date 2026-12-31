@@ -6,7 +6,7 @@ The owner, 30 Dec: "The convert to harmony rarely produces anything noteworthy. 
 | --- | --- | --- | --- |
 | **Harmony:** piano | 4 | 0.39 | **0.88** |
 | guitar, chords | 3 | 0.38 | **0.85** |
-| classical ensembles and solo works | 5 | 0.31 | **0.88** |
+| classical ensembles and solo works | 5 | 0.31 | **0.87** |
 | strings and winds together | 3 | 0.13 | **0.80** |
 | a whole band with drums | 7 | 0.27 | **0.65** |
 | instruments it had never heard | 9 | 0.41 | **0.86** |
