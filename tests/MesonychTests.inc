@@ -185,3 +185,5 @@ namespace mesonychtest
         }
     }
 }
+
+#include "MesonychWindowTests.inc"

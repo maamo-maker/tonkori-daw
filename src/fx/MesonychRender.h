@@ -67,9 +67,9 @@ namespace tonkori::fx::mesonych3d
         }
         void shine (std::array<float, 9>& mine, const std::array<float, 9>& its, V3 lets) const override
         {
-            // (an eye behind the skin is an eye: its dark is laid on there too, under what shines on the skin)
+            // (an eye behind the skin is an eye: its dark is laid on there too, but veiled)
             for (size_t q : { (size_t) 0, (size_t) 1, (size_t) 2, (size_t) 5 }) mine[q] += its[q] * lets.y * 0.8f;
-            mine[3] = its[3]; mine[4] = std::max (its[4], mine[4]); if (its[3] > 0.0f) mine[2] *= 0.5f;
+            mine[3] = its[3]; mine[4] = std::max ({ its[4], mine[4], 0.62f }); if (its[3] > 0.0f) mine[2] *= 0.5f;
         }
         /** The skin's tile there: its cell's number, how deep in one, the net. */
         V3 cells (const Triangle& t, const At& q, V3* bend = nullptr) const
