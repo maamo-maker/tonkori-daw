@@ -35,6 +35,7 @@ namespace tonkori::ui::thumbhold
         Thumb* thumb = nullptr;
         te::ClipPosition position;
         bool held = false;                     // the previous waveform, while the new one is made
+        juce::File file;                       // the one it is a picture of
     };
 
     template <typename Thumb>
@@ -61,8 +62,8 @@ namespace tonkori::ui::thumbhold
 
         Pick<Thumb> pick()
         {
-            if (current.ready() || previous.thumb == nullptr) return { current.thumb.get(), current.madeFor, false };
-            return { previous.thumb.get(), previous.madeFor, true };
+            if (current.ready() || previous.thumb == nullptr) return { current.thumb.get(), current.madeFor, false, current.file };
+            return { previous.thumb.get(), previous.madeFor, true, previous.file };
         }
     };
 }

@@ -11,6 +11,7 @@ Nine processors that change level over time. Two are clean tools with every cont
 | Hold a mix together slowly | [Valve Limiter](#fx-dynamics--valve-limiter) |
 | Level a voice with two knobs | [Opto Leveler](#fx-dynamics--opto-leveler) |
 | Change the hit of a drum, not its level | [Transient Shaper](#fx-dynamics--transient-shaper) |
+| Make a hit land harder, with a second blow behind it | [Squilla](#fx-dynamics--squilla) |
 | Soften an S | [De-esser](#fx-dynamics--de-esser) |
 | Work as on a console | [Desk Dynamics](#fx-dynamics--desk-dynamics) |
 
@@ -255,6 +256,86 @@ mix | Mix | Below 100% the untouched sound comes back in
 - It changes peaks. Watch the level after it, and leave room for a limiter.
 
 <div data-fxpresets="dyn.transient"></div>
+
+## Squilla
+
+<div data-fx="fx.squilla"></div>
+
+A mantis shrimp's strike, as sound. The animal loads a spring in its arm, lets it go at once, and hits twice: first with its club, then, half a millisecond later, with the collapse of the bubble the club leaves behind. Squilla does the same to each hit in the music. The eye that chooses which sounds to strike, and the picture side for video tracks, follow in later builds.
+
+**How it works.** The sound is delayed by 3 ms, so a hit is found before it arrives. Seven parts follow, named for the animal's own.
+
+- **Saddle**, the spring. It fills over **Load**, and each hit spends all of it. With a long Load only a hit after a rest lands hard. With a short one every hit does.
+- **Dactyl**, the club. It raises the attack of the hit by what the spring held, up to 12 dB. A **Smasher**'s blow starts with the hit and stays for the body of the sound. A **Spearer**'s is already up when the hit arrives and gone a few milliseconds later, and it has no second blow.
+- **Cavitation**, the second blow. A short ring follows the hit, at the pitch of a bubble of the size you set: 3.26 divided by its radius in metres, in hertz. A 1 mm bubble rings at 3.26 kHz. Under water the pitch rises with the square root of the pressure: 1.4 times at 10 m, 3.3 times at 100 m. **Depth** also dulls the top of everything the strike adds.
+- **Rumble**, the low voice. Each hit can call a note from 20 to 60 Hz with a strong second harmonic, once or in a group of up to eight, a sixteenth apart at the tempo.
+- **Fluoresce**. The top of the sound, above 5 kHz, is given back an octave and two octaves lower.
+- **Helicoid**. Up to twelve layers each turn the phase a little. The level of every frequency stays as it was, and a peak is spread out in time, so it is lower.
+- **Telson**, the tail plate. A true-peak ceiling: nothing leaves above it, between the samples either.
+
+With Strike at 0, Fluoresce at 0, no layers and nothing over the ceiling, what leaves is exactly what came in.
+
+### The animal is the window
+
+The window is a peacock mantis shrimp in three dimensions, modelled from its published descriptions. Each group of controls has a line to the part of the body it belongs to. You can also take hold of the body itself.
+
+| Take hold of | and drag up or down for |
+|---|---|
+| The club | Strike |
+| The saddle, on the arm above it | Load |
+| The orange antennal scales | Fluoresce |
+| The carapace, the spotted shield | Rumble |
+| The abdomen | Helicoid layers |
+| The tail | Ceiling |
+| The bubble, in front of the club | Bubble size |
+
+Hold [[Cmd]] while you drag for fine steps. Double-click a part to put its control back. Drag the water to turn the animal, and double-click the water to turn it back.
+
+It also shows what the sound is doing:
+
+- **The saddle glows** and the arm draws tight as the spring fills.
+- **Each hit throws the club**, as far as the spring was full. The bubble swells, falls in and sends out a ring.
+- **The carapace glows** with the low voice.
+- **One band of the abdomen lights** for each layer.
+- **The tail lights** while the ceiling takes peaks down, with the amount beside it in dB.
+- **Depth darkens the water**, and the reds go first, as they do in the sea.
+- **Spearer changes the arm**: the club becomes a long barbed blade, and the bubble goes.
+
+The eyes move apart from each other, as a mantis shrimp's do. They watch the pointer.
+
+When you turn the animal, the picture follows your hand quickly and roughly. Let go, and it is drawn again in full detail over the next few seconds, down to the pits in its shell and the grains of the sand.
+
+### Controls
+
+```fx fx.squilla
+strike | Strike | How much of the spring goes into the blow. At 0 nothing is struck: no blow, no second blow, no low voice
+load | Load | How long the spring takes to fill. Each hit empties it
+mode | Mode | Smasher: blunt, with a second blow. Spearer: thin, up before the hit, no second blow
+blowAt | Second blow | None, a time after the hit, or a note after it at the tempo
+blowMs | After | The time from the hit to the second blow. Under a millisecond, as in the animal, it thickens the attack. Longer, it becomes a flam
+bubble | Bubble | The bubble's radius, which sets the second blow's pitch: small is high
+depth | Depth | How deep under water. Deeper: the bubble rings higher, and what the strike adds is duller
+rumble | Rumble | How loud the low voice is beside the hit that calls it
+rumbleHz | Pitch | The low voice's pitch, when Key is Pitch as set
+rumbleKey | Key | Pitch as set, or a key: the low voice plays that key's note, where it falls from 20 to 39 Hz
+group | Group | How many times the low voice answers each hit
+fluoresce | Fluoresce | How much of the top is given back lower
+layers | Layers | How many layers the sound passes. 0 is none
+turn | Turn | How sharply each layer turns the phase. More spreads a peak further
+ceiling | Ceiling | The most that leaves, in dBTP
+```
+
+### How to use it
+
+- **A snare that should crack:** Smasher, Strike 65, the second blow 0.5 ms after, Bubble 0.8 mm. Preset *Snail Shell*.
+- **Only the first hit of a phrase:** Load 1 to 2 s. Hits that follow closely find the spring nearly empty.
+- **Hats and plucks:** Spearer. The blow is thin and exactly on the hit.
+- **A kick with weight under it:** Rumble 60, Pitch 45 Hz, or set Key to the song's key.
+- **A flam:** the second blow 15 to 30 ms after, with a larger bubble.
+- **Peaks too high for the bus:** Strike 0, Layers 8. The peaks come down and the tone stays. Preset *Spread the Peak*.
+- It delays the sound by 6.25 ms at 48 kHz. The app makes up for it.
+
+<div data-fxpresets="fx.squilla"></div>
 
 ## De-esser
 

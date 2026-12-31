@@ -8,6 +8,7 @@ bool MainComponent::notesShowing() { return notesDock != nullptr && notesDock->i
 void MainComponent::closeNotes()
 {
     notesDock = nullptr;
+    notePreview = nullptr;
     resized();
 }
 
@@ -49,11 +50,23 @@ void MainComponent::showNotes()
         return t != nullptr ? tui::colours::trackColourFor (t->getColour(), (int) t->state.getProperty ("tkColourSlot", -1), juce::jmax (0, all.indexOf (t))) : tui::colours::trackColour (0);
     };
     h.say = [this] (const juce::String& s) { statusBar.flashMessage (s); };
+    h.voice = [this] () -> tonkori::notes::HeldNote*
+    {
+        if (notePreview == nullptr) notePreview = std::make_unique<tonkori::notes::NotePreview> (engine.getDeviceManager().deviceManager);
+        return &notePreview->note;
+    };
+    h.playing = [this] { return edit != nullptr && edit->getTransport().isPlaying(); };
+    h.openSpectral = [this] (te::AudioClipBase& c)
+    {
+        showSpectralEditor (&c);
+        if (auto* p = spectralWindow != nullptr ? dynamic_cast<tonkori::ui::SpectralEditorPanel*> (spectralWindow->getContentComponent()) : nullptr) p->chooseLast();
+    };
     h.close = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) safe->closeNotes(); }); };
     h.maximise = [this] { clipDockLarge = ! clipDockLarge; resized(); };
     notesDock = std::make_unique<tonkori::ui::NotesDock> (std::move (h));
     notesDock->onHeightChange = [this] (int height) { clipDockHeight = juce::jlimit (160, juce::jmax (200, getHeight() - 200), height); clipDockLarge = false; resized(); };
     addAndMakeVisible (*notesDock);
+    if (view != nullptr) view->noteFigures = [safe = juce::Component::SafePointer<MainComponent> (this)] () -> tonkori::ui::NoteFigures* { return safe != nullptr && safe->notesDock != nullptr ? &safe->notesDock->editor : nullptr; };
     resized();
     notesDock->editor.grab();
 }

@@ -1,0 +1,343 @@
+{
+ "plugin": "fx.eledone",
+ "format": 1,
+ "presets": [
+  {
+   "name": "Eight Arms Open",
+   "category": "Starting Points",
+   "description": "Eight bands, the low ones ahead and the high ones out to the sides. They stir a little by themselves, and a hit runs on.",
+   "basis": "An octopus's arms hold four times as many nerve cells as its brain, and can act alone (preprint, 2024); Tonkori's original set",
+   "tags": [
+    "start",
+    "wide"
+   ],
+   "values": {
+    "will": 20,
+    "stirs": 1,
+    "touch": 35,
+    "run": 60
+   }
+  },
+  {
+   "name": "By Hit, Round the Loop",
+   "category": "Starting Points",
+   "description": "Each hit goes to another arm, the third one round from the last. Nothing else is done to it.",
+   "basis": "Some nerve cords join each arm to the third one round (Kuuspalu et al., Current Biology 2022); Tonkori's original set",
+   "tags": [
+    "start",
+    "hits"
+   ],
+   "values": {
+    "share": 1,
+    "will": 0,
+    "touch": 0
+   }
+  },
+  {
+   "name": "Air to the Sides",
+   "category": "Vocals",
+   "description": "The voice stays in the middle. Only its breath and its edges open out, a little late.",
+   "basis": "An octopus's arms hold four times as many nerve cells as its brain, and can act alone (preprint, 2024); Tonkori's original set",
+   "tags": [
+    "lead",
+    "wide"
+   ],
+   "values": {
+    "will": 8,
+    "stirs": 0.6,
+    "moves": 0,
+    "touch": 0,
+    "low": 180,
+    "high": 7000,
+    "a1pan": 0,
+    "a2pan": 0,
+    "a3pan": 0,
+    "a4pan": 0,
+    "a5pan": -12,
+    "a6pan": 30,
+    "a7pan": -70,
+    "a8pan": 85,
+    "a6del": 6,
+    "a7del": 13,
+    "a8del": 19
+   }
+  },
+  {
+   "name": "A Voice and Its Echoes",
+   "category": "Vocals",
+   "description": "Words are said again by the arms beside, further and further round, each in its own band.",
+   "basis": "A touch on one arm runs through a ring of nerves to the others (iScience, 2023); Tonkori's original set",
+   "tags": [
+    "lead",
+    "echo"
+   ],
+   "values": {
+    "will": 10,
+    "touch": 62,
+    "run": 170,
+    "morsel": 260,
+    "a1pan": 0,
+    "a2pan": -15,
+    "a3pan": 25,
+    "a4pan": -40,
+    "a5pan": 50,
+    "a6pan": -65,
+    "a7pan": 75,
+    "a8pan": -90
+   }
+  },
+  {
+   "name": "Loop Comes Alive",
+   "category": "Drums",
+   "description": "For a loop that repeats too well: hits run on by sixteenths, and the arms move where they are heard.",
+   "basis": "A touch on one arm runs through a ring of nerves to the others (iScience, 2023); Tonkori's original set",
+   "tags": [
+    "loop",
+    "move"
+   ],
+   "values": {
+    "will": 40,
+    "stirs": 2,
+    "touch": 48,
+    "runs": 2,
+    "cords": 25,
+    "morsel": 90
+   }
+  },
+  {
+   "name": "Fill Runs Round",
+   "category": "Drums",
+   "description": "Every hit sets off the hits before it, one arm after the other, in thirty-seconds.",
+   "basis": "A touch on one arm runs through a ring of nerves to the others (iScience, 2023); Tonkori's original set",
+   "tags": [
+    "hits",
+    "fill"
+   ],
+   "values": {
+    "share": 1,
+    "will": 0,
+    "touch": 78,
+    "runs": 1,
+    "morsel": 85,
+    "a1pan": 0,
+    "a2pan": -60,
+    "a3pan": 60,
+    "a4pan": -90,
+    "a5pan": 90,
+    "a6pan": -35,
+    "a7pan": 35,
+    "a8pan": -10
+   }
+  },
+  {
+   "name": "It Holds the Snare",
+   "category": "Drums",
+   "description": "Now and then an arm catches a hit and holds it in sixteenths, while the rest of the beat goes on.",
+   "basis": "Each of the suckers along an octopus's arm can hold by itself (2025 paper); Tonkori's original set",
+   "tags": [
+    "hold",
+    "loop"
+   ],
+   "values": {
+    "will": 10,
+    "touch": 0,
+    "grip": 38,
+    "bite": 2,
+    "hold": 0.5
+   }
+  },
+  {
+   "name": "Bass Stays Put",
+   "category": "Bass",
+   "description": "The three low arms keep still in the middle. What lies above them opens out and stirs.",
+   "basis": "An octopus's arms hold four times as many nerve cells as its brain, and can act alone (preprint, 2024); Tonkori's original set",
+   "tags": [
+    "low",
+    "wide"
+   ],
+   "values": {
+    "will": 25,
+    "stirs": 1.4,
+    "moves": 0,
+    "touch": 0,
+    "low": 110,
+    "high": 3500,
+    "a1pan": 0,
+    "a2pan": 0,
+    "a3pan": 0,
+    "a4pan": -30,
+    "a5pan": 40,
+    "a6pan": -60,
+    "a7pan": 70,
+    "a8pan": -85
+   }
+  },
+  {
+   "name": "Guitar in Eight Places",
+   "category": "Guitars",
+   "description": "Each band arrives at its own moment and from its own side: one guitar, as wide as eight.",
+   "basis": "An octopus's arms hold four times as many nerve cells as its brain, and can act alone (preprint, 2024); Tonkori's original set",
+   "tags": [
+    "wide",
+    "delay"
+   ],
+   "values": {
+    "will": 12,
+    "stirs": 0.8,
+    "moves": 0,
+    "touch": 0,
+    "a1pan": 0,
+    "a2pan": -35,
+    "a3pan": 40,
+    "a4pan": -70,
+    "a5pan": 65,
+    "a6pan": -90,
+    "a7pan": 90,
+    "a8pan": -50,
+    "a1del": 0,
+    "a2del": 9,
+    "a3del": 17,
+    "a4del": 24,
+    "a5del": 31,
+    "a6del": 14,
+    "a7del": 22,
+    "a8del": 37
+   }
+  },
+  {
+   "name": "Keys That Drift",
+   "category": "Keys & Synths",
+   "description": "Slow stirrings that pass from each arm to the third one round. For held chords.",
+   "basis": "Some nerve cords join each arm to the third one round (Kuuspalu et al., Current Biology 2022); Tonkori's original set",
+   "tags": [
+    "slow",
+    "move"
+   ],
+   "values": {
+    "will": 75,
+    "stirs": 0.35,
+    "moves": 1,
+    "touch": 0,
+    "cords": 65,
+    "run": 220
+   }
+  },
+  {
+   "name": "Upper Arms an Octave Up",
+   "category": "Keys & Synths",
+   "description": "The top three arms sing an octave higher, a little softer, and out to the sides.",
+   "basis": "An octopus's arms hold four times as many nerve cells as its brain, and can act alone (preprint, 2024); Tonkori's original set",
+   "tags": [
+    "pitch",
+    "shine"
+   ],
+   "values": {
+    "will": 15,
+    "stirs": 0.7,
+    "moves": 0,
+    "touch": 0,
+    "a6pit": 12,
+    "a7pit": 12,
+    "a8pit": 12,
+    "a6lev": -5,
+    "a7lev": -6,
+    "a8lev": -7,
+    "a1pan": 0,
+    "a2pan": -10,
+    "a3pan": 15,
+    "a4pan": -25,
+    "a5pan": 30,
+    "a6pan": -70,
+    "a7pan": 75,
+    "a8pan": -90
+   }
+  },
+  {
+   "name": "Room for a Voice",
+   "category": "Post & Dialogue",
+   "description": "Music under speech: the arms that hold the voice's range are lowered, and the rest stays as it was.",
+   "basis": "An octopus's arms hold four times as many nerve cells as its brain, and can act alone (preprint, 2024); Tonkori's original set",
+   "tags": [
+    "speech",
+    "under"
+   ],
+   "values": {
+    "will": 0,
+    "touch": 0,
+    "low": 180,
+    "high": 6500,
+    "a1lev": 0,
+    "a2lev": 0,
+    "a3lev": -3,
+    "a4lev": -8,
+    "a5lev": -10,
+    "a6lev": -8,
+    "a7lev": -3,
+    "a8lev": 0,
+    "a1pan": 0,
+    "a2pan": 0,
+    "a3pan": 0,
+    "a4pan": 0,
+    "a5pan": 0,
+    "a6pan": 0,
+    "a7pan": 0,
+    "a8pan": 0
+   }
+  },
+  {
+   "name": "Caught in the Net",
+   "category": "Creative",
+   "description": "By hit, and each one is caught: thirty-seconds that go round for a second in eight places.",
+   "basis": "Each of the suckers along an octopus's arm can hold by itself (2025 paper); Tonkori's original set",
+   "tags": [
+    "hold",
+    "hits"
+   ],
+   "values": {
+    "share": 1,
+    "will": 30,
+    "stirs": 3,
+    "touch": 0,
+    "grip": 100,
+    "bite": 1,
+    "hold": 1
+   }
+  },
+  {
+   "name": "Eight Wills",
+   "category": "Creative",
+   "description": "All of it: places, levels and pitches on the move, hits that run on, and arms that hold what they catch.",
+   "basis": "An octopus's arms hold four times as many nerve cells as its brain, and can act alone (preprint, 2024); Tonkori's original set",
+   "tags": [
+    "wild",
+    "all"
+   ],
+   "values": {
+    "will": 100,
+    "stirs": 4,
+    "moves": 2,
+    "touch": 60,
+    "cords": 70,
+    "grip": 40,
+    "hold": 0.7,
+    "morsel": 70,
+    "a1pan": -20,
+    "a2pan": 60,
+    "a3pan": -60,
+    "a4pan": 90,
+    "a5pan": -90,
+    "a6pan": 40,
+    "a7pan": -40,
+    "a8pan": 15,
+    "a1del": 0,
+    "a2del": 0,
+    "a3del": 30,
+    "a4del": 45,
+    "a5del": 0,
+    "a6del": 60,
+    "a7del": 90,
+    "a8del": 120
+   }
+  }
+ ]
+}

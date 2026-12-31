@@ -24,6 +24,16 @@ public:
             return;
         }
 
+        // The stems' network tried on the graphics processor: say what came of it, quit.
+        if (commandLine.contains (tonkori::stems::trialFlag))
+        {
+            tonkori::platform::runAsHelper (false);
+            setApplicationReturnValue (tonkori::stems::runTrial (getCommandLineParameterArray()));
+            quit();
+            return;
+        }
+        tonkori::stems::trialHelper() = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+
         // A plug-in in a process of its own: host it, no window of our own, until the session lets it go.
         if (commandLine.contains ("--" + tonkori::sandbox::uid + ":"))
         {
@@ -57,7 +67,7 @@ public:
 
     void anotherInstanceStarted (const juce::String& commandLine) override
     {
-        if (! commandLine.contains (tonkori::scan::flag) && ! commandLine.contains ("--" + tonkori::sandbox::uid + ":")) importFromCommandLine (commandLine);
+        if (! commandLine.contains (tonkori::scan::flag) && ! commandLine.contains (tonkori::stems::trialFlag) && ! commandLine.contains ("--" + tonkori::sandbox::uid + ":")) importFromCommandLine (commandLine);
     }
 
     void importFromCommandLine (const juce::String& commandLine)

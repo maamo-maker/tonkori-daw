@@ -32,6 +32,13 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | NOMOS | Nomos | note.nomos | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | YENISEI | Yenisei | inst.yenisei | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | YENISEI, with the plain word Mouth | Yenisei Mouth | fx.yenisei | 9 | With YENISEI |
+| SQUILLA | Squilla | fx.squilla | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| MILNESIUM | Milnesium | fx.milnesium | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| PALLIUM | Pallium | fx.pallium | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| SEPIA | Sepia | fx.sepia | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| POMPILIUS | Pompilius | fx.pompilius | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| ELEDONE | Eledone | fx.eledone | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| MESONYCH | Mesonych | inst.mesonych | 9 | To be searched in the Trademarks Database, then filed at first sale |
 
 The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
 
@@ -89,6 +96,86 @@ Checked on 30 Dec 2026, before the pull request, on the plug-in market only.
 A Greek nomos was both a law and a melody. The Yenisei is the river that rises in Tuva. Neither says what the product does.
 Yenisei Mouth is the mark with a plain word, for the effect that shares its mouth. The tongues' own names (Hamlet, Alton, Fort
 Worth and the rest) are places, names inside the plug-in as presets are, and are not filed.
+
+## Squilla's name
+
+Chosen by the owner on 30 Dec 2026, before it entered code. The first choice, Dactyl, was dropped that day under rule 3:
+another company sells a multiband dynamics plug-in called Polydactyl, and this is a dynamics effect too.
+- **The plug-in market** (three web searches, one of them of KVR Audio): no audio product called Squilla, and none called
+  Stomatopod, the other name that was considered.
+- **Canadian Trademarks Database**: not searched yet. It is a form that could not be reached from where this was built. Search
+  the name there (classes 9, 15, 41 and 42) before it is sold or filed.
+
+Squilla is the old Latin word for a shrimp, and the genus of the Mediterranean mantis shrimp; in Italian it is also the
+peal of a bell. It says nothing of what the product does. The words inside it (Saddle, Dactyl, Cavitation, Rumble,
+Fluoresce, Helicoid, Telson) are the animal's own parts and habits, names inside the plug-in as presets are, and are not
+filed.
+
+## Milnesium's name
+
+Chosen by the owner on 30 Dec 2026, before it entered code. He first called it Tardigrade. That is one letter's sound from
+Tardigrain, a granular synthesizer another maker sells for iPhone and iPad, and this too holds and steps through pieces of
+sound (rule 3).
+- **The plug-in market** (web searches on 30 Dec 2026): no audio product called Milnesium.
+- **Canadian Trademarks Database**: not searched yet, for the reason under Squilla. Search the name there (classes 9, 15, 41
+  and 42) before it is sold or filed.
+
+Milnesium is a genus of tardigrade. It says nothing of what the product does. The words inside it (Water, Drying, Reviving,
+Dry spells, Stride, Ground, Radiation, Shield) are plain words and are not filed.
+
+## Pallium's name
+
+Chosen by the owner on 30 Dec 2026, before it entered code.
+- **The plug-in market** (three web searches on 31 Dec 2026, one of them for KVR Audio): no audio product called Pallium.
+- **Canadian Trademarks Database**: not searched yet, for the reason under Squilla. Search the name there (classes 9, 15, 41
+  and 42) before it is sold or filed.
+
+A pallium was a Roman cloak, and is the anatomist's word for a mollusc's mantle. It does not say what the product does. The
+words inside it (Turn, Quickness, Air, Glow, Cloud, Snow, Body) are plain words and are not filed.
+
+## Mesonych's name
+
+Proposed with its pull request on 31 Dec 2026; the owner chooses when he merges it.
+- **The plug-in market** (web searches on 31 Dec 2026): no audio product called Mesonych.
+- **Canadian Trademarks Database**: not searched yet, for the reason under Squilla. Search the name there (classes 9, 15, 41
+  and 42) before it is sold or filed.
+
+From the Greek for a claw in the middle, as in Mesonychoteuthis, the colossal squid's genus, named for the hooks half way
+along its arms. An order of extinct mammals, the mesonychians, has its name from the same words. It does not say what the
+product does. The words inside it (Sub, Hooks, Wave, Bite, Cutoff, Reach) are plain words and are not filed.
+
+## Sepia's name
+
+Chosen by the owner on 30 Dec 2026, before it entered code.
+- **The plug-in market** (web searches on 31 Dec 2026, one of them for KVR Audio): no audio product called Sepia. In video
+  software *sepia* is the ordinary name of a brown tint, so if Sepia ever works on pictures the name says little there.
+- **Canadian Trademarks Database**: not searched yet, for the reason under Squilla. Search the name there (classes 9, 15, 41
+  and 42) before it is sold or filed.
+
+Sepia is the cuttlefish's genus, and the brown ink that is named after it. For sound it does not say what the product does.
+The words inside it (Hide or Show, Under, Range, Quickness, Cell size, Outline, Wave, Ink, Jet) are plain words and are not
+filed.
+
+## Pompilius' name
+
+Chosen by the owner on 30 Dec 2026, before it entered code.
+- **The plug-in market** (web searches on 31 Dec 2026, one of them for KVR Audio): no audio product called Pompilius. An
+  effect called Pompeii is sold there; the names share four letters and not their sound or sense.
+- **Canadian Trademarks Database**: not searched yet, for the reason under Squilla. Search the name there (classes 9, 15, 41
+  and 42) before it is sold or filed.
+
+From Nautilus pompilius, the chambered nautilus. Numa Pompilius was a king of Rome. It does not say what the product does.
+The words inside it (Ratio, Chambers, Ring, Pearl, Liquid, Tube, Depth, Hood, Crush, Grow) are plain words and are not filed.
+
+## Eledone's name
+
+Chosen by the owner on 30 Dec 2026, before it entered code.
+- **The plug-in market** (a web search on 31 Dec 2026): no audio product called Eledone.
+- **Canadian Trademarks Database**: not searched yet, for the reason under Squilla. Search the name there (classes 9, 15, 41
+  and 42) before it is sold or filed.
+
+A genus of octopus; Eledone cirrhosa is the curled octopus. It does not say what the product does. The words inside it (Arm,
+Reach, Will, Stirs, Touch, Cords, Grip, Hold, Morsel) are plain words and are not filed.
 
 ## Plain names
 

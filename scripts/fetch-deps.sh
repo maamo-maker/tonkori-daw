@@ -52,6 +52,14 @@ done
 
 # Stem separation: demucs.cpp (MIT, Sevag H), Demucs v4 inference in C++, and Eigen (MPL-2.0), the maths it runs on.
 clone_at "$(awk '$1=="demucs_cpp"{print $2}' deps.lock)" "$(awk '$1=="demucs_cpp"{print $3}' deps.lock)" libs/demucs.cpp
+# Its fixes (patches/demucs): reset to the pinned tree, then apply them in order.
+git -C libs/demucs.cpp checkout -q -- .
+git -C libs/demucs.cpp clean -fq
+for p in patches/demucs/*.patch; do
+    [ -e "$p" ] || continue
+    echo "applying $p"
+    git -C libs/demucs.cpp apply --whitespace=nowarn "$PWD/$p"
+done
 # Speech-to-Text: whisper.cpp (MIT, the ggml authors) v1.9.6, with its ggml (MIT); its samples/jfk.wav (public domain) is the self-test's speech.
 clone_at "$(awk '$1=="whisper_cpp"{print $2}' deps.lock)" "$(awk '$1=="whisper_cpp"{print $3}' deps.lock)" libs/whisper.cpp
 EIGEN_URL=$(awk '$1=="eigen"{print $2}' deps.lock)

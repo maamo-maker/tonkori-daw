@@ -1,0 +1,205 @@
+{
+ "plugin": "fx.pallium",
+ "format": 1,
+ "presets": [
+  {
+   "name": "Inside Out",
+   "category": "Starting Points",
+   "description": "The cloak all the way up: what was quiet is loud, and the hits lie on the floor. At half way both are equal.",
+   "basis": "A frightened vampire squid draws its web back over its body, inside out (Robison, Scientific American 1995; Tree of Life Web Project); Tonkori's original set",
+   "tags": [
+    "start",
+    "invert"
+   ],
+   "values": {
+    "turn": 100,
+    "quick": 80,
+    "air": -70,
+    "glow": 0
+   }
+  },
+  {
+   "name": "Lights After Dark",
+   "category": "Starting Points",
+   "description": "The sound as it was, and each note glows on for some seconds after it ends. A light starts only when its note stops.",
+   "basis": "Its large lights glow for up to two minutes and more, and shrink as they fade; its arms' tips flash one to three times a second (Hunt 1996; Tree of Life Web Project); Tonkori's original set",
+   "tags": [
+    "start",
+    "glow"
+   ],
+   "values": {
+    "turn": 0,
+    "glow": 60,
+    "glowTime": 8000
+   }
+  },
+  {
+   "name": "The Room Comes Forward",
+   "category": "Drums",
+   "description": "A little past half way: the hits step back, and the room and the ring of the shells step up between them.",
+   "basis": "A frightened vampire squid draws its web back over its body, inside out (Robison, Scientific American 1995; Tree of Life Web Project); Tonkori's original set",
+   "tags": [
+    "room",
+    "drums"
+   ],
+   "values": {
+    "turn": 60,
+    "quick": 60,
+    "air": -75,
+    "glow": 0
+   }
+  },
+  {
+   "name": "Breath First",
+   "category": "Vocals",
+   "description": "Breaths, lips and the ends of words come to the front of a voice. Raise Air if the hiss comes too.",
+   "basis": "A frightened vampire squid draws its web back over its body, inside out (Robison, Scientific American 1995; Tree of Life Web Project); Tonkori's original set",
+   "tags": [
+    "breath",
+    "voice"
+   ],
+   "values": {
+    "turn": 68,
+    "quick": 40,
+    "air": -58,
+    "glow": 12,
+    "glowTime": 3000
+   }
+  },
+  {
+   "name": "Cloud From Every Hit",
+   "category": "Drums",
+   "description": "Each hit lets go hundreds of sparks of itself, in octaves, thinning out over two and a half seconds.",
+   "basis": "It lets go a cloud of up to a thousand glowing particles (Robison and others, Biological Bulletin 2003); Tonkori's original set",
+   "tags": [
+    "grains",
+    "hits"
+   ],
+   "values": {
+    "turn": 0,
+    "glow": 0,
+    "cloud": 70,
+    "cloudTime": 2500,
+    "sparks": 2
+   }
+  },
+  {
+   "name": "Two Minutes of Glow",
+   "category": "Keys & Synths",
+   "description": "Play one chord and leave it. Its lights go out one by one over two minutes, the high ones first.",
+   "basis": "Its large lights glow for up to two minutes and more, and shrink as they fade; its arms' tips flash one to three times a second (Hunt 1996; Tree of Life Web Project); Tonkori's original set",
+   "tags": [
+    "drone",
+    "long"
+   ],
+   "values": {
+    "turn": 0,
+    "glow": 50,
+    "glowTime": 120000
+   }
+  },
+  {
+   "name": "Flashing in Quarters",
+   "category": "Creative",
+   "description": "What has ended flashes on every quarter note of the song, short and bright, while the sound itself plays on.",
+   "basis": "Its large lights glow for up to two minutes and more, and shrink as they fade; its arms' tips flash one to three times a second (Hunt 1996; Tree of Life Web Project); Tonkori's original set",
+   "tags": [
+    "tempo",
+    "pulse"
+   ],
+   "values": {
+    "turn": 20,
+    "glow": 62,
+    "glowTime": 12000,
+    "flash": 5
+   }
+  },
+  {
+   "name": "Snowfall Every Two Bars",
+   "category": "Creative",
+   "description": "Tails, breath and dust are gathered for two bars. Then the ball falls, an octave down as it goes.",
+   "basis": "It gathers sinking particles on a thread and rolls them into a ball (Hoving and Robison, Proceedings of the Royal Society B 2012); Tonkori's original set",
+   "tags": [
+    "tempo",
+    "fall"
+   ],
+   "values": {
+    "turn": 0,
+    "glow": 0,
+    "snow": 75,
+    "falls": 1
+   }
+  },
+  {
+   "name": "Only Its Lights",
+   "category": "Keys & Synths",
+   "description": "The body is gone: every note is drawn by pure tones alone, and lingers for four seconds.",
+   "basis": "Its large lights glow for up to two minutes and more, and shrink as they fade; its arms' tips flash one to three times a second (Hunt 1996; Tree of Life Web Project); Tonkori's original set",
+   "tags": [
+    "tone",
+    "pad"
+   ],
+   "values": {
+    "turn": 0,
+    "glow": 100,
+    "glowTime": 4000,
+    "body": 0
+   }
+  },
+  {
+   "name": "Long Strings Behind",
+   "category": "Strings & Orchestral",
+   "description": "A bow's end that does not end: fifteen seconds of light behind the strings, the rosin a little forward.",
+   "basis": "Its large lights glow for up to two minutes and more, and shrink as they fade; its arms' tips flash one to three times a second (Hunt 1996; Tree of Life Web Project); Tonkori's original set",
+   "tags": [
+    "strings",
+    "tail"
+   ],
+   "values": {
+    "turn": 18,
+    "quick": 150,
+    "air": -72,
+    "glow": 48,
+    "glowTime": 15000
+   }
+  },
+  {
+   "name": "Deep Water",
+   "category": "Post & Dialogue",
+   "description": "A place made of what a recording left behind: its floor brought forward, half a minute of light, a slow snowfall.",
+   "basis": "It gathers sinking particles on a thread and rolls them into a ball (Hoving and Robison, Proceedings of the Royal Society B 2012); Tonkori's original set",
+   "tags": [
+    "ambience",
+    "bed"
+   ],
+   "values": {
+    "turn": 85,
+    "quick": 300,
+    "air": -92,
+    "glow": 40,
+    "glowTime": 30000,
+    "snow": 45,
+    "falls": 3
+   }
+  },
+  {
+   "name": "Slow Signals",
+   "category": "Creative",
+   "description": "Once a second the lights answer the sound, with a slow cloud in fifths and octaves behind them.",
+   "basis": "It lets go a cloud of up to a thousand glowing particles (Robison and others, Biological Bulletin 2003); Tonkori's original set",
+   "tags": [
+    "pulse",
+    "cloud"
+   ],
+   "values": {
+    "turn": 0,
+    "glow": 55,
+    "glowTime": 20000,
+    "flash": 1,
+    "cloud": 35,
+    "cloudTime": 9000,
+    "sparks": 3
+   }
+  }
+ ]
+}

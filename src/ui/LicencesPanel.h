@@ -29,6 +29,7 @@ namespace tonkori::ui
             { "demucs.cpp", "MIT", "Separate Stems", "https://github.com/sevagh/demucs.cpp" },
             { "Demucs v4, the weights", "MIT", "Separate Stems", "https://github.com/facebookresearch/demucs" },
             { "Eigen", "MPL-2.0", "used by Separate Stems and Convert to MIDI", "https://eigen.tuxfamily.org" },
+            { "ggml", "MIT", "used by Separate Stems and Speech-to-Text", "https://github.com/ggml-org/ggml" },
             { "E-GMD and Groove, Google Magenta", "CC BY 4.0", "drummers' playing Convert to MIDI's drum finder learnt from", "https://magenta.withgoogle.com/datasets/e-gmd" },
             { "GuitarSet, Q. Xi and others", "CC BY 4.0", "guitar playing Convert to MIDI's note finder learnt from", "https://guitarset.weebly.com" },
             { "MusicNet, J. Thickstun and others", "CC BY 4.0", "classical recordings the note finder learnt from", "https://zenodo.org/records/5120004" },

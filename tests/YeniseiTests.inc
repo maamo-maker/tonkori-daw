@@ -144,20 +144,30 @@ namespace yeniseitest
             check (finite && allocated == 0 && most < 8.0 && took < 0.5, juce::String (id) + ": half a minute of random settings and notes: finite, " + one (db (most)) + " dBFS at the most, nothing allocated (" + juce::String (allocated) + "), " + one (100.0 * took) + " % of the time it takes to play");
         }
 
-        // ===== in the engine: Nomos in front of it, an overtone song
+        // ===== in the engine: Nomos in front of it, an overtone song. And on an audio track, with no instrument at all: Nomos
+        // before Yenisei Mouth, which sings the line through the recording (30 Dec: "nomos only works with midi notes and not audio?")
+        for (const bool audio : { false, true })
         {
             const auto dir = root.getChildFile ("yenisei"); dir.createDirectory(); auto edit = engine64test::newSession (engine, dir, "yenisei-path", 1); auto* t = te::getAudioTracks (*edit)[0]; int heard = 0, right = 0; double loud = 0.0; fx::Nomos* nomos = nullptr;
-            for (auto id : { juce::String ("note.nomos"), juce::String ("inst.yenisei") })
+            for (auto id : { juce::String ("note.nomos"), juce::String (audio ? "fx.yenisei" : "inst.yenisei") })
             {
                 auto proc = fx::create (id); juce::PluginDescription d; proc->fillInPluginDescription (d);
-                if (auto plug = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d)) tonkori::plugins::placeInChain (t->pluginList, plug, id.startsWith ("note.") ? tonkori::plugins::Kind::midiEffect : tonkori::plugins::Kind::instrument, 0);
+                if (auto plug = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d)) tonkori::plugins::placeInChain (t->pluginList, plug, id.startsWith ("note.") ? tonkori::plugins::Kind::midiEffect : audio ? tonkori::plugins::Kind::effect : tonkori::plugins::Kind::instrument, id.startsWith ("note.") ? 0 : t->pluginList.size());
             }
             for (auto* pl : t->pluginList) if (auto* ext = dynamic_cast<te::ExternalPlugin*> (pl)) if (auto* p = dynamic_cast<fx::Processor*> (ext->getAudioPluginInstance()))
             {
                 for (auto& pr : p->factoryPresets()) if (pr.name == "Overtone Song" || pr.name == "Sung from the Keys") p->applyPreset (pr);
-                if (auto* n = dynamic_cast<fx::Nomos*> (p)) nomos = n; else { set (*p, "glide", 5); set (*p, "drone", 41); set (*p, "breath", 0); }
+                if (auto* n = dynamic_cast<fx::Nomos*> (p)) nomos = n; else { set (*p, "glide", 5); set (*p, "drone", audio ? 48 : 41); if (audio) { set (*p, "song", 1); set (*p, "hold", 1); set (*p, "ladder", 0); } else set (*p, "breath", 0); }
             }
-            t->insertMIDIClip ({ te::TimePosition(), te::TimePosition::fromSeconds (16.0) }, nullptr); const auto file = dir.getChildFile ("song.wav");
+            if (audio)
+            {
+                // the recording: sixteen seconds of a bowed C, every harmonic in it
+                juce::AudioBuffer<float> saw (1, 16 * 48000); for (int i = 0; i < saw.getNumSamples(); ++i) { double v = 0.0; for (int h = 1; h <= 40; ++h) v += std::sin (juce::MathConstants<double>::twoPi * std::fmod (h * ye::noteHz (48) * i / 48000.0, 1.0)) / h; saw.setSample (0, i, (float) (0.12 * v)); }
+                const auto rec = dir.getChildFile ("recording.wav"); juce::WavAudioFormat wav; if (std::unique_ptr<juce::AudioFormatWriter> w { wav.createWriterFor (new juce::FileOutputStream (rec), 48000.0, 1, 24, {}, 0) }) w->writeFromAudioSampleBuffer (saw, 0, saw.getNumSamples());
+                t->insertWaveClip ("Recording", rec, { { te::TimePosition(), te::TimePosition::fromSeconds (16.0) }, {} }, false);
+            }
+            else t->insertMIDIClip ({ te::TimePosition(), te::TimePosition::fromSeconds (16.0) }, nullptr);
+            const auto file = dir.getChildFile ("song.wav");
             if (nomos != nullptr && engine64test::renderIt (engine, *edit, file, 16.0)) if (std::unique_ptr<juce::AudioFormatReader> r { engine.getAudioFileFormatManager().readFormatManager.createReaderFor (file) })
             {
                 juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples); r->read (&b, 0, (int) r->lengthInSamples, 0, true, true); std::vector<double> x ((size_t) b.getNumSamples()); for (size_t i = 0; i < x.size(); ++i) x[i] = b.getSample (0, (int) i); loud = b.getMagnitude (0, b.getNumSamples());
@@ -168,7 +178,7 @@ namespace yeniseitest
                     const int want = ye::harmonicFor (ye::noteHz (e.pitch), c3, ye::ladders[0]); int best = 0; double most = 0.0; for (int k : { 6, 8, 9, 10, 12, 13 }) { const double v = at (x, k * c3, a, 4096); if (v > most) { most = v; best = k; } } ++heard; right += best == want;
                 }
             }
-            check (heard >= 8 && right >= heard * 9 / 10 && loud > 0.02, "Yenisei, in the engine: Nomos in front asks for " + juce::String (heard) + " overtones and it sings " + juce::String (right) + " of them, over one drone"); dir.deleteRecursively();
+            check (heard >= 8 && right >= heard * 9 / 10 && loud > 0.02, juce::String (audio ? "Yenisei Mouth, on an audio track" : "Yenisei, in the engine") + ": Nomos in front asks for " + juce::String (heard) + " overtones and it sings " + juce::String (right) + " of them, " + (audio ? "through the recording" : "over one drone")); dir.deleteRecursively();
         }
     }
 }

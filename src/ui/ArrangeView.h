@@ -46,6 +46,10 @@ namespace tonkori::ui
         juce::String dragLabel() const;
         std::optional<te::TimePosition> dragLine() const;
         int timesDrawn() const;
+        /** The lanes of the clips' layers: the stretch that is chosen in one, and what is done to it (LayerLanes.h). */
+        class LayerLanes& layerLanes();
+        /** Where a layer of a clip lies on the canvas; empty when it is not shown. */
+        juce::Rectangle<int> boundsOfLayer (te::AudioClipBase&, int layer) const;
         std::optional<juce::Point<int>> getScreenPointOfAutomation (te::AutomatableParameter&, te::TimePosition, float value) const;
         std::optional<juce::Point<int>> getScreenPointOfClipEnvelope (te::Clip&, te::TimePosition, float value) const;
 

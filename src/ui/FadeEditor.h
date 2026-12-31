@@ -89,8 +89,8 @@ namespace tonkori::ui
 
             g.setColour (colours::textDim);
             g.setFont (font (10.0f));
-            g.drawText (spec.shape == FadeSpec::Shape::points ? "click: add · drag: move · drag out: remove"
-                                                              : "drag up/down to shape",
+            g.drawText (spec.shape == FadeSpec::Shape::points ? "click: add" + sep() + "drag: move" + sep() + "drag out: remove"
+                                                              : juce::String ("drag up/down to shape"),
                         getLocalBounds().reduced (6, 3), juce::Justification::bottomLeft);
         }
 

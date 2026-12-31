@@ -342,7 +342,7 @@
      "id": "fx-colour",
      "file": "p08-colour.md",
      "title": "Microphones and colour",
-     "lead": "Lapidary, sixteen microphones rebuilt from their published data. Triple Point, one temperature from absolute zero to a million kelvin.",
+     "lead": "Lapidary, sixteen microphones rebuilt from their published data. Triple Point, one temperature from absolute zero to a million kelvin. Milnesium, a tardigrade that stops sound and brings it back. Pallium, a vampire squid that turns it inside out. Sepia, a cuttlefish that hides it behind the other tracks. Pompilius, a nautilus that is a room of chambers. Eledone, an octopus whose arms each take a share of it.",
      "art": "img/plate-kelvin.svg",
      "artAlt": "A temperature scale from absolute zero to a million kelvin"
     },
@@ -356,7 +356,7 @@
      "id": "fx-instruments",
      "file": "p12-instruments.md",
      "title": "Instruments",
-     "lead": "Quintile, Nodaline, Drumlin, Levanter, Cantoria, Volery, and Ephemeris, which plays them."
+     "lead": "Quintile, Nodaline, Drumlin, Levanter, Cantoria, Volery, Mesonych, a colossal squid that is a sub bass, and Ephemeris, which plays them."
     },
     {
      "id": "fx-nomos",
@@ -510,7 +510,9 @@
     "The presets of Delay, Echo and Flanger are listed as Build 81 has them.",
     "The MIDI editor: Quantise to a value, Humanise and the grid's choices on the right-click of the notes; a Quantise button on its bar; grid values from 8 bars to 1/64 with triplets and dotted values.",
     "The MIDI editor: the Draw tool bears a pencil, on its button, as the pointer and in the right-click; the editor closes when its clip is deleted.",
-    "The MIDI editor's look: the rows of the black keys stand apart in every scheme, the row under the pointer is lit and its key named, notes have a body and light up as they sound."
+    "The MIDI editor's look: the rows of the black keys stand apart in every scheme, the row under the pointer is lit and its key named, notes have a body and light up as they sound.",
+    "The colours of the sound, in the Spectral Editor, the plug-ins and the meters as on the waveforms: what each colour is stands under View, where Frequency colours and Pitch colours were both described wrongly until now.",
+    "New pictures of the Spectral Editor, which were empty, and of the plug-ins whose windows were made easier to read or have the colours now."
    ]
   },
   {

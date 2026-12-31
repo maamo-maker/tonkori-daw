@@ -57,7 +57,7 @@ namespace tonkori::stems
         (an M1); each run puts this Mac's own in its place. */
     struct Pace
     {
-        double fast = 5.0, best = 20.0;     // in the models
+        double fast = 2.0, best = 8.0;      // in the models
         double rest = 0.02;                 // reading, cleaning and writing: seconds for a second of one stem, with all cores
         bool measured = false;
 
@@ -97,12 +97,12 @@ namespace tonkori::stems
     {
         inline constexpr juce::int64 megabyte = 1024 * 1024;
         /** What the job takes whatever its length and the number of chunks: the cleaning and the finished stems (measured: 0.2 GB
-            with six), and what a Mac keeps aside while the models run (about 1.2 GB, see bytesPerWorker). */
-        inline constexpr juce::int64 besides = 1400 * megabyte;
-        /** The most one chunk at a time has been measured to take on a Mac (3.0 to 3.3 GB). The figure that is shown has a margin
+            with six), and what a Mac keeps aside while the models run. */
+        inline constexpr juce::int64 besides = 600 * megabyte;
+        /** The most one chunk at a time has been measured to take on a Mac (1.03 GB), and some more. The figure that is shown has a margin
             over it; whether a job is refused goes by this, or a small Mac would be refused what it can do. (The guard is there if
             it ever took more.) */
-        inline constexpr juce::int64 oneChunk = 3300 * megabyte;
+        inline constexpr juce::int64 oneChunk = 1400 * megabyte;
         /** Left free on the disk, so that the session can still be saved. */
         inline constexpr juce::int64 diskSpare = 1024 * megabyte;
         /** What a section hears on each side of itself, and how long two sections crossfade. */

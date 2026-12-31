@@ -89,6 +89,13 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxVintage.cpp
     src/fx/FxSuite.cpp
     src/fx/FxSuite2.cpp
+    src/fx/FxSquilla.cpp
+    src/fx/FxMilnesium.cpp
+    src/fx/FxPallium.cpp
+    src/fx/FxSepia.cpp
+    src/fx/FxPompilius.cpp
+    src/fx/FxEledone.cpp
+    src/fx/FxMesonych.cpp
     src/fx/FxMatch.cpp
     src/fx/FxKelvin.cpp
     src/fx/FxLapidary.cpp
@@ -133,6 +140,7 @@ set(TONKORI_ENGINE_SOURCES
     src/net/Gate.cpp
     src/shared/SharedProject.cpp
     src/spectral/SpectralEdit.cpp
+    src/stems/LayerModel.cpp
     src/net/Fetch.cpp
     src/engine/AudioCodec.cpp)
 if (APPLE)
@@ -235,7 +243,9 @@ add_library(tonkori_demucs STATIC
     ${DEMUCS_DIR}/src/encdec.cpp
     ${DEMUCS_DIR}/src/layers.cpp
     ${DEMUCS_DIR}/src/crosstransformer.cpp
-    ${DEMUCS_DIR}/src/lstm.cpp)
+    ${DEMUCS_DIR}/src/lstm.cpp
+    src/stems/StemNet.cpp)                          # the network itself as one graph, for ggml (below)
+target_link_libraries(tonkori_demucs PUBLIC ggml)
 target_include_directories(tonkori_demucs SYSTEM PUBLIC ${DEMUCS_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/libs/eigen
                                                          ${CMAKE_CURRENT_SOURCE_DIR}/libs/eigen/unsupported)
 set_target_properties(tonkori_demucs PROPERTIES CXX_STANDARD 17 POSITION_INDEPENDENT_CODE ON)
@@ -248,6 +258,7 @@ endif()
 
 # Speech-to-Text: whisper.cpp (MIT) and its ggml (MIT), pinned in deps.lock, built static. On the Mac Whisper's
 # encoder runs on Core ML when its Core ML model is beside the weights, and falls back to the CPU otherwise; no Metal.
+# (ggml has its Metal side all the same: the network of the stems runs on it, src/stems/StemNet.cpp.)
 set(WHISPER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/whisper.cpp)
 if (NOT EXISTS ${WHISPER_DIR}/include/whisper.h)
     message(FATAL_ERROR "whisper.cpp missing: run scripts/fetch-deps.sh (CI does this automatically)")
@@ -258,14 +269,22 @@ set(WHISPER_BUILD_TESTS OFF)
 set(WHISPER_BUILD_EXAMPLES OFF)
 set(WHISPER_BUILD_SERVER OFF)
 set(WHISPER_ALL_WARNINGS OFF)
-set(GGML_METAL OFF)
+if (APPLE)
+    set(GGML_METAL ON)
+    set(GGML_METAL_EMBED_LIBRARY ON)               # the shaders are inside the app
+    set(GGML_METAL_NDEBUG ON)
+else()
+    set(GGML_METAL OFF)
+endif()
 set(GGML_NATIVE OFF)
 set(GGML_OPENMP OFF)
 if (APPLE)
     set(WHISPER_COREML ON)
     set(WHISPER_COREML_ALLOW_FALLBACK ON)
 endif()
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)           # the note editor's plug-in has the network in it too
 add_subdirectory(${WHISPER_DIR} ${CMAKE_BINARY_DIR}/whisper EXCLUDE_FROM_ALL)
+unset(CMAKE_POSITION_INDEPENDENT_CODE)
 unset(BUILD_SHARED_LIBS)
 if (APPLE)
     target_compile_definitions(whisper INTERFACE TONKORI_WHISPER_COREML=1)     # Tonkori's code knows Core ML is there
@@ -437,7 +456,7 @@ option(TONKORI_BUILD_TESTS "Build the engine self-test" ON)
 if (TONKORI_BUILD_TESTS)
     juce_add_console_app(TonkoriSelfTest PRODUCT_NAME "TonkoriSelfTest")
     juce_generate_juce_header(TonkoriSelfTest)
-    target_sources(TonkoriSelfTest PRIVATE tests/EngineSelfTest.cpp ${TONKORI_ENGINE_SOURCES})
+    target_sources(TonkoriSelfTest PRIVATE tests/EngineSelfTest.cpp tests/StemNetTests.cpp ${TONKORI_ENGINE_SOURCES})
     tonkori_configure(TonkoriSelfTest)
     target_link_libraries(TonkoriSelfTest PRIVATE TonkoriFonts TonkoriSplash TonkoriMics)
     # On the Mac the test also scans Apple's Audio Units through the plug-in scan helper code.

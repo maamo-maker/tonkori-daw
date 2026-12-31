@@ -6,6 +6,9 @@
 
 #include <JuceHeader.h>
 #include "../spectral/SpectralEdit.h"
+#include "../spectral/Ridge.h"
+#include "../notes/NoteRender.h"
+#include "SpectralColour.h"
 #include "Theme.h"
 
 namespace tonkori::ui
@@ -22,9 +25,13 @@ namespace tonkori::ui
             double t0 = 0, t1 = 1, low = 40, high = 20000;
             int w = 0, h = 0, window = 1;
             juce::Colour floor, mid, top;
-            bool operator== (const Ask& o) const { return file == o.file && t0 == o.t0 && t1 == o.t1 && low == o.low && high == o.high && w == o.w && h == o.h && window == o.window && floor == o.floor && top == o.top && mid == o.mid; }
+            bool fine = false;                                       // each tone as thin as it is: what a bin holds is drawn at the pitch it really has
+            bool hues = false;                                       // each region of pitch in its own colour, as the waveforms' Frequency colours have it
+            bool operator== (const Ask& o) const { return fine == o.fine && hues == o.hues && file == o.file && t0 == o.t0 && t1 == o.t1 && low == o.low && high == o.high && w == o.w && h == o.h && window == o.window && floor == o.floor && top == o.top && mid == o.mid; }
         };
-        struct Made { Ask ask; juce::Image image; };
+        /** What came of the last look: a picture, or the reason there is none (the window says it in words). */
+        enum class Came { nothingYet, drawn, silent, missing, unreadable };
+        struct Made { Ask ask; juce::Image image; Came came = Came::nothingYet; };
 
         explicit SpectralPicture (std::function<void()> onReady) : ready (std::move (onReady)) { thread = std::thread ([this] { run(); }); }
         ~SpectralPicture()
@@ -43,16 +50,33 @@ namespace tonkori::ui
             wanted = a; ++serial; todo = true;
             wake.notify_all();
         }
-        void fileChanged() { const std::lock_guard<std::mutex> g (lock); again = true; }
+        /** The next want() looks again, even at the same view (a file that was away, or still being written, may be there now). */
+        void lookAgain() { const std::lock_guard<std::mutex> g (lock); again = true; }
+        /** Another clip: the last one's picture is not this one's. */
+        void forget() { const std::lock_guard<std::mutex> g (lock); made = {}; again = true; ++serial; }
         Made got() const { const std::lock_guard<std::mutex> g (lock); return made; }
+        int asked() const { return serial.load(); }
+
+        /** A pitch's colour at two strengths on this ground: for a sound of middling level, and for a loud one. The hue is the
+            waveforms' (SpectralColour.h); it is moved in lightness only as far as it must be to stand out. */
+        static std::pair<juce::Colour, juce::Colour> strengths (double hz, juce::Colour floor)
+        {
+            return { floor.interpolatedWith (spectral::pitchOn (hz, floor, 4.5f), 0.62f), spectral::pitchOn (hz, floor, 6.0f) };
+        }
 
         /** One view, made here and now. */
-        static juce::Image make (const Ask& a, juce::AudioFormatManager& fm, const std::function<bool()>& stop)
+        static juce::Image make (const Ask& a, juce::AudioFormatManager& fm, const std::function<bool()>& stop, Came& came)
         {
-            std::unique_ptr<juce::AudioFormatReader> in (a.file.existsAsFile() ? fm.createReaderFor (a.file) : nullptr);
-            if (in == nullptr || a.w <= 0 || a.h <= 0 || a.t1 <= a.t0) return {};
+            came = Came::missing;
+            if (! a.file.existsAsFile()) return {};
+            came = Came::unreadable;
+            std::unique_ptr<juce::AudioFormatReader> in (fm.createReaderFor (a.file));
+            if (in == nullptr || in->sampleRate <= 0 || in->lengthInSamples <= 0) return {};
+            came = Came::nothingYet;
+            if (a.w <= 0 || a.h <= 0 || a.t1 <= a.t0) return {};
+            bool sound = false;
             const double rate = in->sampleRate;
-            const int N = spec::windowFor (rate, a.window), bins = N / 2 + 1, channels = juce::jmin (2, (int) in->numChannels);
+            const int N = spec::windowFor (rate, a.window), bins = N / 2 + 1, channels = (int) in->numChannels;      // (all of them: a film's or an array's first two may be silent)
             acoustics::Fft fft (N);
             std::vector<double> win ((size_t) N), x ((size_t) N), power ((size_t) bins);
             std::vector<acoustics::cd> spec ((size_t) bins);
@@ -61,15 +85,27 @@ namespace tonkori::ui
             // the pitches of each row, from the top down
             std::vector<double> edge ((size_t) a.h + 1);
             for (int y = 0; y <= a.h; ++y) edge[(size_t) y] = a.high * std::pow (a.low / a.high, (double) y / a.h) * N / rate;
-            juce::Image image (juce::Image::RGB, a.w, a.h, true);
+            // (32 bits, and written as 32: asked for 24, a Mac gives 32 all the same, and 24-bit pixels in it are see-through)
+            juce::Image image (juce::Image::ARGB, a.w, a.h, true);
             juce::Image::BitmapData px (image, juce::Image::BitmapData::writeOnly);
-            std::array<juce::PixelRGB, 256> ink;
-            for (int i = 0; i < 256; ++i)
+            // the inks, from nothing to loud: one row of them for all pitches, or one for each sixth of an octave or so
+            const int kinds = a.hues ? 64 : 1;
+            std::vector<std::array<juce::PixelARGB, 256>> inks ((size_t) kinds);
+            for (int n = 0; n < kinds; ++n)
             {
-                const float k = (float) i / 255.0f;
-                const auto c = k < 0.6f ? a.floor.interpolatedWith (a.mid, k / 0.6f) : a.mid.interpolatedWith (a.top, (k - 0.6f) / 0.4f);
-                ink[(size_t) i].setARGB (255, c.getRed(), c.getGreen(), c.getBlue());
+                auto mid = a.mid, loud = a.top;
+                if (a.hues) std::tie (mid, loud) = strengths (a.high * std::pow (a.low / a.high, (n + 0.5) / kinds), a.floor);
+                for (int i = 0; i < 256; ++i)
+                {
+                    const float k = (float) i / 255.0f;
+                    const auto c = k < 0.6f ? a.floor.interpolatedWith (mid, k / 0.6f) : mid.interpolatedWith (loud, (k - 0.6f) / 0.4f);
+                    inks[(size_t) n][(size_t) i] = c.withAlpha (1.0f).getPixelARGB();
+                }
             }
+            std::unique_ptr<spec::SharpFrame> sharp;
+            std::vector<double> row;
+            if (a.fine) { sharp = std::make_unique<spec::SharpFrame> (N); row.resize ((size_t) a.h); }
+            const double rows = a.h / std::log2 (a.high / a.low), thick = juce::jmax (0.6, rows / 12.0 * 0.12);          // (an eighth of a semitone each way)
             juce::AudioBuffer<float> b (juce::jmax (1, (int) in->numChannels), N);
             for (int col = 0; col < a.w; ++col)
             {
@@ -79,9 +115,26 @@ namespace tonkori::ui
                 b.clear();
                 in->read (&b, 0, N, at, true, true);
                 std::fill (power.begin(), power.end(), 0.0);
+                std::fill (row.begin(), row.end(), 0.0);
                 for (int c = 0; c < channels; ++c)
                 {
+                    if (b.getMagnitude (c, 0, N) <= 0.0f) continue;
+                    sound = true;
                     const float* s = b.getReadPointer (c);
+                    if (sharp != nullptr)
+                    {
+                        sharp->take (s);
+                        for (int k = 1; k < bins; ++k)
+                        {
+                            const double p = sharp->power[(size_t) k], at = sharp->at[(size_t) k] * rate / N;
+                            power[(size_t) k] = juce::jmax (power[(size_t) k], p);
+                            if (p < 1.0e-10 * sum * sum || at <= a.low * 0.98 || at >= a.high * 1.02) continue;
+                            const double y = std::log2 (a.high / at) * rows - 0.5;
+                            for (int q = juce::jmax (0, (int) std::ceil (y - 2.0 * thick)); q <= juce::jmin (a.h - 1, (int) (y + 2.0 * thick)); ++q)
+                                row[(size_t) q] = juce::jmax (row[(size_t) q], p * std::exp (-1.4 * (q - y) * (q - y) / (thick * thick)));
+                        }
+                        continue;
+                    }
                     for (int i = 0; i < N; ++i) x[(size_t) i] = win[(size_t) i] * (double) s[i];
                     fft.forward (x.data(), spec.data());
                     for (int k = 0; k < bins; ++k) power[(size_t) k] = juce::jmax (power[(size_t) k], std::norm (spec[(size_t) k]));
@@ -97,11 +150,13 @@ namespace tonkori::ui
                         p = power[(size_t) i] + (k - i) * (power[(size_t) i + 1] - power[(size_t) i]);
                     }
                     else for (int i = juce::jmax (0, (int) lo); i <= juce::jmin (bins - 1, (int) hi); ++i) p = juce::jmax (p, power[(size_t) i]);
+                    if (sharp != nullptr) p = juce::jmax (0.004 * p, row[(size_t) y]);                                           // (what lies around it stays to be seen, 24 dB under)
                     // a full-scale tone is 0 dB; a little more for the high end, where there is less to see
                     const double hz = 0.5 * (hi + lo) * rate / N, dB = 10.0 * std::log10 (4.0 * p / (sum * sum) + 1.0e-14) + 3.0 * juce::jlimit (0.0, 5.0, std::log2 (juce::jmax (1.0, hz / 1000.0)));
-                    reinterpret_cast<juce::PixelRGB*> (px.getPixelPointer (col, y))->set (ink[(size_t) juce::jlimit (0, 255, (int) ((dB + 110.0) * 255.0 / 95.0))]);
+                    reinterpret_cast<juce::PixelARGB*> (px.getPixelPointer (col, y))->set (inks[(size_t) (y * kinds / a.h)][(size_t) juce::jlimit (0, 255, (int) ((dB + 110.0) * 255.0 / 95.0))]);
                 }
             }
+            came = sound ? Came::drawn : Came::silent;
             return image;
         }
 
@@ -129,16 +184,18 @@ namespace tonkori::ui
                     if (quit) return;
                     a = wanted; todo = false; mine = serial.load();
                 }
-                // a coarse one first, at once, then the whole
-                for (int part : { 6, 1 })
+                // a coarse one first, at once, a finer one, then the whole
+                for (int part : { 24, 6, 1 })
                 {
                     auto q = a;
                     q.w = juce::jmax (1, a.w / part);
-                    auto image = make (q, fm, [&] { return serial.load() != mine; });
+                    Came came = Came::nothingYet;
+                    auto image = make (q, fm, [&] { return serial.load() != mine; }, came);
                     if (serial.load() != mine) break;
-                    { const std::lock_guard<std::mutex> g (lock); made = { a, image }; }
+                    { const std::lock_guard<std::mutex> g (lock); if (serial.load() != mine) break; made = { a, image, came }; }
                     std::weak_ptr<bool> here (alive);
                     juce::MessageManager::callAsync ([this, here] { if (! here.expired() && ready) ready(); });
+                    if (! image.isValid()) break;
                 }
             }
         }
@@ -156,6 +213,8 @@ namespace tonkori::ui
             std::function<double()> playhead;                                // in the session, in seconds
             std::function<void (double)> locate;
             std::function<juce::String (double)> timeText;
+            std::function<bool()> inColours;                                 // as the window was left (with none: in colours)
+            std::function<void (bool)> keepColours;
         };
         enum class Tool { box, stroke, span };
 
@@ -170,12 +229,22 @@ namespace tonkori::ui
             }
             box.setToggleState (true, juce::dontSendNotification);
             box.setTooltip ("Draw a box: a stretch of time and a range of pitch");
-            stroke.setTooltip ("Paint over a sound: a squeak, a note, a line that moves");
+            stroke.setTooltip ("Paint over a sound: a squeak, a note, a line that moves. It takes the line of the tone under it, where one stands out (Cmd as you let go: as it was drawn)");
+            addAndMakeVisible (known);
+            known.setClickingTogglesState (true); known.setWantsKeyboardFocus (false);
+            known.setComponentID ("spectral.notes");
+            known.setTooltip ("The notes that were sung or played, over their sound. Double-click one: a region along it, with its harmonics");
+            known.onClick = [this] { showNotes (known.getToggleState()); };
             span.setTooltip ("Drag over a stretch of time, every pitch of it");
             for (auto* b : { &heal, &off, &before }) { addAndMakeVisible (b); b->setClickingTogglesState (true); }
             heal.setTooltip ("What stands out in the region comes down to what is around it");
             off.setTooltip ("The region does nothing until it is switched on again");
             before.setTooltip ("Shows the recording as it was. What you hear does not change");
+            addAndMakeVisible (tint);
+            tint.setClickingTogglesState (true);
+            tint.setToggleState (hooks.inColours == nullptr || hooks.inColours(), juce::dontSendNotification);
+            tint.setTooltip ("Each region of pitch in the colour it has on the waveforms: blue for sub-bass, magenta, red, orange, yellow, green, cyan, white for air. Off: the scheme's own ink");
+            tint.onClick = [this] { if (hooks.keepColours) hooks.keepColours (tint.getToggleState()); look(); repaint(); };
             addAndMakeVisible (remove);
             addAndMakeVisible (level);
             level.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -210,6 +279,32 @@ namespace tonkori::ui
             follow();
         }
 
+        ~SpectralEditorPanel() override { stopLooking(); }
+
+        /** The notes of the recording, over its sound. */
+        void showNotes (bool on)
+        {
+            known.setToggleState (on, juce::dontSendNotification);
+            if (! on) { stopLooking(); sung.clear(); over = -1; }
+            sungIn = juce::File(); sungAs.clear();
+            findNotes(); repaint();
+        }
+        struct Sung { std::vector<std::pair<double, double>> line; juce::String name; notes::Note note; };        // in the recording's time, in Hz
+        const std::vector<Sung>& notesShown() const { return sung; }
+        /** A region along a note as it was sung, with its harmonics. */
+        void takeNote (int i)
+        {
+            auto* c = clip();
+            if (c == nullptr || ! juce::isPositiveAndBelow (i, (int) sung.size())) return;
+            auto r = spec::alongNote (sung[(size_t) i].line);
+            r.gainDb = gainNow(); r.heal = heal.getToggleState();
+            begin ("Note as a Spectral Region");
+            choose (spec::add (*c, r, &c->edit.getUndoManager()));
+            repaint();
+        }
+        /** The one just made elsewhere (the notes' editor), to go on with. */
+        void chooseLast() { if (auto* c = clip()) if (auto l = spec::listOf (*c); l.getNumChildren() > 0) { choose (l.getChild (l.getNumChildren() - 1)); repaint(); } }
+
         // (for the robot)
         void setTool (Tool t) { (t == Tool::box ? box : t == Tool::stroke ? stroke : span).setToggleState (true, juce::sendNotification); }
         juce::Rectangle<int> canvas() const { return getLocalBounds().withTrimmedTop (toolbarHeight + rulerHeight).withTrimmedLeft (axisWidth).withTrimmedBottom (footHeight); }
@@ -222,19 +317,57 @@ namespace tonkori::ui
         juce::ValueTree chosenRegion() const { return chosen; }
         juce::Slider& levelSlider() { return level; }
         juce::Button& healButton() { return heal; }
+        juce::Button& colourButton() { return tint; }
+        /** How much of the canvas is something other than its floor (0 to 1): whether there is a picture to see. */
+        double drawnPart()
+        {
+            const auto shot = createComponentSnapshot (canvas(), false, 1.0f);
+            const juce::Image::BitmapData px (shot, juce::Image::BitmapData::readOnly);
+            int some = 0, all = 0;
+            for (int y = 2; y < px.height - 2; y += 3)
+                for (int x = 2; x < px.width - 2; x += 3) { ++all; some += std::abs (px.getPixelColour (x, y).getBrightness() - colours::lane.getBrightness()) > 0.05f; }
+            return all > 0 ? (double) some / all : 0.0;
+        }
+        int asked() const { return picture.asked(); }
+        /** The file whose sound is asked for. */
+        juce::File fileShown() const { auto* c = clip(); return c != nullptr ? sound (*c) : juce::File(); }
+        /** Why the canvas has no picture in it; empty when it has. A window with nothing in it, and no word why, looks broken. */
+        juce::String said() const
+        {
+            auto* c = clip();
+            if (c == nullptr) return {};
+            const auto m = picture.got();
+            const auto name = sound (*c).getFileName();
+            switch (m.came)
+            {
+                case SpectralPicture::Came::drawn:      return {};
+                case SpectralPicture::Came::silent:     return "This part of the recording is silent";
+                case SpectralPicture::Came::missing:    return name + " is not where the session left it. Is its disk connected?";
+                case SpectralPicture::Came::unreadable: return name + " could not be read";
+                default:                                return "Drawing the sound...";
+            }
+        }
+        /** The clip that was clicked, whichever others are selected with it; the selection leads again once it changes. */
+        void showClip (te::AudioClipBase& c)
+        {
+            if (auto* sel = hooks.selectedClip ? hooks.selectedClip() : nullptr) lastSelected = sel->itemID;
+            turnTo (c);
+        }
 
         void resized() override
         {
+            known.setBounds (juce::Rectangle<int> (0, toolbarHeight, axisWidth, rulerHeight).reduced (2, 1));
             auto r = getLocalBounds().removeFromTop (toolbarHeight).reduced (10, 7);
             for (auto* b : { &box, &stroke, &span }) { b->setBounds (r.removeFromLeft (58)); r.removeFromLeft (2); }
             r.removeFromLeft (12);
-            level.setBounds (r.removeFromLeft (210)); r.removeFromLeft (6);
+            level.setBounds (r.removeFromLeft (190)); r.removeFromLeft (6);
             heal.setBounds (r.removeFromLeft (52)); r.removeFromLeft (6);
-            harmonics.setBounds (r.removeFromLeft (138)); r.removeFromLeft (6);
+            harmonics.setBounds (r.removeFromLeft (134)); r.removeFromLeft (6);
             off.setBounds (r.removeFromLeft (44)); r.removeFromLeft (4);
             remove.setBounds (r.removeFromLeft (62));
             before.setBounds (r.removeFromRight (70)); r.removeFromRight (6);
-            window.setBounds (r.removeFromRight (124));
+            tint.setBounds (r.removeFromRight (66)); r.removeFromRight (6);
+            window.setBounds (r.removeFromRight (118));
             look();
         }
 
@@ -258,6 +391,7 @@ namespace tonkori::ui
                     // (of a reversed clip x1 is on the left: the picture is turned round with it)
                     g.drawImageTransformed (m.image, juce::AffineTransform::scale ((x1 - x0) / (float) m.image.getWidth(), (y1 - y0) / (float) m.image.getHeight()).translated (x0, y0));
                 }
+                paintNotes (g);
                 paintRegions (g, *cl);
                 if (hooks.playhead)
                 {
@@ -266,11 +400,11 @@ namespace tonkori::ui
                 }
             }
             paintAxes (g, cl);
-            if (why.isNotEmpty())
+            if (const auto words = why.isNotEmpty() ? why : said(); words.isNotEmpty())
             {
-                g.setColour (cl == nullptr ? colours::textFaint : colours::warn);
+                g.setColour (cl == nullptr || why.isEmpty() ? colours::textDim : colours::warn);
                 g.setFont (font (14.0f));
-                g.drawText (why, c, juce::Justification::centred);
+                g.drawFittedText (words, c.reduced (24, 0), juce::Justification::centred, 3);
             }
             // the foot: what is under the mouse, and what is being made
             auto f = getLocalBounds().removeFromBottom (footHeight).reduced (10, 0);
@@ -290,9 +424,10 @@ namespace tonkori::ui
             setMouseCursor (! pointer ? juce::MouseCursor::NormalCursor : h.edge == Edge::left || h.edge == Edge::right ? juce::MouseCursor::LeftRightResizeCursor
                             : h.edge == Edge::top || h.edge == Edge::bottom ? juce::MouseCursor::UpDownResizeCursor : h.edge == Edge::inside && h.region == chosen ? juce::MouseCursor::DraggingHandCursor
                             : juce::MouseCursor::CrosshairCursor);
+            if (const int now = pointer ? noteAt (m.position) : -1; now != over) { over = now; repaint (canvas()); }
             repaint (getLocalBounds().removeFromBottom (footHeight));
         }
-        void mouseExit (const juce::MouseEvent&) override { pointer.reset(); repaint (getLocalBounds().removeFromBottom (footHeight)); }
+        void mouseExit (const juce::MouseEvent&) override { pointer.reset(); if (over >= 0) { over = -1; repaint (canvas()); } repaint (getLocalBounds().removeFromBottom (footHeight)); }
 
         void mouseDown (const juce::MouseEvent& m) override
         {
@@ -375,6 +510,9 @@ namespace tonkori::ui
             if (c != nullptr && drawing)
             {
                 auto r = *drawing;
+                if (r.stroke.size() > 1 && ! m.mods.isCommandDown())
+                    if (const std::unique_ptr<juce::AudioFormatReader> in { c->edit.engine.getAudioFileFormatManager().readFormatManager.createReaderFor (sound (*c)) })
+                    { r.stroke = spec::attract (r.stroke, juce::jlimit (1.0 / 12.0, 0.5, 1.5 * r.octaves), *in, window.getSelectedId() - 1); r.measure(); }
                 const bool enough = r.isStroke() ? true : tool() == Tool::span ? heldAt.getDistanceFrom (m.position) > 3.0f : std::abs (m.position.x - heldAt.x) > 3.0f && std::abs (m.position.y - heldAt.y) > 3.0f;
                 if (enough)
                 {
@@ -393,7 +531,14 @@ namespace tonkori::ui
             repaint();
         }
 
-        void mouseDoubleClick (const juce::MouseEvent& m) override { if (canvas().contains (m.getPosition())) if (auto* c = clip(); c != nullptr && ! hit (*c, m.position).region.isValid()) { whole(); } }
+        void mouseDoubleClick (const juce::MouseEvent& m) override
+        {
+            auto* c = clip();
+            if (c == nullptr || ! canvas().contains (m.getPosition())) return;
+            // (over a note its line is what is meant, also when the first click of the two left a dot there)
+            if (const int i = noteAt (m.position); i >= 0) { drawing.reset(); takeNote (i); return; }
+            if (! hit (*c, m.position).region.isValid()) whole();
+        }
 
         void mouseWheelMove (const juce::MouseEvent& m, const juce::MouseWheelDetails& w) override
         {
@@ -435,7 +580,8 @@ namespace tonkori::ui
 
         Hooks hooks;
         SpectralPicture picture;
-        te::EditItemID shown;
+        te::EditItemID shown, lastSelected;
+        int since = 0;                                              // ticks since a file that is away was looked for
         juce::File showing;
         // The picture lies in the recording's time (before the clip's warp), from left to right as it is heard: a reversed clip's runs backwards
         double from = 0, to = 1;                                     // the clip's part of its recording, in seconds of it
@@ -451,7 +597,111 @@ namespace tonkori::ui
         bool moved = false, dragging = false, wasWorking = false;
         float lastHead = -1.0f;
         juce::String scheme;
-        juce::TextButton box { "Box" }, stroke { "Stroke" }, span { "Time" }, heal { "Heal" }, off { "Off" }, before { "Before" }, remove { "Delete" };
+        juce::TextButton box { "Box" }, stroke { "Stroke" }, span { "Time" }, heal { "Heal" }, off { "Off" }, before { "Before" }, remove { "Delete" }, tint { "Colours" }, known { "Notes" };
+        std::vector<Sung> sung;
+        juce::File sungIn;                                           // the notes shown are this file's,
+        juce::String sungAs;                                         // corrected as the clip's list has them
+        int over = -1;
+        std::thread looker;
+        std::atomic<bool> stopIt { false };
+        bool looking = false;
+        int lookedFor = 0;
+        std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+        /** The sound the regions are drawn on. (What notes that are edited make of it comes after them: drawn on that, a region would catch the
+            place a note was moved to, where it is not yet.) */
+        juce::File sound (te::AudioClipBase& c) const
+        {
+            if (before.getToggleState()) return spec::originalOf (c);
+            return notes::anyEdited (notes::listOf (c)) ? spec::underNotes (c) : spec::beforeWarp (c);
+        }
+
+        void stopLooking() { stopIt = true; if (looker.joinable()) looker.join(); looking = false; }
+
+        void findNotes()
+        {
+            auto* c = clip();
+            auto* k = hooks.keeper ? hooks.keeper() : nullptr;
+            if (c == nullptr || k == nullptr || ! known.getToggleState()) return;
+            const auto f = spec::underNotes (*c);
+            const auto l = notes::listOf (*c);
+            const bool has = l.isValid() && spec::isCurrent (*c);
+            const auto as = has ? notes::markOf (l) : juce::String ("found");
+            if (f == sungIn && as == sungAs) return;
+            const auto kind = has ? notes::kindIn (l) : k->finder().get (f, notes::Kind::one) == nullptr && k->finder().get (f, notes::Kind::every) != nullptr ? notes::Kind::every : notes::Kind::one;
+            if (const auto found = k->finder().get (f, kind))
+            {
+                sungIn = f; sungAs = as; sung.clear(); over = -1;
+                const auto list = has ? notes::notesIn (l) : found->notes;
+                for (auto n : list)
+                {
+                    if (n.copy) continue;
+                    n.resetEdits();
+                    Sung s { {}, juce::MidiMessage::getMidiNoteName ((int) std::lround (n.centre), true, true, 4), n };
+                    for (auto& [t, p] : notes::simplified (notes::lineOf (found->all.analysis, n, { n.start, n.end }), 0.03)) s.line.push_back ({ t, notes::midiToHz (p) });
+                    if (s.line.size() > 1) sung.push_back (std::move (s));
+                }
+                repaint();
+                return;
+            }
+            if (looking) return;
+            stopLooking();
+            looking = true; stopIt = false;
+            auto* finder = &k->finder();
+            std::weak_ptr<bool> here (alive);
+            const int mine = ++lookedFor;
+            looker = std::thread ([this, here, finder, f, kind, mine]
+            {
+                const auto what = finder->find (f, [this] { return ! stopIt.load(); }, {}, kind);
+                juce::MessageManager::callAsync ([this, here, what, mine, f] { if (here.expired() || mine != lookedFor) return; looking = false; if (what == nullptr) { sungIn = f; sungAs = "found"; } else findNotes(); });
+            });
+        }
+
+        int noteAt (juce::Point<float> p) const
+        {
+            for (size_t i = 0; i < sung.size(); ++i)
+            {
+                const auto& l = sung[i].line;
+                const double t = secondsAt (p.x);
+                if (t < l.front().first || t > l.back().first) continue;
+                for (size_t k = 0; k + 1 < l.size(); ++k)
+                    if (t <= l[k + 1].first)
+                    {
+                        const double w = (t - l[k].first) / juce::jmax (1.0e-9, l[k + 1].first - l[k].first);
+                        if (std::abs (yOf (l[k].second + w * (l[k + 1].second - l[k].second)) - p.y) <= 5.0f) return (int) i;
+                        break;
+                    }
+            }
+            return -1;
+        }
+
+        void paintNotes (juce::Graphics& g)
+        {
+            const auto c = canvas().toFloat();
+            const auto ink = colours::inkOn (colours::text, colours::lane, 9.0f);
+            for (size_t i = 0; i < sung.size(); ++i)
+            {
+                const auto& l = sung[i].line;
+                if (l.back().first < v0 || l.front().first > v1) continue;
+                const int most = (int) i == over ? 24 : 1;
+                for (int h = 1; h <= most; ++h)
+                {
+                    juce::Path p;
+                    bool any = false, first = true;
+                    for (auto& [t, f] : l) { const auto q = placeOf (t, f * h); any = any || q.y >= c.getY(); if (first) p.startNewSubPath (q); else p.lineTo (q); first = false; }
+                    if (! any) break;
+                    if (h == 1) { g.setColour (colours::lane.withAlpha (0.6f)); g.strokePath (p, juce::PathStrokeType (3.0f)); }
+                    g.setColour (ink.withAlpha (h == 1 ? 0.95f : 0.4f));
+                    g.strokePath (p, juce::PathStrokeType (h == 1 && (int) i == over ? 1.6f : 1.0f));
+                }
+                const auto a = placeOf (l.front().first, l.front().second), b = placeOf (l.back().first, l.back().second);
+                if (std::abs (b.x - a.x) < 24.0f) continue;
+                g.setFont (mono (10.5f));
+                const juce::Rectangle<float> place (juce::jmax (c.getX(), juce::jmin (a.x, b.x)) + 1.0f, (flipped ? b.y : a.y) + 4.0f, juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), sung[i].name) + 5.0f, 12.0f);
+                g.setColour (colours::lane.withAlpha (0.7f)); g.fillRoundedRectangle (place, 2.0f);
+                g.setColour (ink); g.drawText (sung[i].name, place, juce::Justification::centred, false);
+            }
+        }
         juce::Slider level;
         juce::ComboBox harmonics, window;
 
@@ -572,7 +822,7 @@ namespace tonkori::ui
         {
             auto draw = [&] (const spec::Region& r, bool isChosen)
             {
-                const auto line = ! r.on ? colours::textFaint : r.heal ? colours::play : r.gainDb > 0 ? colours::warn : colours::text;
+                const auto line = ! r.on ? colours::textFaint : colours::inkOn (r.heal ? colours::play : r.gainDb > 0 ? colours::warn : colours::text, colours::lane, 8.0f);      // (as strong as each other: a green box on a green sound was lost)
                 const int most = juce::jmax (1, r.harmonics);
                 for (int h = 1; h <= most; ++h)
                 {
@@ -593,14 +843,19 @@ namespace tonkori::ui
                         const auto b = boxOf (r, h);
                         if (b.getBottom() < (float) canvas().getY()) break;
                         g.setColour (line.withAlpha ((isChosen ? 0.16f : 0.08f) * strength)); g.fillRect (b);
-                        g.setColour (line.withAlpha ((isChosen ? 1.0f : 0.6f) * strength)); g.drawRect (b, isChosen ? 1.5f : 1.0f);
+                        if (h == 1) { g.setColour (colours::lane.withAlpha (0.55f)); g.drawRect (b.expanded (1.0f), 1.0f); }         // (an edge of the ground: a line reads over any colour)
+                        g.setColour (line.withAlpha ((isChosen ? 1.0f : 0.8f) * strength)); g.drawRect (b, isChosen ? 1.5f : 1.0f);
                     }
                 }
                 // what it does, by its corner
                 const auto at = r.isStroke() ? placeOf (r.stroke[0].first, r.stroke[0].second).translated (6.0f, -18.0f) : boxOf (r).getTopLeft().translated (4.0f, 2.0f);
                 g.setFont (mono (11.0f));
                 const auto text = ! r.on ? juce::String ("off") : r.heal ? juce::String ("heal") : r.gainDb <= -120 ? juce::String ("silence") : (r.gainDb > 0 ? "+" : "") + juce::String (r.gainDb, 1);
-                if (isChosen || r.isStroke() || boxOf (r).getWidth() > 34.0f) { g.setColour (line.withAlpha (isChosen ? 1.0f : 0.75f)); g.drawText (text, juce::Rectangle<float> (at.x, juce::jmax ((float) canvas().getY(), at.y), 70.0f, 14.0f), juce::Justification::centredLeft); }
+                if (isChosen || r.isStroke() || boxOf (r).getWidth() > 34.0f) {
+                    const auto place = juce::Rectangle<float> (at.x, juce::jmax ((float) canvas().getY() + 1.0f, at.y), juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 8.0f, 14.0f);
+                    g.setColour (colours::lane.withAlpha (0.86f)); g.fillRoundedRectangle (place, 2.0f);
+                    g.setColour (colours::inkOn (line, colours::lane, 4.5f)); g.drawText (text, place, juce::Justification::centred, false);
+                }
             };
             for (auto t : spec::listOf (c))
                 if (! (moving && t == held.region)) draw (spec::fromState (t), t == chosen);
@@ -620,6 +875,9 @@ namespace tonkori::ui
                 g.drawText (f >= 1000 ? juce::String (juce::roundToInt (f / 1000)) + "k" : juce::String (juce::roundToInt (f)), juce::Rectangle<float> (0, y - 7, (float) axisWidth - 8, 14), juce::Justification::centredRight);
                 g.setColour (colours::lineStrong); g.fillRect (area.getX() - 5, y - 0.5f, 5.0f, 1.0f);
             }
+            // the key to the colours: each pitch's own, down the scale, as strong as a loud sound has it
+            if (tint.getToggleState())
+                for (float y = area.getY(); y < area.getBottom(); y += 1.0f) { g.setColour (SpectralPicture::strengths (hzAt (y + 0.5f), colours::lane).second); g.fillRect (area.getX() - 4.0f, y, 3.0f, 1.0f); }
             if (c == nullptr) return;
             // the ruler: seconds of the session, at a step that leaves room for its numbers
             const double perPixel = (v1 - v0) / juce::jmax (1.0f, area.getWidth()) / speedOf (*c);
@@ -646,22 +904,26 @@ namespace tonkori::ui
             const auto a = canvas();
             if (c == nullptr || a.isEmpty()) return;
             const float scale = juce::jlimit (1.0f, 2.0f, (float) juce::Component::getApproximateScaleFactorForComponent (this) * (float) (getPeer() != nullptr ? getPeer()->getPlatformScaleFactor() : 1.0));
-            picture.want ({ before.getToggleState() ? spec::originalOf (*c) : spec::beforeWarp (*c), v0, v1, low, high, (int) (a.getWidth() * scale), (int) (a.getHeight() * scale), window.getSelectedId() - 1,
-                            colours::lane, colours::textFaint.interpolatedWith (colours::lane, 0.15f), colours::text });
+            picture.want ({ sound (*c), v0, v1, low, high, (int) (a.getWidth() * scale), (int) (a.getHeight() * scale), window.getSelectedId() - 1,
+                            colours::lane, colours::textFaint.interpolatedWith (colours::lane, 0.15f), colours::text, false, tint.getToggleState() });
         }
 
         /** The clip selected in the arrangement is the one shown. */
         void follow()
         {
             auto* sel = hooks.selectedClip ? hooks.selectedClip() : nullptr;
-            if (sel != nullptr && sel->itemID != shown)
-            {
-                shown = sel->itemID; choose ({}); drawing.reset(); held = {};
-                extent (*sel);
-                high = juce::jmin (20000.0, top()); low = 40;
-                if (const auto l = spec::listOf (*sel); l.isValid()) window.setSelectedId (juce::jlimit (0, 2, (int) l.getProperty (spec::windowProp, 1)) + 1, juce::dontSendNotification);
-                whole();
-            }
+            if (sel != nullptr && (sel->itemID != lastSelected || clip() == nullptr)) { lastSelected = sel->itemID; turnTo (*sel); }
+        }
+        void turnTo (te::AudioClipBase& c)
+        {
+            if (c.itemID == shown) return;
+            shown = c.itemID; choose ({}); drawing.reset(); held = {};
+            picture.forget();
+            stopLooking(); sung.clear(); over = -1; sungIn = juce::File(); sungAs.clear();
+            extent (c);
+            high = juce::jmin (20000.0, top()); low = 40;
+            if (const auto l = spec::listOf (c); l.isValid()) window.setSelectedId (juce::jlimit (0, 2, (int) l.getProperty (spec::windowProp, 1)) + 1, juce::dontSendNotification);
+            whole();
         }
         void extent (te::AudioClipBase& c)
         {
@@ -691,8 +953,11 @@ namespace tonkori::ui
             extent (*c);
             if (from != wasFrom || to != wasTo || flipped != wasFlipped) whole();
             if (const auto w = c->state.getProperty (tempo::warpProp).toString(); w != warp) { warp = w; repaint(); }     // (its times are others now)
+            findNotes();
             const auto f = spec::beforeWarp (*c);
             if (f != showing || scheme != colours::schemeName) { showing = f; scheme = colours::schemeName; look(); repaint(); }
+            // a recording that was away, or not written yet, is looked for again once a second
+            if (const auto came = picture.got().came; (came == SpectralPicture::Came::missing || came == SpectralPicture::Came::unreadable) && ++since >= 20) { since = 0; picture.lookAgain(); look(); }
             const float x = hooks.playhead ? xOf (fileTime (*c, hooks.playhead())) : -1.0f;
             if (std::abs (x - lastHead) > 0.25f)
             {

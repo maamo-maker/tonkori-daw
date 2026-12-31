@@ -44,22 +44,75 @@ namespace tonkori::notes
     }
 
     /** What is in a recording: read when it was looked through before, or looked through now. Null when stopped, or when it cannot be read. */
-    struct Found { Detected all; std::vector<Note> notes; KeyFound key; juce::String mark; };
-    inline std::shared_ptr<const Found> findIn (const juce::File& f, juce::AudioFormatManager& fm, const AnalysisStore& store, const KeepGoing& go = {}, Crew* crew = nullptr, const std::function<void (int)>& heard = {})
+    struct Found
+    {
+        Detected all; std::vector<Note> notes; KeyFound key; juce::String mark;
+        std::shared_ptr<const Voices> chords;                        // every voice: then `all` holds their lines, one after another
+    };
+    inline std::shared_ptr<const Found> findIn (const juce::File& f, juce::AudioFormatManager& fm, const AnalysisStore& store, const KeepGoing& go = {}, Crew* crew = nullptr, const std::function<void (int)>& heard = {}, Kind kind = Kind::one)
     {
         const auto a = audioOf (f, fm);
         if (a == nullptr) return {};
         auto r = std::make_shared<Found>();
         const auto mono = monoOf (a);
         if (! AnalysisStore::markOf (mono, a->getRate(), r->mark, go)) return {};
+        if (kind == Kind::every)
+        {
+            auto v = std::make_shared<Voices>();
+            if (! store.loadVoices (r->mark, *v))
+            {
+                // (it is gone through twice: for the notes, and then for what each is made of)
+                auto told = mono;
+                const double frame = hop * spread (a->getRate());
+                told.read = [&mono, &heard, frame, past = 0.0, last = (juce::int64) 0] (juce::int64 start, int n, float* to) mutable
+                {
+                    if (start + n < last - mono.length / 2) past = 0.5 * (double) mono.length / frame;
+                    last = juce::jmax ((juce::int64) 0, start + n);
+                    if (heard) heard ((int) (past + 0.5 * (double) last / frame));
+                    mono.read (start, n, to);
+                };
+                if (! findVoices (told, a->getRate(), *v, go)) return {};
+                store.saveVoices (r->mark, *v);
+            }
+            r->all.analysis = v->lines; r->notes = v->notes; r->chords = v;
+            r->key = findKey (r->notes);
+            return r;
+        }
         if (! store.load (r->mark, r->all, r->notes))
         {
             if (! findNotes (mono, a->getRate(), r->all, r->notes, go, crew, heard)) return {};
             store.save (r->mark, r->all, r->notes);
         }
+        for (auto& s : r->all.spans) if (s.kind == Span::Kind::sibilant) r->all.analysis.hisses.push_back ({ s.start, s.end });
         number (r->notes);
         r->key = findKey (r->notes);
         return r;
+    }
+
+    /** The pitch of a note as it sounds, along it: when (between the two ends of `to`), and which. Every 5 ms. */
+    inline std::vector<std::pair<double, double>> lineOf (const Analysis& a, const Note& n, const std::pair<double, double>& to)
+    {
+        std::vector<std::pair<double, double>> line;
+        std::vector<float> slow, fast;
+        decompose (a, n, slow, fast);
+        const auto pins = pinsOf (n, to);
+        size_t pen = 0;
+        for (int f = juce::jmax (0, n.firstFrame); f <= n.lastFrame && f < (int) a.frames.size(); ++f)
+        {
+            const auto k = (size_t) (f - n.firstFrame);
+            if (a.frames[(size_t) f].midi <= 0 || k >= slow.size()) continue;
+            const double sung = juce::jlimit (n.start, n.end, a.frameTime (f)), u = (sung - n.start) / juce::jmax (1.0e-6, n.end - n.start);
+            double over = n.driftAmount * slow[k] + n.modulationAmount * fast[k];
+            if (! n.drawn.empty() && u >= n.drawn.front().first && u <= n.drawn.back().first)
+            {
+                while (pen + 1 < n.drawn.size() && n.drawn[pen + 1].first < u) ++pen;
+                const auto [u0, y0] = n.drawn[pen]; const auto [u1, y1] = n.drawn[juce::jmin (pen + 1, n.drawn.size() - 1)];
+                over = u1 > u0 ? y0 + (y1 - y0) * (u - u0) / (u1 - u0) : y0;
+            }
+            const double at = along (pins, sung);
+            if (line.empty() || at > line.back().first) line.push_back ({ at, n.editedCentre() + over });
+        }
+        return line;
     }
 
     /** What was found in the recordings of a session, held as long as it is of use: the dock draws from it and the keeper renders with it. Any
@@ -70,32 +123,35 @@ namespace tonkori::notes
         explicit Finder (juce::AudioFormatManager& f) : fm (f) {}
 
         /** What is known already, or nothing. */
-        std::shared_ptr<const Found> get (const juce::File& f) const
+        std::shared_ptr<const Found> get (const juce::File& f, Kind kind = Kind::one) const
         {
             const std::lock_guard<std::mutex> l (lock);
-            for (auto& [name, found] : all) if (name == nameOf (f)) return found;
+            for (auto& [name, found] : all) if (name == nameOf (f, kind)) return found;
             return {};
         }
 
         /** Looks through it when it has to; one recording at a time. Not the message thread. */
-        std::shared_ptr<const Found> find (const juce::File& f, const KeepGoing& go = {}, const std::function<void (int)>& heard = {})
+        std::shared_ptr<const Found> find (const juce::File& f, const KeepGoing& go = {}, const std::function<void (int)>& heard = {}, Kind kind = Kind::one)
         {
-            if (auto r = get (f)) return r;
+            if (auto r = get (f, kind)) return r;
             const std::lock_guard<std::mutex> one (work);
-            if (auto r = get (f)) return r;
+            if (auto r = get (f, kind)) return r;
             Crew crew (juce::jlimit (1, 6, juce::SystemStats::getNumPhysicalCpus() - 1));
-            auto r = findIn (f, fm, AnalysisStore::usual(), go, &crew, heard);
+            auto r = findIn (f, fm, AnalysisStore::usual(), go, &crew, heard, kind);
             if (r != nullptr)
             {
                 const std::lock_guard<std::mutex> l (lock);
-                all.push_back ({ nameOf (f), r });
+                all.push_back ({ nameOf (f, kind), r });
                 if (all.size() > 12) all.pop_front();
             }
             return r;
         }
 
+        /** What the edits of voices change, as it was made: the next edit needs only its own. */
+        Changes changes;
+
     private:
-        static juce::String nameOf (const juce::File& f) { return f.getFullPathName() + "|" + juce::String (f.getSize()) + "|" + juce::String (f.getLastModificationTime().toMilliseconds()); }
+        static juce::String nameOf (const juce::File& f, Kind kind) { return juce::String (kind == Kind::every ? "every " : "") + f.getFullPathName() + "|" + juce::String (f.getSize()) + "|" + juce::String (f.getLastModificationTime().toMilliseconds()); }
         juce::AudioFormatManager& fm;
         mutable std::mutex lock, work;
         std::deque<std::pair<juce::String, std::shared_ptr<const Found>>> all;
@@ -104,9 +160,9 @@ namespace tonkori::notes
     /** Makes `to`. `last`: a file made before of the same recording, or nothing. Empty when it went well, else why not ("cancelled"). `made` is
         told what is in it. */
     inline juce::String makeFile (const juce::File& from, const Analysis& a, const std::vector<Note>& notes, const MadeFile* last, const juce::File& to, juce::AudioFormatManager& fm,
-                                  const std::function<bool (double)>& go, MadeFile& made)
+                                  const std::function<bool (double)>& go, MadeFile& made, Engine engine = Engine::stretcher)
     {
-        made = { to, from, touched (a, notes) };
+        made = { to, from, touched (a, notes, engine) };
         const auto cannot = [&to] { return to.getFileName() + " could not be written: is the disk full?"; };
         const auto part = to.getSiblingFile (to.getFileName() + ".part");
         to.getParentDirectory().createDirectory();
@@ -143,7 +199,7 @@ namespace tonkori::notes
             const auto next = juce::jmin (anew.size(), done + 32);
             const std::vector<Touched> some (anew.begin() + (std::ptrdiff_t) done, anew.begin() + (std::ptrdiff_t) next);
             const auto progress = 0.5 + 0.5 * (double) done / (double) anew.size();
-            const auto sound = render (source, a, notes, [&go, progress] { return ! go || go (progress); }, &why, &some);
+            const auto sound = render (source, a, notes, [&go, progress] { return ! go || go (progress); }, &why, &some, engine);
             if (sound == nullptr) { part.deleteFile(); return why.isNotEmpty() ? why : juce::String ("cancelled"); }
             for (auto& r : sound->where())
                 for (auto at = r.getStart(); at < r.getEnd(); at += b.getNumSamples())
@@ -155,5 +211,111 @@ namespace tonkori::notes
         }
         to.deleteFile();
         return part.moveFileTo (to) ? juce::String() : cannot();
+    }
+
+    /** The same for the voices of a chord: the recording, and what each edited voice is to be less what it was. `changes`: those that were made
+        before, and are made now. */
+    inline juce::String makeVoicesFile (const juce::File& from, const Voices& v, const std::vector<Note>& notes, const MadeFile* last, const juce::File& to, juce::AudioFormatManager& fm,
+                                        const std::function<bool (double)>& go, MadeFile& made, Changes& changes, Engine engine = Engine::stretcher)
+    {
+        made = { to, from, {} };
+        const auto cannot = [&to] { return to.getFileName() + " could not be written: is the disk full?"; };
+        const auto source = audioOf (from, fm);
+        if (source == nullptr) return from.getFileName() + " could not be read.";
+        const int channels = source->getNumChannels();
+        const auto length = source->getNumSamples();
+        std::mutex disk;
+        const auto read = [&] (juce::int64 start, int n, juce::AudioBuffer<float>& b)
+        {
+            const std::lock_guard<std::mutex> l (disk);
+            return readAround (*source, start, n, b);
+        };
+
+        // each edited voice: made before, or made now, several at a time
+        struct Want { int voice; std::vector<Note> parts; juce::uint64 mark; std::shared_ptr<const Stretch> change; };
+        std::vector<Want> all;
+        for (auto& [voice, parts] : editedVoices (notes))
+        {
+            juce::MemoryOutputStream s;
+            s << from.getFullPathName() << "|" << juce::String (from.getSize()) << "|" << juce::String (from.getLastModificationTime().toMilliseconds()) << "|" << voicesVersion << "|" << renderVersion << "|" << (int) engine << "|" << voice;
+            for (auto& n : parts) { const auto t = toState (n); for (int i = 0; i < t.getNumProperties(); ++i) if (const auto name = t.getPropertyName (i).toString(); name != "n") s << "|" << name << t[t.getPropertyName (i)].toString(); }
+            const auto mark = (juce::uint64) s.toString().hashCode64();
+            all.push_back ({ voice, parts, mark, changes.get (mark) });
+        }
+        std::vector<size_t> make;
+        for (size_t i = 0; i < all.size(); ++i) if (all[i].change == nullptr) make.push_back (i);
+        std::atomic<size_t> next { 0 }, done { 0 };
+        std::atomic<bool> stopped { false };
+        juce::String why;
+        const auto keepOn = [&] { return ! stopped.load(); };
+        const auto work = [&]
+        {
+            for (size_t k = next++; k < make.size() && ! stopped; k = next++)
+            {
+                auto& w = all[make[k]];
+                auto c = std::make_shared<Stretch>();
+                juce::String wrong;
+                if (! changeOf (read, channels, length, v, w.voice, w.parts, engine, *c, keepOn, &wrong)) { const std::lock_guard<std::mutex> l (disk); if (! stopped.exchange (true)) why = wrong.isNotEmpty() ? wrong : from.getFileName() + " could not be read."; return; }
+                w.change = c;
+                changes.put (w.mark, c);
+                ++done;
+            }
+        };
+        {
+            std::vector<std::thread> crew;
+            const int many = juce::jmin ((int) make.size(), juce::jlimit (1, 6, juce::SystemStats::getNumPhysicalCpus() - 1));
+            for (int i = 0; i < many; ++i) crew.emplace_back (work);
+            bool asked = false;
+            while (done < make.size() && ! stopped) { if (go && ! go (0.8 * (double) done.load() / (double) make.size())) { asked = true; stopped = true; } else std::this_thread::sleep_for (std::chrono::milliseconds (4)); }
+            for (auto& t : crew) t.join();
+            if (asked) return "cancelled";
+            if (stopped) return why;
+        }
+
+        const double rate = source->getRate();
+        for (auto& w : all) if (w.change->audio.getNumSamples() > 0) made.touched.push_back ({ (double) w.change->at / rate, (double) w.change->end() / rate, w.mark });
+        // where it is other than in the file of the state before: what went, and what is new
+        const auto part = to.getSiblingFile (to.getFileName() + ".part");
+        to.getParentDirectory().createDirectory();
+        part.deleteFile();
+        std::vector<Touched> other = made.touched;
+        if (last != nullptr && last->from == from && last->file.existsAsFile() && last->file.copyFileTo (part))
+        {
+            const auto in = [] (const std::vector<Touched>& x, const Touched& t) { return std::find (x.begin(), x.end(), t) != x.end(); };
+            other.erase (std::remove_if (other.begin(), other.end(), [&] (const Touched& t) { return in (last->touched, t); }), other.end());
+            for (auto& t : last->touched) if (! in (made.touched, t)) other.push_back (t);
+        }
+        else if (const auto wrong = spectral::render (from, {}, 1, part, fm, [&go] (double p) { return ! go || go (0.8 + 0.1 * p); }); wrong.isNotEmpty()) { part.deleteFile(); return wrong; }
+        const auto file = DiskAudio::onFile (part, true);
+        if (file == nullptr || file->getNumSamples() != length) { part.deleteFile(); return from.getFileName() + " could not be read."; }
+        std::sort (other.begin(), other.end(), [] (const Touched& x, const Touched& y) { return x.start < y.start; });
+        std::vector<juce::Range<juce::int64>> where;
+        for (auto& t : other)
+        {
+            const juce::Range<juce::int64> r (juce::jmax ((juce::int64) 0, (juce::int64) std::llround (t.start * rate)), juce::jmin (length, (juce::int64) std::llround (t.end * rate)));
+            if (! where.empty() && r.getStart() <= where.back().getEnd()) where.back() = where.back().getUnionWith (r); else where.push_back (r);
+        }
+        juce::AudioBuffer<float> b (channels, 1 << 15);
+        for (auto& r : where)
+            for (auto at = r.getStart(); at < r.getEnd(); at += b.getNumSamples())
+            {
+                const int n = (int) juce::jmin ((juce::int64) b.getNumSamples(), r.getEnd() - at);
+                bool ok = read (at, n, b);
+                for (auto& w : all)
+                    if (const auto p = juce::jmax (at, w.change->at), q = juce::jmin (at + n, w.change->end()); q > p)
+                        for (int c = 0; c < channels; ++c) b.addFrom (c, (int) (p - at), w.change->audio, c, (int) (p - w.change->at), (int) (q - p));
+                ok = ok && file->write (at, b, 0, n);
+                if (! ok) { part.deleteFile(); return cannot(); }
+            }
+        to.deleteFile();
+        return part.moveFileTo (to) ? juce::String() : cannot();
+    }
+
+    /** The file for a list of notes, whatever they are of. */
+    inline juce::String makeFileFor (const juce::File& from, const Found& what, const juce::ValueTree& list, const MadeFile* last, const juce::File& to, juce::AudioFormatManager& fm,
+                                     const std::function<bool (double)>& go, MadeFile& made, Changes& changes)
+    {
+        if (kindIn (list) == Kind::every && what.chords != nullptr) return makeVoicesFile (from, *what.chords, notesIn (list), last, to, fm, go, made, changes, engineIn (list));
+        return makeFile (from, what.all.analysis, notesIn (list), last, to, fm, go, made, engineIn (list));
     }
 }

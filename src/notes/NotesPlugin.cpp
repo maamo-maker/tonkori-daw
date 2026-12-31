@@ -251,7 +251,7 @@ private:
         job.sampleRate = a.sampleRate;
         job.work = work->get();
         const auto all = tonkori::memory::total()(), held = (int64) tonkori::perf::memoryBytes();
-        const auto room = tonkori::memory::limitFor (all, held) - held - st::bytesPerModel - 1400LL * 1024 * 1024;
+        const auto room = tonkori::memory::limitFor (all, held) - held - st::bytesPerModel - 600LL * 1024 * 1024;
         job.threads = (int) jlimit ((int64) 1, (int64) jlimit (1, 8, SystemStats::getNumPhysicalCpus()), room / st::bytesPerWorker);
         // cut the same way every time, however much room there was: the notes found in the layers are found again at the next opening
         job.cutFor = 8;

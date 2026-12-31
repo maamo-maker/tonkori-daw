@@ -8,21 +8,89 @@ Select an audio clip and press [[Opt Cmd E]], or choose {{Clip > Notes...}}. The
 
 Each note is as high as it is loud, and the line in it is its pitch as it will sound. The notes lie under the bars they are sung in while **Follow** is lit. The wheel moves the picture, [[Cmd]] with it zooms.
 
-| Tool | What dragging a note does |
-|---|---|
-| Pitch & Time | Up or down changes its pitch, by the scale. Sideways moves it, by the grid. An edge makes it longer or shorter. [[Cmd]] frees it from scale and grid |
-| Drift | Up keeps its slow drift, down takes it out |
-| Vibrato | Up deepens its vibrato, down takes it out |
-| Formant | The colour of the voice, at the same pitch |
-| Level | How loud it is |
+One tool does most of it, by where you take hold of a note:
 
-- Double-click a note to split it there. [[M]] merges it with the next.
-- The arrows move the chosen notes by a step of the scale, with Shift by an octave, with [[Cmd]] by a cent.
-- **Correct Pitch** pulls the chosen notes to the key and scale, or all of them when none is chosen. The key begins as the one the take is in. A note that is right already is left as it was recorded.
-- **Quantise** puts their starts on the grid.
-- [[Delete]] puts the chosen notes back as they were recorded. A right-click has the rest.
+| Where | Dragged | Double-clicked |
+|---|---|---|
+| Its middle | Up or down: its pitch, by the scale. Sideways: its place, by the grid | To the nearest pitch of the scale |
+| Its upper third | The same | Split there |
+| An end | Longer or shorter. A note that touches it takes the change up | That end to the grid |
+| A top corner | A fade in or out | No fade |
+| The ring between two notes | How long the voice takes from one to the other | As it was sung |
+| Empty space | Chooses what is in the frame | |
+
+[[Cmd]] frees a drag from scale and grid. [[Opt]] leaves the note and drags a copy. [[Ctrl]] drags its vibrato, [[Ctrl Opt]] its drift.
+
+**A note sounds while you drag it**, at the pitch it is at, while the session stands still. Hold it without moving and it goes on sounding: sideways then takes you through it. This is the note alone, not through the track's plug-ins. The clip plays the finished edit as soon as you let go.
+
+The other tools do one thing each:
+
+| Tool | Key | What it does |
+|---|---|---|
+| Pitch & Time | [[1]] | All of the above |
+| Draw | [[3]] | Draws the pitch by hand, with Shift a straight line. A double-click: as it was sung |
+| Handles | [[4]] | Moves a place inside a note while its ends stay. A handle near its beginning makes its attack quicker or slower. A double-click lets go of it |
+| Level | [[5]] | How loud a note is. On its hatched part, how loud its "s" is against the tone |
+| Cut | [[6]] | Cuts a note where you click |
+| Hear | [[7]] | The note alone, where you press |
+| Formant | [[8]] | The colour of the voice, at the same pitch |
+| Vibrato, Drift | | Up deepens it, down takes it out, further down turns it over. [[V]] and [[D]] take it out and bring it back |
+
+- [[Return]] brings the chosen notes, or all of them, to the key and scale. The key begins as the one the take is in. A note that is right already is left as it was recorded. **Correct Pitch** asks how much, and straightens the drift too.
+- [[Cmd U]] puts their starts on the grid, [[Shift Cmd U]] by an amount.
+- [[Up]] and [[Down]] move the chosen notes by a step of the scale, with Shift by an octave, with [[Cmd]] by a cent. [[Left]] and [[Right]] move them to the next line of the grid, with [[Cmd]] by a millisecond. With [[Opt]] they choose the note before or after.
+- [[Cmd C]], [[Cmd V]] and [[Cmd D]] copy, paste at the cursor and duplicate. A copy takes the place of what is under it.
+- [[Cmd E]] splits at the cursor, [[M]] joins, [[0]] mutes. [[Delete]] puts notes back as they were recorded, and takes copies away.
+- A right-click has the rest: notes made free of the next one they touch, loud and quiet ones brought nearer, one kind of edit undone at a time, and **It Was Sung**, for a note that was heard an octave off or is not one.
+
+**Stretcher** and **Voice**, at the right of the bar, choose what moves the notes of this clip to another pitch. The stretcher is the library that moved them before. **Voice** is Tonkori's own engine, 64-bit throughout, for one voice or one instrument at a time. It moves the harmonics of the voice and leaves its breath and its consonants where they are. Where it hears more than one voice, the stretcher does the work. Switch between them while you listen: it is one step of Undo.
+
+**One Voice** and **Every Voice**, beside them, say what the notes are of. One voice is a line that is sung, or played one note at a time. Choose **Every Voice** for chords, a piano part or a whole mix: each note of a chord is then a line of its own, and every tool above works on it. Drag the third of a chord a semitone down and the chord is minor; take one note later, longer or away; draw its pitch, or leave a copy. The other notes of the chord stay as they are, also where their harmonics lie on those of the note you move. What no note takes, the hammer or the pick, stays where it was. The two find notes of their own, so an edit of the one is not there in the other: the switch is one step of Undo.
+
+The Inspector shows the figures of the chosen notes. Type a pitch as a name, a name and cents (A3 +12) or a number.
+
+### With the sound, a MIDI clip and the Spectral Editor
+
+- **Sound**, at the left of the bars, or [[B]]: the sound itself lies behind the notes, each tone at its pitch, with the harmonics of the notes below among them. What was missed, or heard an octave off, is seen there.
+- **To a MIDI Track**, in the right-click: the chosen notes, or all of them, as they are now, on a new track under the clip's. An instrument is on it. **The Notes** takes each to its nearest key. **With Their Bends** keeps every slide and vibrato, note by note, for instruments that take MPE. How loud each was sung is its velocity.
+- **Follow a MIDI Clip**, in the right-click: the notes go to the pitches of a MIDI clip that lies over or under this one, or to its pitches and its times. A voice an octave under what is written stays in its octave. A note that has none near it stays.
+- **As a Spectral Region**, in the right-click: the note becomes a region of the [Spectral Editor](#spectral), along its line and with its harmonics. It changes nothing until you move its Level, or press Heal.
 
 Every edit is a step of the session's own Undo, is saved with the session, and goes with the clip when you copy it, warp it or reverse it. The recording is never changed. What you have not edited plays bit for bit. An export waits until every edit is in.
+
+## Layers under a clip
+
+Select an audio clip and press [[Opt Cmd Y]], or choose {{Clip > Layers}}. Choose Fast or Best and press **Find**. What the clip is made of is looked for in the background, with the models of {{Clip > Separate Stems...}}, and you go on working. The clip shows how far it is along its lower edge. The same key stops it.
+
+Then each layer lies on a lane under the clip: drums, bass, vocals and other, or six of them, and **Rest**, which is what none of the others took. They always add up to the recording. Until you change one the clip plays the recording itself.
+
+| On a lane | |
+|---|---|
+| **M**, **S** | Mute and solo, within the clip |
+| The level | Drag up or down, with Shift finely. A double-click: 0 dB |
+| The pan | Drag sideways. A double-click: the middle |
+| A drag across the lane | Chooses a stretch of that layer. [[Delete]] makes it silent there. The clip gain keys make it louder and softer there |
+| A double-click | Opens its [notes](#notes) under the arrangement |
+| A right-click | As it was, its notes, and the commands for all of them |
+
+The figure at the right of the clip's name is how many layers it has. It is lit when one of them is not as it was. A click on it folds the lanes away, or opens them.
+
+Every change is a step of the session's Undo. The layers go with the clip when you copy it, stretch it or turn it round, and the Spectral Editor and the notes work on the clip as its layers leave it. What was found is kept in a **Layers** folder beside the session: another clip of the same recording has its layers at once.
+
+Of a recording longer than ten minutes only the clip's part is taken apart, with ten seconds to both sides.
+
+To mix the layers on strips, choose {{Clip > Layers to Tracks}}.
+
+### The notes of one layer
+
+Tune the voice in a finished mix. While a clip has layers, the note editor has a row of names at its top: **Whole Clip**, and each layer. Click one, or double-click its lane. What you change is changed in that layer alone, and the clip plays the mix with it. Everything else stays the recording, bit for bit.
+
+- The notes of the other layers lie faintly behind, once they were listened to, so you see what a note is sung against.
+- A name with a dot has edited notes. A faint one is muted, or another is on solo.
+- The layer's level, its silent stretches, mute and solo apply to the notes as you have changed them.
+- {{Clip > Layers to Tracks}} takes the notes along: the clip on the voice's track has them, still to be edited.
+
+Edit the layers first and the whole clip last: the notes of the whole clip are listened for in the mix as its layers leave it.
 
 ## Tonkori Notes, the plug-in
 
@@ -122,5 +190,5 @@ The submenu also chooses the model and the language.
 ## Try it
 
 1. Right-click a vocal clip and choose **Edit with ARA > Tonkori Notes**.
-2. Drag a flat note up until it snaps. Play.
+2. Drag a flat note up until it snaps. Play. Or select the clip, press [[Opt Cmd E]] and double-click the note.
 3. Switch to **Every voice** on a piano clip, select one note of a chord and lower its second harmonic.

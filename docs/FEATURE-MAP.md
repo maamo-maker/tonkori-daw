@@ -67,7 +67,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Quantise audio (one clip's warp markers to the grid) | PT, CB | ✓ (build 14) |
 | Beat Detective across several tracks, phase kept | PT | ✓ (build 51: attacks on the grid to the sample, every pair's lag unchanged) |
 | ARA 2 editors on clips (Melodyne, VocAlign, SpectraLayers, RX) | PT, LG, CB, PX | ✓ |
-| Frequency-coloured waveforms (Comparisonics, WaveColor) and Find Similar Sound | SQ, Samplitude | ✓ (tested) |
+| Frequency-coloured waveforms (Comparisonics, WaveColor), the same colours in the Spectral Editor, spectra, meters and plug-ins, and Find Similar Sound | SQ, Samplitude | ✓ (tested) |
 | Note-level editing of audio (VariAudio, RipX) | CB, RX | ✓ (Tonkori Notes; every voice of a chord or mix, build 49) |
 | Consolidate clips (audio rendered as it plays, MIDI merged) | PT, LV | ✓ (build 49, tested) |
 

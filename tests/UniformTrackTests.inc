@@ -173,12 +173,15 @@ namespace uniformtest
             tonkori::power::applyFreeze (*m[1], true);                        // with the first in it now
             guard.checkBuses();
             const bool again = tonkori::power::isFrozen (*m[1]);
+            const auto first = who; who.clear();
             tonkori::power::applyFreeze (*m[2], true);
             rt::sendTo (*m[0], *m[2]);
+            guard.checkBuses();                                               // (the check of every 400 ms, come before the re-freeze that the send asked for: by chance until 30 Dec, on a busy Mac)
             for (int i = 0; i < 20 && tonkori::power::isFrozen (*m[2]) && ! m[2]->state[tonkori::power::freezeWithProp].toString().contains (m[0]->itemID.toString()); ++i)
             { juce::MessageManager::getInstance()->runDispatchLoopUntil (50); guard.checkBuses(); }
-            const bool sentTo = ! tonkori::power::isFrozen (*m[2]) || m[2]->state[tonkori::power::freezeWithProp].toString().contains (m[0]->itemID.toString());
-            check (stays && woke && who == "Part 2 because of Part 1" && again && sentTo, "A frozen track that another begins to play or send into does not lose it: " + who + (sentTo ? "" : "; the send is not in the file"));
+            // frozen again, with the send in its file. (Part 2 wakes: the first, which plays into it, has a send more now)
+            const bool sentTo = tonkori::power::isFrozen (*m[2]) && m[2]->state[tonkori::power::freezeWithProp].toString().contains (m[0]->itemID.toString());
+            check (stays && woke && first == "Part 2 because of Part 1" && again && sentTo && ! who.startsWith ("Part 3"), "A frozen track that another begins to play or send into does not lose it: " + first + (sentTo ? "" : "; Part 3 is not frozen with the send in its file") + (who.startsWith ("Part 3") ? "; and unfrozen, not frozen again: " + who : juce::String()));
         }
 
         // rendered by themselves: a track that plays into another, and one that others play into

@@ -1,6 +1,6 @@
 # Instruments
 
-Six instruments and one that plays them. Each is a physical idea made to sound. They are Miniatures too: the [same face](#fx-miniatures--what-they-share), the same lid, the same serial. 
+Seven instruments and one that plays them. Each is a physical idea made to sound. All but Mesonych are Miniatures too: the [same face](#fx-miniatures--what-they-share), the same lid, the same serial. Mesonych has a window of its own.
 
 Put one on a track with {{Track > New Instrument Track...}}, or from the **+** of a MIDI track's insert slots. An instrument you pick takes the place of the one that is there. Effects go after it, and Ephemeris goes before it.
 
@@ -12,6 +12,7 @@ Put one on a track with {{Track > New Instrument Track...}}, or from the **+** o
 | Levanter | One breath in one pipe |
 | Cantoria | Up to six singers who share a chord |
 | Volery | A flock of small tones |
+| Mesonych | A colossal squid that is a sub bass |
 | Ephemeris | Planets that play an instrument |
 
 ## Quintile
@@ -179,6 +180,88 @@ exact | Exact | Under the lid
 For strings, 24 tones, Pull 75, Attack 300 ms. For a rise, hold a note, start at Pull 0, and automate it to 100 over eight bars. For a scare, Startle.
 
 <div data-fxpresets="inst.volery"></div>
+
+## Mesonych
+
+<div data-fx="inst.mesonych"></div>
+
+A colossal squid, as a bass. It is the heaviest animal without a backbone, and has the largest eyes of any. It hangs in cold dark water and moves little. Mesonych is a bass synthesizer of the classic kind, two voices into a filter, over a sub that nothing can thin out. It plays one note at a time.
+
+**How it works.** Each part of the sound is a part of the animal.
+
+- **The mantle is the sub:** one pure sine, at the note or one or two octaves under it. It goes round the filter, so it stays exactly as loud whatever the filter does. It is locked to the first voice, so the two never cancel.
+- **The hooks** are the sub's harmonics, from the second to the seventh. Small speakers cannot play 40 Hz, but they play these, and the ear hears the note under them. Each one turns slowly against the sub, so the colour moves and the level does not.
+- **The fins are two voices.** **Wave** goes from triangle through saw and square to a thin pulse, with everything between. **Apart** is how far beside the first the second lies. **Drift** lets both wander a little.
+- **The beak bites:** how hard the voices are pressed into the filter. It thickens first, then growls.
+- **The eyes are the filter:** a ladder of four low-passes, 24 dB an octave. At full **Resonance** it whistles by itself, and with **Track** at 100 % it whistles in tune with the keys.
+- **The arms reach out on every note:** the filter opens by up to six octaves, and closes over **Draw back**.
+- **The funnel is its breath:** attack, decay, sustain and release.
+
+**Playing it.** The key pressed last is the one that sounds. Let it go while another is held, and the note goes back to that one. Pitch bend is two semitones. The mod wheel opens the filter by up to four octaves. The sustain pedal holds.
+
+### The animal is the window
+
+| Take hold of | and drag up or down for |
+|---|---|
+| The mantle | Sub |
+| The fins | Apart |
+| The eyes | Cutoff |
+| The lights under the eyes | Resonance |
+| The arms | Reach |
+| The clubs, with their hooks | Hooks |
+| The beak, where the arms meet | Bite |
+| The funnel under its head | Release |
+
+Hold [[Cmd]] while you drag for fine steps. Double-click a part to put its control back. Drag the water to turn the animal, and double-click the water to turn it back.
+
+It is clear as glass, as the young ones are: you see the long coppery gland of its gut, its two gills, and the pen along its back. It also shows what the sound is doing:
+
+- **Its pupils are as wide as the filter is open.** They widen with each note and close again.
+- **Its arms reach out** while a key is down.
+- **The crescents under its eyes** shine with the resonance, and it blushes with the bite.
+- **Bands of light run along it** with the sub, and rings go out through the water.
+- **Each strike** throws it back with a jet of bubbles. It hangs deeper for a deeper note.
+
+With **Settings > Appearance > Motion** on Reduced it hangs still.
+
+### Controls
+
+```fx inst.mesonych
+octave | It sounds | As played, or one or two octaves down
+sub | Sub | How loud the sine is
+under | The sub lies | At the note, or an octave or two under it
+hooks | Hooks | Harmonics of the sub, for small speakers
+voices | Voices | How much of the two voices goes into the filter. 0 leaves the sub alone
+wave | Wave | Triangle, saw, square, thin pulse, and all between
+second | Second | How loud the second voice is
+interval | The second is | In unison, a fifth up, an octave up or an octave down
+detune | Apart | How far beside that the second voice lies
+drift | Drift | How far both wander by themselves
+drive | Bite | How hard the voices are pressed into the filter
+cutoff | Cutoff | Where the filter closes
+resonance | Resonance | Its emphasis there, up to a whistle of its own
+track | Track | How far the filter follows the keys
+reach | Reach | How far each note opens the filter, up to six octaves
+fall | Draw back | How long that takes to close again
+attack | Attack | How long a note takes to be full
+decay | Decay | How long it takes to settle at Sustain
+sustain | Sustain | How loud it is while the key is held
+release | Release | How long it takes to go after the key is up
+glide | Glide | How long the pitch takes from one key to the next
+strikes | A new note strikes | Only after a rest, so held keys glide into each other; or every time
+touch | Touch | How much a soft key is softer and darker
+```
+
+### How to use it
+
+- **Under a kick:** preset *Straight Down*, Release at 60 ms, and the bass line written between the kicks.
+- **A line heard on a phone:** raise Hooks until it speaks on a small speaker, then stop. Preset *Small Speakers Too*.
+- **A sliding line:** hold each key until the next is down. Preset *Rubber Line*.
+- **A growl that keeps its floor:** Bite above 70 %, Resonance above 50 %. The sub does not change. Preset *Growl in the Dark*.
+- **A second instrument in the filter:** full Resonance and full Track, with Voices nearly off. Preset *Whistle Over the Floor*.
+- It has no latency.
+
+<div data-fxpresets="inst.mesonych"></div>
 
 ## Ephemeris
 

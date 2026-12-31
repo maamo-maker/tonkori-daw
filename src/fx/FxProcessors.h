@@ -4,6 +4,13 @@
 
 /*  Factories of the Tonkori processors (one .cpp per family). */
 
+namespace tonkori::fx::milnesium { struct State; }
+namespace tonkori::fx::pallium { struct State; }
+namespace tonkori::fx::sepia { struct State; }
+namespace tonkori::fx::pompilius { struct State; }
+namespace tonkori::fx::eledone { struct State; }
+namespace tonkori::fx::mesonych { struct State; }
+
 namespace tonkori::fx
 {
     std::unique_ptr<Processor> makeParametricEq();   Info parametricEqInfo();
@@ -51,6 +58,25 @@ namespace tonkori::fx
 
     // build 43: the suite, second part (64-bit throughout)
     std::unique_ptr<Processor> makeTransientShaper(); Info transientShaperInfo();
+    std::unique_ptr<Processor> makeSquilla();        Info squillaInfo();     // a mantis shrimp's strike (stage 1: the sound)
+    /** The hits Squilla has found since it was last reset (-1: not a Squilla). For the self-test. */
+    int squillaHitsForTest (Processor&);
+    std::unique_ptr<Processor> makeMilnesium();      Info milnesiumInfo();   // a tardigrade: the sound that stops, is held, and comes back
+    /** What Milnesium is doing now (false: not a Milnesium). For the self-test. */
+    bool milnesiumStateForTest (Processor&, milnesium::State&);
+    std::unique_ptr<Processor> makePallium();        Info palliumInfo();     // a vampire squid: the sound turned inside out, and the lights it leaves
+    /** What Pallium is doing now (false: not a Pallium). For the self-test. */
+    bool palliumStateForTest (Processor&, pallium::State&);
+    std::unique_ptr<Processor> makeSepia();          Info sepiaInfo();       // a cuttlefish: the sound hides behind the other tracks, or shows where they leave room
+    /** What Sepia is doing now (false: not a Sepia). For the self-test. */
+    bool sepiaStateForTest (Processor&, sepia::State&);
+    std::unique_ptr<Processor> makePompilius();      Info pompiliusInfo();   // a nautilus: a room of chambers that grow by one ratio
+    /** What Pompilius is doing now (false: not a Pompilius). For the self-test. */
+    bool pompiliusStateForTest (Processor&, pompilius::State&);
+    std::unique_ptr<Processor> makeEledone();        Info eledoneInfo();     // an octopus: a sound shared out among eight arms, each with a will of its own
+    /** What Eledone is doing now, and a touch on one of its arms (false: not an Eledone). For the self-test. */
+    bool eledoneStateForTest (Processor&, eledone::State&);
+    bool eledonePokeForTest (Processor&, int arm);
     std::unique_ptr<Processor> makeDeEsser();        Info deEsserInfo();
     std::unique_ptr<Processor> makeDynamicEq();      Info dynamicEqInfo();
 
@@ -109,6 +135,9 @@ namespace tonkori::fx
     std::array<int, 6> cantoriaSingingForTest (Processor&);
     void cantoriaSoloForTest (Processor&, int voice);
     std::unique_ptr<Processor> makeVolery();         Info voleryInfo();
+    std::unique_ptr<Processor> makeMesonych();       Info mesonychInfo();    // a colossal squid: a sub bass played from the keys
+    /** What Mesonych is doing now (false: not a Mesonych). For the self-test. */
+    bool mesonychStateForTest (Processor&, mesonych::State&);
     /** Volery, for the self-test: how far the farthest tone of any sounding flock is from its note, in cents. */
     double voleryWidestForTest (Processor&);
     int voleryTonesForTest (Processor&);      // the tones in the first sounding flock

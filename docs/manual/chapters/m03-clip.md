@@ -123,6 +123,18 @@ Each clip gets a new file and keeps its place, fades and gain. **Run it in a pro
 
 The original stays in the Clip List. Use it to free the CPU from a heavy plug-in, or to put an effect on one word.
 
+### {{Clip > Layers}}
+
+[[Opt Cmd Y]]. What the clip is made of: drums, bass, vocals and so on, each on a lane under it with its own level, pan, mute and solo. The first time they are looked for, in the background. After that the same key shows and hides them. While they are looked for it stops the search. See [Layers under a clip](#notes).
+
+### {{Clip > Layers to Tracks}}
+
+Puts each layer of the clip on a track of its own under the clip's, in a group, as a clip with the same place, length, fades and stretch. The clip is muted. One Undo brings it all back. Regions of the Spectral Editor and moved notes stay with the clip: the tracks have the layers as they were found, with their silent and louder stretches.
+
+### {{Clip > Remove Layers}}
+
+Takes the clip's layers away: it plays its recording again. What was found stays beside the session, so finding them again takes a moment.
+
 ### {{Clip > Notes...}}
 
 Opens the notes of the selected audio clip under the arrangement. See [Notes under the arrangement](#notes).
@@ -383,6 +395,8 @@ The models are fetched once, about 390 MB for Best, and each is checked before u
 | Memory | The most the app will hold while it works. It goes with the Mac, not with the clip: a film takes no more than a song |
 | Disk | What the working files take, what the finished stems take, and what is free. The working files are removed when the job is done, is cancelled or fails |
 | Time | A first guess. After you have separated half a minute or more, it goes by how fast your Mac was |
+
+**On the graphics processor.** The first time a model runs on your Mac, the app tries it on the graphics processor for a few seconds, beside the ordinary processors. If the result is the same and comes sooner, that model runs there from then on, and the processors stay free for what you play. If not, it runs as before. The stems are the same either way.
 
 **When it won't fit.** If the disk has no room for the whole clip at once, the dialog says so and the button reads **Work in Sections**: the clip is separated a stretch at a time, and the stretches are joined with crossfades. If it won't fit that way either, the button stays grey and the dialog says how much space to free.
 

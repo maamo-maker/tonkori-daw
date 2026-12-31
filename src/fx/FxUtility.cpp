@@ -94,7 +94,7 @@ namespace tonkori::fx
                 {
                     g.setColour (col::line.withAlpha (0.4f));
                     g.drawVerticalLine (juce::roundToInt (xFor (f)), r.getY(), r.getBottom() - 14);
-                    if ((int) f % 4000 == 0) { g.setColour (col::textFaint); g.drawText (tonkori::numbers::upTo (f / 1000.0, 1) + "k", juce::Rectangle<float> (xFor (f) - 12, r.getBottom() - 13, 24, 11), juce::Justification::centred); }
+                    if ((int) f % 4000 == 0) { g.setColour (col::textFaint); g.drawText (tonkori::numbers::upTo (f / 1000.0, 1) + "k", juce::Rectangle<float> (juce::jlimit (r.getX() + 3.0f, r.getRight() - 27.0f, xFor (f) - 12.0f), r.getBottom() - 13, 24, 11), juce::Justification::centred); }
                 }
                 g.setColour (col::textFaint);
                 g.drawText ("flat TPDF", juce::Rectangle<float> (r.getX() + 6, yFor (flatDb) - 13, 80, 11), juce::Justification::left);
@@ -113,6 +113,12 @@ namespace tonkori::fx
                     const double db = flatDb + 20.0 * std::log10 (juce::jmax (1e-9, std::abs (s))) + (shape == 5 ? -4.77 : 0.0);
                     const auto pt = juce::Point<float> (xFor (f), yFor (db));
                     if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+                }
+                if (spectral::inSpectra())
+                {
+                    auto fill = p; const float foot = r.getBottom() - 14.0f;
+                    fill.lineTo (r.getRight(), foot); fill.lineTo (r.getX(), foot); fill.closeSubPath();
+                    g.setGradientFill (spectral::along (r.getX(), r.getRight(), [rate] (double u) { return u * rate * 0.5; }, col::bg.darker (0.15f), 0.4f)); g.fillPath (fill);
                 }
                 g.setColour (col::warn);
                 g.strokePath (p, juce::PathStrokeType (1.8f));

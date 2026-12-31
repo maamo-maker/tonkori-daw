@@ -1,0 +1,228 @@
+{
+ "plugin": "fx.milnesium",
+ "format": 1,
+ "presets": [
+  {
+   "name": "Drop of Water",
+   "category": "Starting Points",
+   "description": "Awake and unchanged. Turn Water down, or hold the sun over it, and it stops; pour the drop and it goes on from there.",
+   "basis": "Anhydrobiosis: a dried tardigrade stops and is revived by water (Smythers and others, PLOS ONE 2024); Tonkori's original set",
+   "tags": [
+    "start",
+    "freeze"
+   ],
+   "values": {
+    "water": 100,
+    "dry": 350,
+    "revive": 600,
+    "wake": 1,
+    "partials": 60
+   }
+  },
+  {
+   "name": "Asleep in the Moss",
+   "category": "Starting Points",
+   "description": "Already asleep: it holds the first sound it hears, rich and still. Pour the drop to let it go on in the present.",
+   "basis": "Anhydrobiosis: a dried tardigrade stops and is revived by water (Smythers and others, PLOS ONE 2024); Tonkori's original set",
+   "tags": [
+    "start",
+    "hold"
+   ],
+   "values": {
+    "water": 5,
+    "dry": 500,
+    "revive": 1500,
+    "wake": 2,
+    "partials": 160
+   }
+  },
+  {
+   "name": "Half Bar Holds",
+   "category": "Creative",
+   "description": "Every bar runs for its first half and is held for its second. It wakes in the present, so it never drifts off the beat.",
+   "basis": "The phase vocoder with phases locked to the peaks (Laroche and Dolson, IEEE 1999); Tonkori's original set",
+   "tags": [
+    "rhythm",
+    "tempo"
+   ],
+   "values": {
+    "water": 100,
+    "dry": 30,
+    "revive": 60,
+    "wake": 2,
+    "spell": 3,
+    "spellPart": 50,
+    "partials": 200
+   }
+  },
+  {
+   "name": "Beat Stutter",
+   "category": "Drums",
+   "description": "The last third of every beat is held: a loop that catches its breath in time.",
+   "basis": "The phase vocoder with phases locked to the peaks (Laroche and Dolson, IEEE 1999); Tonkori's original set",
+   "tags": [
+    "rhythm",
+    "loop"
+   ],
+   "values": {
+    "water": 100,
+    "dry": 20,
+    "revive": 50,
+    "wake": 2,
+    "spell": 1,
+    "spellPart": 34,
+    "partials": 300
+   }
+  },
+  {
+   "name": "Sleepwalk in Eighths",
+   "category": "Creative",
+   "description": "Two bars awake, two asleep: eight legs step over the last second, a footfall to each eighth, left and right in turn.",
+   "basis": "The tardigrade's gait: a wave from back to front, a third of a round apart, the swing's time constant (Nirody and others, PNAS 2021); Tonkori's original set",
+   "tags": [
+    "walk",
+    "tempo"
+   ],
+   "values": {
+    "water": 100,
+    "dry": 60,
+    "revive": 120,
+    "wake": 2,
+    "steps": 4,
+    "stride": 1000,
+    "ground": 25,
+    "partials": 90,
+    "spell": 5,
+    "spellPart": 50
+   }
+  },
+  {
+   "name": "Moss Bed",
+   "category": "Keys & Synths",
+   "description": "Three bars in four it walks softly over what it held: footfalls that overlap into one wide pad under the present.",
+   "basis": "The tardigrade's gait: a wave from back to front, a third of a round apart, the swing's time constant (Nirody and others, PNAS 2021); Tonkori's original set",
+   "tags": [
+    "pad",
+    "walk"
+   ],
+   "values": {
+    "water": 100,
+    "dry": 300,
+    "revive": 900,
+    "wake": 2,
+    "steps": 1,
+    "pace": 1.2,
+    "stride": 1600,
+    "ground": 100,
+    "partials": 140,
+    "present": 70,
+    "spell": 5,
+    "spellPart": 75
+   }
+  },
+  {
+   "name": "Six Small Steps",
+   "category": "Drums",
+   "description": "Short grains on hard ground, a footfall to each sixteenth: six to a round, so it leans across the bar.",
+   "basis": "The tardigrade's gait: a wave from back to front, a third of a round apart, the swing's time constant (Nirody and others, PNAS 2021); Tonkori's original set",
+   "tags": [
+    "walk",
+    "grains"
+   ],
+   "values": {
+    "water": 100,
+    "dry": 30,
+    "revive": 60,
+    "wake": 2,
+    "spell": 4,
+    "spellPart": 50,
+    "steps": 6,
+    "stride": 600,
+    "ground": 0,
+    "partials": 200
+   }
+  },
+  {
+   "name": "One Dry Core",
+   "category": "Keys & Synths",
+   "description": "Dried to a single partial: the first sound it hears becomes one pure tone, held for as long as you like.",
+   "basis": "Anhydrobiosis: a dried tardigrade stops and is revived by water (Smythers and others, PLOS ONE 2024); Tonkori's original set",
+   "tags": [
+    "drone",
+    "tone"
+   ],
+   "values": {
+    "water": 5,
+    "dry": 1200,
+    "revive": 2000,
+    "wake": 1,
+    "partials": 1
+   }
+  },
+  {
+   "name": "Voice That Pauses",
+   "category": "Vocals",
+   "description": "Water by hand on a voice: it stops mid-word, waits, and says the rest at its own pitch, hurrying until it is back.",
+   "basis": "The phase vocoder with phases locked to the peaks (Laroche and Dolson, IEEE 1999); Tonkori's original set",
+   "tags": [
+    "voice",
+    "hold"
+   ],
+   "values": {
+    "water": 100,
+    "dry": 90,
+    "revive": 150,
+    "wake": 1,
+    "partials": 300
+   }
+  },
+  {
+   "name": "Five Minutes to Wake",
+   "category": "Post & Dialogue",
+   "description": "Wakes over five minutes: one moment opens so slowly that a second of sound becomes a landscape.",
+   "basis": "Anhydrobiosis: a dried tardigrade stops and is revived by water (Smythers and others, PLOS ONE 2024); Tonkori's original set",
+   "tags": [
+    "slow",
+    "ambience"
+   ],
+   "values": {
+    "water": 100,
+    "dry": 1500,
+    "revive": 300000,
+    "wake": 0,
+    "partials": 400
+   }
+  },
+  {
+   "name": "Thirsty Strings",
+   "category": "Strings & Orchestral",
+   "description": "At a quarter of its water only the strongest partials are left, bare and close. Time runs on.",
+   "basis": "The phase vocoder with phases locked to the peaks (Laroche and Dolson, IEEE 1999); Tonkori's original set",
+   "tags": [
+    "thin",
+    "tone"
+   ],
+   "values": {
+    "water": 25,
+    "dry": 1500,
+    "revive": 1500,
+    "partials": 24
+   }
+  },
+  {
+   "name": "Cosmic Rays",
+   "category": "Creative",
+   "description": "Ten days in orbit: holes and scraps of the last second all over the sound, with every attack kept whole.",
+   "basis": "Dried tardigrades in open space, 2007 (Jonsson and others, Current Biology 2008); Tonkori's original set",
+   "tags": [
+    "damage",
+    "glitch"
+   ],
+   "values": {
+    "water": 100,
+    "radiation": 65,
+    "shield": 70
+   }
+  }
+ ]
+}

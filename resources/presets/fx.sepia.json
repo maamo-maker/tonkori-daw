@@ -1,0 +1,239 @@
+{
+ "plugin": "fx.sepia",
+ "format": 1,
+ "presets": [
+  {
+   "name": "Behind the Others",
+   "category": "Starting Points",
+   "description": "It lies 6 dB under the tracks on its key input at every pitch, and nothing of it sticks out. Choose them in the key bar.",
+   "basis": "A cuttlefish takes on the pattern of the ground it lies on, by a few million colour cells (Reiter et al., Nature 2018); Tonkori's original set",
+   "tags": [
+    "start",
+    "hide"
+   ],
+   "values": {
+    "show": -100,
+    "range": 18,
+    "under": 6,
+    "quick": 150,
+    "pattern": 1,
+    "cell": 0.6
+   }
+  },
+  {
+   "name": "Where They Leave Room",
+   "category": "Starting Points",
+   "description": "It gives up the places the other tracks fill and grows where they are thin, and is as loud as it was.",
+   "basis": "A cuttlefish takes on the pattern of the ground it lies on, by a few million colour cells (Reiter et al., Nature 2018); Tonkori's original set",
+   "tags": [
+    "start",
+    "show"
+   ],
+   "values": {
+    "show": 100,
+    "range": 14,
+    "quick": 180,
+    "pattern": 1,
+    "cell": 0.5
+   }
+  },
+  {
+   "name": "Voice Through Guitars",
+   "category": "Vocals",
+   "description": "The voice leaves the guitars their middle and steps out above them. The guitars go on the key input.",
+   "basis": "A cuttlefish takes on the pattern of the ground it lies on, by a few million colour cells (Reiter et al., Nature 2018); Tonkori's original set",
+   "tags": [
+    "lead",
+    "show"
+   ],
+   "values": {
+    "show": 70,
+    "range": 10,
+    "quick": 250,
+    "pattern": 1,
+    "cell": 0.8
+   }
+  },
+  {
+   "name": "Voice Rides With the Band",
+   "category": "Vocals",
+   "description": "One level for all of it: up when the band gets louder, down when it does not. Range is how far.",
+   "basis": "Every camouflage a cuttlefish makes is uniform, mottled or disruptive (Hanlon et al., Phil. Trans. R. Soc. B 2009); Tonkori's original set",
+   "tags": [
+    "lead",
+    "ride"
+   ],
+   "values": {
+    "show": 70,
+    "range": 6,
+    "quick": 500,
+    "pattern": 0
+   }
+  },
+  {
+   "name": "Snare With Two Sides",
+   "category": "Drums",
+   "description": "The crack a little to one side and the ring to the other, pitch by pitch. It needs no key input.",
+   "basis": "Every camouflage a cuttlefish makes is uniform, mottled or disruptive (Hanlon et al., Phil. Trans. R. Soc. B 2009); Tonkori's original set",
+   "tags": [
+    "wide",
+    "outline"
+   ],
+   "values": {
+    "show": 0,
+    "pattern": 2,
+    "outline": 55,
+    "cell": 0.8
+   }
+  },
+  {
+   "name": "Ink on Every Hit",
+   "category": "Drums",
+   "description": "Each hit leaves a dark cloud of itself for two and a half seconds, and steps a little aside from it.",
+   "basis": "Small males of one cuttlefish send a dark pulse with a jet of ink (Frontiers in Physiology, 2017); Tonkori's original set",
+   "tags": [
+    "ink",
+    "tail"
+   ],
+   "values": {
+    "show": 0,
+    "ink": 55,
+    "inkTime": 2500,
+    "jet": 30
+   }
+  },
+  {
+   "name": "Bass Round the Kick",
+   "category": "Bass",
+   "description": "The bass gives the kick its place for as long as it sounds, and is as loud on the whole. The kick goes on the key input.",
+   "basis": "A cuttlefish takes on the pattern of the ground it lies on, by a few million colour cells (Reiter et al., Nature 2018); Tonkori's original set",
+   "tags": [
+    "kick",
+    "show"
+   ],
+   "values": {
+    "show": 80,
+    "range": 12,
+    "quick": 35,
+    "pattern": 1,
+    "cell": 0.6
+   }
+  },
+  {
+   "name": "Pad Behind Everything",
+   "category": "Keys & Synths",
+   "description": "A wide pad that thickens the others and is never heard by itself. Under sets how deep it lies.",
+   "basis": "A cuttlefish takes on the pattern of the ground it lies on, by a few million colour cells (Reiter et al., Nature 2018); Tonkori's original set",
+   "tags": [
+    "pad",
+    "hide"
+   ],
+   "values": {
+    "show": -80,
+    "range": 20,
+    "under": 8,
+    "quick": 300,
+    "pattern": 1,
+    "cell": 1.0
+   }
+  },
+  {
+   "name": "Left Against Right",
+   "category": "Keys & Synths",
+   "description": "Two dark bands cross the sound once a bar, up on the left and down on the right.",
+   "basis": "Passing waves on a cuttlefish's back run about once a second, some in opposite directions at once (Frontiers in Physiology, 2017); Tonkori's original set",
+   "tags": [
+    "wave",
+    "tempo",
+    "wide"
+   ],
+   "values": {
+    "show": 0,
+    "wave": 70,
+    "waveSync": 3,
+    "way": 2
+   }
+  },
+  {
+   "name": "Wide From One Microphone",
+   "category": "Recording & Mics",
+   "description": "A single microphone given two sides: in narrow patches, each sound's beginning and the rest of it lean apart.",
+   "basis": "Every camouflage a cuttlefish makes is uniform, mottled or disruptive (Hanlon et al., Phil. Trans. R. Soc. B 2009); Tonkori's original set",
+   "tags": [
+    "mono",
+    "wide"
+   ],
+   "values": {
+    "show": 0,
+    "pattern": 2,
+    "outline": 40,
+    "cell": 0.3
+   }
+  },
+  {
+   "name": "Music Round the Dialogue",
+   "category": "Post & Dialogue",
+   "description": "The music leaves the voice its own pitches while it speaks, and stays as loud. The dialogue goes on the key input.",
+   "basis": "A cuttlefish takes on the pattern of the ground it lies on, by a few million colour cells (Reiter et al., Nature 2018); Tonkori's original set",
+   "tags": [
+    "dialogue",
+    "show"
+   ],
+   "values": {
+    "show": 85,
+    "range": 14,
+    "quick": 120,
+    "pattern": 1,
+    "cell": 0.8
+   }
+  },
+  {
+   "name": "Passing Clouds",
+   "category": "Creative",
+   "description": "A dip that travels up through the sound every two seconds, the way shade passes over the animal's back.",
+   "basis": "Passing waves on a cuttlefish's back run about once a second, some in opposite directions at once (Frontiers in Physiology, 2017); Tonkori's original set",
+   "tags": [
+    "wave"
+   ],
+   "values": {
+    "show": 0,
+    "wave": 65,
+    "waveRate": 0.5,
+    "way": 0
+   }
+  },
+  {
+   "name": "It Breathes With the Drums",
+   "category": "Creative",
+   "description": "All of it follows the drums' level, up on each hit and away between them. The drums go on the key input.",
+   "basis": "Every camouflage a cuttlefish makes is uniform, mottled or disruptive (Hanlon et al., Phil. Trans. R. Soc. B 2009); Tonkori's original set",
+   "tags": [
+    "pump",
+    "rhythm"
+   ],
+   "values": {
+    "show": -100,
+    "range": 30,
+    "under": 0,
+    "quick": 60,
+    "pattern": 0
+   }
+  },
+  {
+   "name": "Gone Before You Look",
+   "category": "Creative",
+   "description": "At every hit it darts to the other side and leaves five seconds of ink where it was.",
+   "basis": "Small males of one cuttlefish send a dark pulse with a jet of ink (Frontiers in Physiology, 2017); Tonkori's original set",
+   "tags": [
+    "ink",
+    "jet"
+   ],
+   "values": {
+    "show": 0,
+    "ink": 90,
+    "inkTime": 5000,
+    "jet": 100
+   }
+  }
+ ]
+}

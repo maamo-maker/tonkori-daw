@@ -1,0 +1,214 @@
+{
+ "plugin": "fx.squilla",
+ "format": 1,
+ "presets": [
+  {
+   "name": "First Strike",
+   "category": "Starting Points",
+   "description": "A gentle blow and the bubble half a millisecond behind it. Turn Strike up from here.",
+   "basis": "Two force peaks, the limb's impact and the cavitation bubble's collapse about half a millisecond later (Patek and Caldwell, J. Exp. Biol. 2005); the bubble's pitch by Minnaert (1933); Tonkori's original set",
+   "tags": [
+    "start",
+    "drums"
+   ],
+   "values": {
+    "strike": 40,
+    "load": 150,
+    "blowAt": 1,
+    "blowMs": 0.5,
+    "bubble": 1.0
+   }
+  },
+  {
+   "name": "Snail Shell",
+   "category": "Drums",
+   "description": "A snare's crack: a Smasher's blow, the second blow half a millisecond after, a 0.8 mm bubble near 4 kHz.",
+   "basis": "Two force peaks, the limb's impact and the cavitation bubble's collapse about half a millisecond later (Patek and Caldwell, J. Exp. Biol. 2005); the bubble's pitch by Minnaert (1933); Tonkori's original set",
+   "tags": [
+    "snare",
+    "crack"
+   ],
+   "values": {
+    "strike": 65,
+    "load": 120,
+    "blowAt": 1,
+    "blowMs": 0.5,
+    "bubble": 0.8
+   }
+  },
+  {
+   "name": "Aquarium Glass",
+   "category": "Drums",
+   "description": "The hardest strike, on every hit: six layers spread the peak, and the ceiling holds what is left at -1 dBTP.",
+   "basis": "The dactyl club's helicoidal layers, which spread a crack (Weaver and others, Science 2012); the telson that takes the blow (Taylor and Patek, J. Exp. Biol. 2010); Tonkori's original set",
+   "tags": [
+    "hard",
+    "ceiling"
+   ],
+   "values": {
+    "strike": 100,
+    "load": 60,
+    "blowAt": 1,
+    "blowMs": 0.4,
+    "bubble": 0.5,
+    "layers": 6,
+    "ceiling": -1
+   }
+  },
+  {
+   "name": "Burrow",
+   "category": "Drums",
+   "description": "A kick with the low voice under it: one answer at 45 Hz, and a 12 mm bubble ringing near 270 Hz.",
+   "basis": "The stomatopod rumble, 20 to 60 Hz with a strong second harmonic, in groups (Patek and Caldwell 2006; Staaterman and others 2011); Tonkori's original set",
+   "tags": [
+    "kick",
+    "low"
+   ],
+   "values": {
+    "strike": 45,
+    "load": 200,
+    "blowAt": 1,
+    "blowMs": 4,
+    "bubble": 12,
+    "rumble": 60,
+    "rumbleHz": 45,
+    "group": 1
+   }
+  },
+  {
+   "name": "Rumble Group",
+   "category": "Creative",
+   "description": "The low voice in groups of three, a sixteenth apart at the tempo. Set Key to the song's key.",
+   "basis": "The stomatopod rumble, 20 to 60 Hz with a strong second harmonic, in groups (Patek and Caldwell 2006; Staaterman and others 2011); Tonkori's original set",
+   "tags": [
+    "low",
+    "tempo"
+   ],
+   "values": {
+    "strike": 40,
+    "blowAt": 0,
+    "rumble": 75,
+    "rumbleHz": 36,
+    "group": 3
+   }
+  },
+  {
+   "name": "Ambush",
+   "category": "Drums",
+   "description": "Spearer on hats and plucks: thin and exact, up three milliseconds before the hit and gone soon after.",
+   "basis": "The mantis shrimp's strike: a saddle-shaped spring let go at once (Patek, Korff and Caldwell, Nature 2004); Tonkori's original set",
+   "tags": [
+    "hats",
+    "thin"
+   ],
+   "values": {
+    "mode": 1,
+    "strike": 70,
+    "load": 30
+   }
+  },
+  {
+   "name": "Thirty Metres",
+   "category": "Creative",
+   "description": "Deep water: the bubble twice as high and short, and the top of what the strike adds dulled.",
+   "basis": "Two force peaks, the limb's impact and the cavitation bubble's collapse about half a millisecond later (Patek and Caldwell, J. Exp. Biol. 2005); the bubble's pitch by Minnaert (1933); Tonkori's original set",
+   "tags": [
+    "deep",
+    "dull"
+   ],
+   "values": {
+    "strike": 60,
+    "blowAt": 1,
+    "blowMs": 2,
+    "bubble": 0.6,
+    "depth": 30
+   }
+  },
+  {
+   "name": "Threat Display",
+   "category": "Creative",
+   "description": "Everything at once, for a build or a drop: a flam, the low voice four times, the top given back lower.",
+   "basis": "The mantis shrimp's strike: a saddle-shaped spring let go at once (Patek, Korff and Caldwell, Nature 2004); Tonkori's original set",
+   "tags": [
+    "all",
+    "build"
+   ],
+   "values": {
+    "strike": 85,
+    "load": 80,
+    "blowAt": 1,
+    "blowMs": 12,
+    "bubble": 3,
+    "depth": 10,
+    "rumble": 50,
+    "group": 4,
+    "fluoresce": 60,
+    "layers": 8,
+    "ceiling": -1
+   }
+  },
+  {
+   "name": "Flam",
+   "category": "Drums",
+   "description": "The second blow 22 ms late: no longer part of the hit but a note after it, near 1.6 kHz.",
+   "basis": "Two force peaks, the limb's impact and the cavitation bubble's collapse about half a millisecond later (Patek and Caldwell, J. Exp. Biol. 2005); the bubble's pitch by Minnaert (1933); Tonkori's original set",
+   "tags": [
+    "flam",
+    "snare"
+   ],
+   "values": {
+    "strike": 55,
+    "blowAt": 1,
+    "blowMs": 22,
+    "bubble": 2
+   }
+  },
+  {
+   "name": "Sixteenth Bubble",
+   "category": "Creative",
+   "description": "The second blow a sixteenth after each hit, at the tempo: a pitched echo near 540 Hz.",
+   "basis": "Two force peaks, the limb's impact and the cavitation bubble's collapse about half a millisecond later (Patek and Caldwell, J. Exp. Biol. 2005); the bubble's pitch by Minnaert (1933); Tonkori's original set",
+   "tags": [
+    "tempo",
+    "echo"
+   ],
+   "values": {
+    "strike": 60,
+    "blowAt": 4,
+    "bubble": 6
+   }
+  },
+  {
+   "name": "Fluorescent Hats",
+   "category": "Drums",
+   "description": "The top of hats and cymbals given back an octave and two octaves lower, under a thin blow.",
+   "basis": "Fluorescent markings that take in blue light and give back yellow-green (Mazel, Cronin, Caldwell and Marshall, Science 2004); Tonkori's original set",
+   "tags": [
+    "hats",
+    "glow"
+   ],
+   "values": {
+    "mode": 1,
+    "strike": 30,
+    "fluoresce": 55
+   }
+  },
+  {
+   "name": "Spread the Peak",
+   "category": "Mix Bus",
+   "description": "No strike: eight layers lower the peaks and leave the tone as it was, and the ceiling holds -1 dBTP.",
+   "basis": "The dactyl club's helicoidal layers, which spread a crack (Weaver and others, Science 2012); the telson that takes the blow (Taylor and Patek, J. Exp. Biol. 2010); Tonkori's original set",
+   "tags": [
+    "peaks",
+    "ceiling"
+   ],
+   "values": {
+    "strike": 0,
+    "blowAt": 0,
+    "layers": 8,
+    "turn": 50,
+    "ceiling": -1
+   }
+  }
+ ]
+}

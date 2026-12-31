@@ -262,12 +262,13 @@ namespace tonkori::fx
                 auto yOf = [&] (double v) { const double db = 20.0 * std::log10 (std::max (1.0e-6, v / most)); return r.getBottom() - (float) juce::jlimit (0.0, 1.0, (db + 60.0) / 60.0) * r.getHeight(); };
                 for (int db = 0; db <= 60; db += 20) { const float y = r.getY() + (float) db / 60.0f * r.getHeight(); g.setColour (col::line); g.fillRect (r.getX(), y, r.getWidth(), 1.0f); }
                 juce::Path mouthLine; for (int i = 0; i <= 360; ++i) { const double n = 0.5 + (top - 0.5) * i / 360.0; const juce::Point<float> p (xOf (n), yOf (m.at (n * last.f0) * 2.0 / (2.0 * n))); if (i == 0) mouthLine.startNewSubPath (p); else mouthLine.lineTo (p); }
-                auto fill = mouthLine; fill.lineTo (r.getRight(), r.getBottom()); fill.lineTo (xOf (0.5), r.getBottom()); fill.closeSubPath(); g.setColour (sing().withAlpha (0.10f)); g.fillPath (fill); g.setColour (sing().withAlpha (0.75f)); g.strokePath (mouthLine, juce::PathStrokeType (1.2f));
+                auto fill = mouthLine; fill.lineTo (r.getRight(), r.getBottom()); fill.lineTo (xOf (0.5), r.getBottom()); fill.closeSubPath(); const double f0 = last.f0; tonkori::ui::spectral::fillUnder (g, fill, tonkori::ui::spectral::along (r.getX(), r.getRight(), [f0, top] (double u) { return u * top * f0; }, col::lane, 0.3f), sing().withAlpha (0.10f)); g.setColour (sing().withAlpha (0.75f)); g.strokePath (mouthLine, juce::PathStrokeType (1.2f));
                 g.setFont (tonkori::ui::mono (10.0f));
                 for (int k = 1; k <= 36; ++k)
                 {
                     const double v = level (m, shape, k); if (v <= 0.0) continue; const double n = k * 0.5; const bool own = k % 2 == 0, sings = own && std::abs (n - last.focus / juce::jmax (1.0, last.f0)) < 0.5;
-                    g.setColour (sings ? sing() : own ? col::text : col::textFaint); const float w = sings ? 4.0f : own ? 2.0f : 1.2f; g.fillRect (xOf (n) - w * 0.5f, yOf (v), w, r.getBottom() - yOf (v));
+                    // (the overtone that is sung stands in the song's own colour; the others in the colour of their pitch)
+                    g.setColour (sings ? sing() : ! own ? col::textFaint : tonkori::ui::spectral::inSpectra() ? tonkori::ui::spectral::pitchOn (n * last.f0, col::lane) : col::text); const float w = sings ? 4.0f : own ? 2.0f : 1.2f; g.fillRect (xOf (n) - w * 0.5f, yOf (v), w, r.getBottom() - yOf (v));
                     if (own && n <= 17.0) { g.setColour (sings ? sing() : col::textFaint); g.drawText (juce::String ((int) n), juce::Rectangle<float> (xOf (n) - 12.0f, foot.getY() + 3.0f, 24.0f, 14.0f), juce::Justification::centred); }
                 }
                 g.setColour (col::textDim); g.setFont (tonkori::ui::font (12.0f));
