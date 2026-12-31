@@ -1,7 +1,7 @@
 #pragma once
 
 #include "SquillaModel.h"
-#include <atomic>
+#include "SquillaSea.h"
 
 /*  Draws Squilla's animal: a small renderer of its own, in standard C++, that turns the mesh into a picture on the
     processor. (No graphics-card code: the picture is the same on every machine, a test can read it back, and nothing
@@ -9,94 +9,19 @@
 
     How a picture is made:
       1. every triangle is drawn into a buffer that keeps, for four points in each pixel, the nearest triangle and how
-         near it is. Setae are cut into hairs here, so they have real gaps;
-      2. each pixel is coloured once for each different surface its four points show, so edges are smooth and the cost
-         stays that of one point a pixel;
-      3. a surface's colour comes from its pattern (made from its own coordinates), a warm light above, the water's
-         light from all round, a cool light from behind, what it would mirror, and how much of the sky the rest of the
-         body hides from it (worked out once for the mesh, from sixty-odd directions);
+         near it is; in the fine quality for sixteen. Setae are cut into hairs here, so they have real gaps;
+      2. each pixel is coloured once for each different surface its points show, so edges are smooth and the cost stays
+         that of one point a pixel (four in the fine quality);
+      3. a surface's colour comes from its pattern (made from its own coordinates) and the shell's grain (pits, granules,
+         bristles: SquillaSea.h), a warm lamp through the rippled surface, the water's light from all round, a cool light
+         from behind, what it would mirror, and how much of the sky the rest of the body hides from it (worked out once for
+         the mesh, from seventy-odd directions);
       4. beside the colour each pixel keeps which part it belongs to, and how strongly that part can glow: the panel
-         lights parts and finds what is under the pointer from those two without drawing the animal again. */
+         lights parts and finds what is under the pointer from those two without drawing the animal again.
+    Behind the animal there is nothing but its shadow, as black with its share: the sea floor (SquillaSea.h) lies under it. */
 
 namespace tonkori::fx::squilla3d
 {
-    /** A colour from its usual 0xRRGGBB, as light. */
-    inline V3 hue (std::uint32_t rgb) noexcept
-    {
-        auto lin = [] (float c) { return c <= 0.04045f ? c / 12.92f : std::pow ((c + 0.055f) / 1.055f, 2.4f); };
-        return { lin ((float) ((rgb >> 16) & 255) / 255.0f), lin ((float) ((rgb >> 8) & 255) / 255.0f), lin ((float) (rgb & 255) / 255.0f) };
-    }
-
-    inline float hash (int x, int y, int z) noexcept
-    {
-        auto h = (std::uint32_t) x * 374761393u + (std::uint32_t) y * 668265263u + (std::uint32_t) z * 2147483647u;
-        h = (h ^ (h >> 13)) * 1274126177u;
-        return (float) ((h ^ (h >> 16)) & 0xffffffu) / 16777215.0f;
-    }
-    /** Smooth noise in space, 0 to 1. */
-    inline float noise (V3 p) noexcept
-    {
-        const float fx = std::floor (p.x), fy = std::floor (p.y), fz = std::floor (p.z);
-        const int x = (int) fx, y = (int) fy, z = (int) fz;
-        float a = p.x - fx, b = p.y - fy, c = p.z - fz;
-        a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b); c = c * c * (3 - 2 * c);
-        auto h = [&] (int i, int j, int k) { return hash (x + i, y + j, z + k); };
-        return mix (mix (mix (h (0, 0, 0), h (1, 0, 0), a), mix (h (0, 1, 0), h (1, 1, 0), a), b),
-                    mix (mix (h (0, 0, 1), h (1, 0, 1), a), mix (h (0, 1, 1), h (1, 1, 1), a), b), c);
-    }
-
-    /** Two octaves of it, the second turned so the grid does not show. */
-    inline float cloud (V3 p) noexcept
-    {
-        return 0.62f * noise (p) + 0.38f * noise ({ 1.63f * p.x + 1.21f * p.y + 0.31f * p.z + 5.1f, -1.18f * p.x + 1.58f * p.y + 0.52f * p.z + 2.7f, 0.12f * p.x - 0.62f * p.y + 1.97f * p.z + 8.3f });
-    }
-
-    struct View
-    {
-        float yaw = -0.62f;             // radians: 0 looks at the animal's left side, negative goes round to its face
-        float pitch = 0.30f;            // from above
-        float distance = 15.5f;
-        V3 target { -0.55f, 1.75f, 0.0f };
-        float zoom = 3.0f;             // the lens: larger is narrower
-        float shiftX = 0.0f, shiftY = 0.0f;     // moves the picture, in half heights
-    };
-
-    /** Where the eye is and what it sees, for a picture this size. */
-    struct Camera
-    {
-        View view;
-        int w = 0, h = 0;
-        V3 eye, forward, right, upward;
-        float scale = 1, midX = 0, midY = 0;
-
-        Camera() = default;
-        Camera (const View& v, int width, int height) : view (v), w (width), h (height)
-        {
-            const float cy = std::cos (v.yaw), sy = std::sin (v.yaw), cp = std::cos (v.pitch), sp = std::sin (v.pitch);
-            const V3 away = V3 { -sy * cp, sp, -cy * cp };                   // from the animal to the eye
-            eye = v.target + away * v.distance;
-            forward = -away;
-            right = unit (cross (forward, V3 { 0, 1, 0 }));
-            upward = cross (right, forward);
-            scale = v.zoom * (float) h * 0.5f;
-            midX = (float) w * 0.5f + v.shiftX * (float) h * 0.5f; midY = (float) h * 0.5f + v.shiftY * (float) h * 0.5f;
-        }
-        struct Spot { float x, y, iw; };
-        Spot toScreen (V3 p) const noexcept
-        {
-            const V3 d = p - eye;
-            const float z = dot (d, forward), iw = z > 0.05f ? 1.0f / z : 0.0f;
-            return { midX + dot (d, right) * scale * iw, midY - dot (d, upward) * scale * iw, iw };
-        }
-    };
-
-    struct Look
-    {
-        V3 waterHigh = hue (0x1d5f74), waterLow = hue (0x061a24), sand = hue (0x9a8a6c);
-        bool light = false;             // a light colour scheme: the animal on a pale ground
-        float depth = 0.0f;             // 0 at the surface, 1 at a hundred metres
-    };
-
     /** What a pixel can light up as. */
     enum Glow : std::uint8_t { glowNone = 0, glowSaddle, glowClub, glowScales, glowCarapace, glowTelson, glowEyes, glowBand0 /* to 11 */ , glowBandLast = glowBand0 + 11, glows };
 
@@ -115,8 +40,6 @@ namespace tonkori::fx::squilla3d
         }
     };
 
-    struct Box { int x0 = 0, y0 = 0, x1 = 0, y1 = 0; bool empty() const noexcept { return x1 <= x0 || y1 <= y0; } };
-
     //==============================================================================
     class Renderer : public Camera
     {
@@ -126,10 +49,14 @@ namespace tonkori::fx::squilla3d
         bool stopped() const noexcept { return stop != nullptr && stop->load (std::memory_order_relaxed); }
         explicit Renderer (const Mesh& m) : mesh (m), place (m.v.size()), normal (m.v.size()), screen (m.v.size()) {}
 
+        std::shared_ptr<const Sea> sea;                 // the shell's grain and the net of light
+        int over = 1;                                   // 2: the fine quality, made at twice its size each way and brought down
+
         /** The camera for a picture this size. */
-        void setView (const View& v, int width, int height)
+        void setView (const View& v, int width, int height, int over_ = 1)
         {
-            static_cast<Camera&> (*this) = Camera (v, width, height);
+            outW = width; outH = height; over = over_;
+            static_cast<Camera&> (*this) = Camera (v, width * over, height * over);
         }
 
         void setPose (const Pose& p, unsigned piecesWanted)
@@ -161,7 +88,8 @@ namespace tonkori::fx::squilla3d
                         x0 = std::min (x0, screen[i].x); x1 = std::max (x1, screen[i].x);
                         y0 = std::min (y0, screen[i].y); y1 = std::max (y1, screen[i].y);
                     }
-            return { std::max (0, (int) x0 - 1), std::max (0, (int) y0 - 1), std::min (w, (int) x1 + 2), std::min (h, (int) y1 + 2) };
+            const float k = 1.0f / (float) over;
+            return { std::max (0, (int) (x0 * k) - 1), std::max (0, (int) (y0 * k) - 1), std::min (outW, (int) (x1 * k) + 2), std::min (outH, (int) (y1 * k) + 2) };
         }
 
         //==============================================================================
@@ -174,26 +102,27 @@ namespace tonkori::fx::squilla3d
             static constexpr float half = 7.4f;         // units covered either way
             V3 middle { -0.6f, 1.4f, 0 };
             void aim (V3 toLight) { along = -unit (toLight); right = unit (cross (along, V3 { 0, 1, 0.001f })); up = cross (right, along); far.assign ((size_t) (size * size), 1.0e9f); }
-            /** 0 in shadow to 1 lit, softened over `spread` texels. */
-            float lit (V3 p, float bias, float spread, float turn = 0.0f) const noexcept
+            /** 0 in shadow to 1 lit. The farther off what hides the lamp is, the softer. */
+            float lit (V3 p, float bias, float turn = 0.0f, float least = 1.6f) const noexcept
             {
                 const V3 d = p - middle;
-                const float x = (dot (d, right) / half * 0.5f + 0.5f) * size, y = (dot (d, up) / half * 0.5f + 0.5f) * size, z = dot (d, along) - bias;
-                static constexpr float ox[8] { -0.33f, 0.71f, -0.87f, 0.28f, 0.05f, -0.52f, 0.92f, -0.12f }, oy[8] { -0.80f, -0.48f, -0.12f, 0.31f, -0.27f, 0.58f, 0.24f, 0.94f };
-                float s = 0;
-                const float c = std::cos (turn) * spread, q = std::sin (turn) * spread;
-                for (int k = 0; k < 8; ++k)
-                {
-                    const int i = (int) (x + ox[k] * c - oy[k] * q), j = (int) (y + ox[k] * q + oy[k] * c);
-                    s += i < 0 || j < 0 || i >= size || j >= size || far[(size_t) (j * size + i)] > z ? 1.0f : 0.0f;
-                }
-                return s * 0.125f;
+                const float x = (dot (d, right) / half * 0.5f + 0.5f) * size, y = (dot (d, up) / half * 0.5f + 0.5f) * size, z = dot (d, along);
+                static constexpr float ox[12] { -0.33f, 0.71f, -0.87f, 0.28f, 0.05f, -0.52f, 0.92f, -0.12f, 0.45f, -0.70f, 0.60f, -0.05f }, oy[12] { -0.80f, -0.48f, -0.12f, 0.31f, -0.27f, 0.58f, 0.24f, 0.94f, 0.80f, -0.60f, -0.85f, -0.97f };
+                const float c = std::cos (turn), s = std::sin (turn);
+                auto at = [&] (int k, float spread) { const int i = (int) (x + (ox[k] * c - oy[k] * s) * spread), j = (int) (y + (ox[k] * s + oy[k] * c) * spread); return i < 0 || j < 0 || i >= size || j >= size ? 1.0e9f : far[(size_t) (j * size + i)]; };
+                float gap = 0.0f; int found = 0;
+                for (int k = 0; k < 6; ++k) if (const float f = at (k, least + 13.3f); f < z - bias) { gap += z - f; ++found; }
+                if (found == 0) return 1.0f;
+                const float spread = least + 9.5f * std::min (1.4f, gap / (float) found * 0.33f);
+                float sum = 0.0f;
+                for (int k = 0; k < 12; ++k) sum += clamp01 (1.0f + (at (k, spread) - z + bias) * 22.0f);
+                return sum / 12.0f;
             }
         };
 
-        void drawShadow (ShadowMap& m, unsigned piecesWanted, V3 toLight)
+        void drawShadow (ShadowMap& m, unsigned piecesWanted, V3 toLamp)
         {
-            m.aim (toLight);
+            m.aim (toLamp);
             forTriangles (piecesWanted, [&] (const Tri& t)
             {
                 float x[3], y[3], z[3];
@@ -213,24 +142,22 @@ namespace tonkori::fx::squilla3d
 
         /** How much of the light from all round reaches each vertex: the animal seen from many directions, and how
             often each vertex was in view. Done once for a mesh, in the pose it was made in. */
-        static void hideFromSky (Mesh& m)
+        /** (`plain`: the same animal, more roughly made: what hides need not be as fine as what is hidden.) */
+        static void hideFromSky (Mesh& m, const Mesh& plain, const std::atomic<bool>* halt = nullptr)
         {
             static constexpr int views = 72, size = 220;
             static constexpr float half = 7.2f;
             const V3 middle { -0.6f, 1.5f, 0 };
-            std::vector<float> got (m.v.size(), 0.0f), could (m.v.size(), 0.0f), far;
+            std::vector<float> got (m.v.size(), 0.0f), could (m.v.size(), 0.0f), far; std::vector<V3> at (plain.v.size());
             for (int k = 0; k < views; ++k)
             {
+                if (halt != nullptr && halt->load (std::memory_order_relaxed)) return;
                 const float y = 1.0f - 1.86f * ((float) k + 0.5f) / (float) views, r = std::sqrt (std::max (0.0f, 1.0f - y * y)), a = (float) k * 2.39996323f;
                 const V3 to { r * std::cos (a), y, r * std::sin (a) }, along = -to, right = unit (cross (along, V3 { 0.013f, 1, 0.007f })), up = cross (right, along);
                 far.assign ((size_t) (size * size), 1.0e9f);
-                std::vector<V3> at (m.v.size());
-                for (size_t i = 0; i < m.v.size(); ++i)
-                {
-                    const V3 d = m.v[i].p - middle;
-                    at[i] = { (dot (d, right) / half * 0.5f + 0.5f) * size, (dot (d, up) / half * 0.5f + 0.5f) * size, dot (d, along) };
-                }
-                for (auto& t : m.t)
+                auto from = [&] (V3 p) { const V3 d = p - middle; return V3 { (dot (d, right) / half * 0.5f + 0.5f) * size, (dot (d, up) / half * 0.5f + 0.5f) * size, dot (d, along) }; };
+                for (size_t i = 0; i < at.size(); ++i) at[i] = from (plain.v[i].p);
+                for (auto& t : plain.t)
                 {
                     if (t.mat == Mat::fringe || t.mat == Mat::feeler) continue;
                     const float x[3] { at[t.a].x, at[t.b].x, at[t.c].x }, yy[3] { at[t.a].y, at[t.b].y, at[t.c].y }, z[3] { at[t.a].z, at[t.b].z, at[t.c].z };
@@ -246,24 +173,27 @@ namespace tonkori::fx::squilla3d
                     const float facing = dot (m.v[i].n, to);
                     if (facing <= 0.02f) continue;
                     could[i] += facing;
-                    const int px = (int) at[i].x, py = (int) at[i].y;
-                    const bool seen = px < 0 || py < 0 || px >= size || py >= size || far[(size_t) (py * size + px)] > at[i].z - 0.11f;
-                    if (seen) got[i] += facing * (to.y < 0 ? 0.55f : 1.0f);
+                    const V3 q = from (m.v[i].p + m.v[i].n * 0.03f); const int px = (int) q.x, py = (int) q.y;
+                    const float f = px < 0 || py < 0 || px >= size || py >= size ? 1.0e9f : far[(size_t) (py * size + px)];
+                    got[i] += facing * (to.y < 0 ? 0.55f : 1.0f) * clamp01 (1.0f + (f - q.z + 0.09f) * 12.0f);
                 }
             }
             for (size_t i = 0; i < m.v.size(); ++i) m.v[i].ao = could[i] > 0 ? clamp01 (got[i] / could[i]) : 1.0f;
         }
 
         //==============================================================================
-        /** Draws these pieces into the picture, inside the box. With `behind`, what is nearer there hides them, and
-            only they are drawn, on nothing; without it the water and the sand are drawn too. */
-        void draw (Picture& out, Box box, unsigned piecesWanted, const Look& look, const ShadowMap& shadow, const std::vector<float>* sandShade, const Picture* behind)
+        /** Draws these pieces into the picture, inside the box, on nothing. With `behind`, what is nearer there hides them;
+            without it the shadow on the sand is drawn too, as black with its share. */
+        void draw (Picture& out, Box outBox, unsigned piecesWanted, const Look& look, const ShadowMap& shadow, const std::vector<float>* sandShade, const Picture* behind)
         {
-            if (box.empty()) return;
+            if (outBox.empty()) return;
+            const Box box { outBox.x0 * over, outBox.y0 * over, outBox.x1 * over, outBox.y1 * over };
             const int bw = box.x1 - box.x0, bh = box.y1 - box.y0;
             nearest.assign ((size_t) (bw * bh * 4), none);
             depth.assign ((size_t) (bw * bh * 4), 0.0f);
             static constexpr float sx[4] { 0.375f, 0.875f, 0.125f, 0.625f }, sy[4] { 0.125f, 0.375f, 0.625f, 0.875f };
+            // (a picture keeps four distances a pixel: its four points, or in the fine quality its four quarters)
+            auto kept = [&] (int x, int y, int k) { return over == 1 ? (size_t) ((y * outW + x) * 4 + k) : (size_t) (((y >> 1) * outW + (x >> 1)) * 4 + (x & 1) + 2 * (y & 1)); };
             std::uint32_t number = 0;
             forTriangles (piecesWanted, [&] (const Tri& t)
             {
@@ -287,7 +217,7 @@ namespace tonkori::fx::squilla3d
                             const float iw = l0 * a.iw + l1 * b.iw + l2 * c.iw;
                             const size_t at = (size_t) (((y - box.y0) * bw + (x - box.x0)) * 4 + k);
                             if (iw <= depth[at]) continue;
-                            if (behind != nullptr && iw <= behind->near[(size_t) ((y * w + x) * 4 + k)]) continue;
+                            if (behind != nullptr && iw <= behind->near[kept (x, y, k)]) continue;
                             if (t.mat == Mat::fringe)
                             {
                                 const float r = 1.0f / iw, q0 = l0 * a.iw * r, q1 = l1 * b.iw * r, q2 = l2 * c.iw * r;
@@ -296,60 +226,65 @@ namespace tonkori::fx::squilla3d
                             depth[at] = iw; nearest[at] = number;
                         }
             });
+            if (stopped()) return;
 
-            // the water and the sand change slowly from pixel to pixel: worked out at every third one, and between them by weight
-            const int gw = bw / step + 2;
+            // the shadow on the sand changes slowly from pixel to pixel: at every fourth, and between them by weight
+            const int wide = step * over, gw = bw / wide + 2, gh = bh / wide + 2;
             if (behind == nullptr)
             {
-                distance.resize ((size_t) (gw * (bh / step + 2)));
-                for (int j = 0; j < bh / step + 2 && ! stopped(); ++j)
-                    for (int i = 0; i < gw; ++i) distance[(size_t) (j * gw + i)] = water ((float) (box.x0 + i * step) + 0.5f, (float) (box.y0 + j * step) + 0.5f, look, shadow, sandShade);
+                onSand.resize ((size_t) (gw * gh));
+                for (int j = 0; j < gh && ! stopped(); ++j)
+                    for (int i = 0; i < gw; ++i) onSand[(size_t) (j * gw + i)] = shadeAt ((float) (box.x0 + i * wide) + 0.5f, (float) (box.y0 + j * wide) + 0.5f, look, shadow, sandShade);
             }
-            auto waterAt = [&] (int x, int y)
-            {
-                const int i = (x - box.x0) / step, j = (y - box.y0) / step;
-                const float fx = (float) ((x - box.x0) - i * step) / (float) step, fy = (float) ((y - box.y0) - j * step) / (float) step;
-                const V3 *a = &distance[(size_t) (j * gw + i)], *b = a + gw;
-                return mix (mix (a[0], a[1], fx), mix (b[0], b[1], fx), fy);
-            };
 
-            for (int y = box.y0; y < box.y1 && ! stopped(); ++y)
-                for (int x = box.x0; x < box.x1; ++x)
+            for (int oy = outBox.y0; oy < outBox.y1 && ! stopped(); ++oy)
+                for (int ox = outBox.x0; ox < outBox.x1; ++ox)
                 {
-                    const size_t at = (size_t) (((y - box.y0) * bw + (x - box.x0)) * 4), px = (size_t) (y * w + x);
-                    V3 sum; int covered = 0;
-                    std::uint8_t part = 0, glow = 0; float amount = 0.0f;
-                    unsigned done = 0;
-                    for (int k = 0; k < 4; ++k)
-                    {
-                        if (done & (1u << k)) continue;
-                        const auto id = nearest[at + (size_t) k];
-                        if (id == none) continue;
-                        // the points that show this surface: the same triangle, or its neighbour in the same material
-                        int same = 0; float cx = 0, cy = 0;
-                        for (int j = k; j < 4; ++j)
+                    const size_t px = (size_t) (oy * outW + ox);
+                    V3 sum; int covered = 0, most = 0; float amount = 0.0f;
+                    std::uint8_t part = 0, glow = 0; float nearQ[4] { 0, 0, 0, 0 };
+                    for (int j = 0; j < over; ++j)
+                        for (int i = 0; i < over; ++i)
                         {
-                            const auto o = nearest[at + (size_t) j];
-                            if (o != none && (o == id || (mesh.t[o].mat == mesh.t[id].mat && mesh.t[o].part == mesh.t[id].part && std::abs (depth[at + (size_t) j] - depth[at + (size_t) k]) < 0.004f * depth[at + (size_t) k])))
+                            const int x = ox * over + i, y = oy * over + j;
+                            const size_t at = (size_t) (((y - box.y0) * bw + (x - box.x0)) * 4);
+                            unsigned done = 0;
+                            for (int k = 0; k < 4; ++k)
                             {
-                                done |= 1u << j; ++same; cx += sx[j]; cy += sy[j];
+                                auto& q4 = nearQ[over == 1 ? k : i + 2 * j]; q4 = std::max (q4, depth[at + (size_t) k]);
+                                if (done & (1u << k)) continue;
+                                const auto id = nearest[at + (size_t) k];
+                                if (id == none) continue;
+                                // the points that show this surface: the same triangle, or its neighbour in the same material
+                                int same = 0; float cx = 0, cy = 0;
+                                for (int q = k; q < 4; ++q)
+                                {
+                                    const auto o = nearest[at + (size_t) q];
+                                    if (o != none && (o == id || (mesh.t[o].mat == mesh.t[id].mat && mesh.t[o].part == mesh.t[id].part && std::abs (depth[at + (size_t) q] - depth[at + (size_t) k]) < 0.004f * depth[at + (size_t) k])))
+                                    {
+                                        done |= 1u << q; ++same; cx += sx[q]; cy += sy[q];
+                                    }
+                                }
+                                Shaded s = shade (id, (float) x + cx / (float) same, (float) y + cy / (float) same, look, shadow);
+                                // (no point counts for more than a bright surface: a spark one point wide would shimmer)
+                                s.light = { std::min (s.light.x, 6.0f), std::min (s.light.y, 6.0f), std::min (s.light.z, 6.0f) };
+                                sum = sum + s.light * (float) same; covered += same;
+                                if (same > most) { most = same; part = (std::uint8_t) mesh.t[id].part; glow = s.glow; amount = s.amount; }
                             }
                         }
-                        Shaded s = shade (id, (float) x + cx / (float) same, (float) y + cy / (float) same, look, shadow);
-                        sum = sum + s.light * (float) same; covered += same;
-                        if (part == 0 || same >= 2) { part = (std::uint8_t) mesh.t[id].part; glow = s.glow; amount = s.amount; }
-                    }
-                    if (behind == nullptr)
+                    const float all = (float) (4 * over * over), share = (float) covered / all;
+                    float dark = 0.0f;
+                    if (behind == nullptr && share < 1.0f)
                     {
-                        if (covered < 4)
-                        {
-                            sum = sum + waterAt (x, y) * ((float) (4 - covered) * (1.0f + 0.10f * (hash (x, y, 2) - 0.5f)));
-                        }
-                        out.argb[px] = pack (sum * 0.25f, 1.0f, x, y);
+                        const int rx = ox * over - box.x0, ry = oy * over - box.y0, i = rx / wide, j = ry / wide;
+                        const float fx = (float) (rx - i * wide) / (float) wide, fy = (float) (ry - j * wide) / (float) wide;
+                        const float *a = &onSand[(size_t) (j * gw + i)], *b = a + gw;
+                        dark = mix (mix (a[0], a[1], fx), mix (b[0], b[1], fx), fy);
                     }
-                    else out.argb[px] = covered == 0 ? 0u : pack (sum * (1.0f / (float) covered), (float) covered * 0.25f, x, y);
-                    out.part[px] = part; out.glow[px] = glow; out.glowAmount[px] = (std::uint8_t) (clamp01 (amount * (float) covered * 0.25f) * 255.0f);
-                    for (int k = 0; k < 4; ++k) out.near[px * 4 + (size_t) k] = depth[at + (size_t) k];
+                    const std::uint32_t c = covered == 0 ? 0u : pack (sum * (1.0f / (float) covered), share, ox, oy);
+                    out.argb[px] = (c & 0x00ffffffu) | ((std::uint32_t) (clamp01 (share + (1.0f - share) * dark) * 255.0f + 0.5f) << 24);
+                    out.part[px] = part; out.glow[px] = glow; out.glowAmount[px] = (std::uint8_t) (clamp01 (amount * share) * 255.0f);
+                    for (int k = 0; k < 4; ++k) out.near[px * 4 + (size_t) k] = nearQ[k];
                 }
         }
 
@@ -377,7 +312,7 @@ namespace tonkori::fx::squilla3d
             return s;
         }
 
-        static constexpr V3 toLight { 0.36f, 0.84f, -0.42f };
+        static constexpr V3 toLight = SeaFloor::lamp;
 
     private:
         static constexpr std::uint32_t none = 0xffffffffu;
@@ -387,8 +322,9 @@ namespace tonkori::fx::squilla3d
         std::vector<Spot> screen;
         std::vector<std::uint32_t> nearest;
         std::vector<float> depth;
-        std::vector<V3> distance;
-        static constexpr int step = 3;
+        std::vector<float> onSand;
+        static constexpr int step = 4;
+        int outW = 0, outH = 0;
 
         template <typename Fn>
         void forTriangles (unsigned piecesWanted, Fn&& fn) const
@@ -419,7 +355,7 @@ namespace tonkori::fx::squilla3d
         /** Whether a place on a fringe is on a hair: tapering, each of its own length. */
         static bool hair (float u, float v) noexcept
         {
-            const float f = u * 210.0f, k = std::floor (f), x = f - k - 0.5f;
+            const float f = u * 300.0f, k = std::floor (f), x = f - k - 0.5f;
             const float len = 0.72f + 0.28f * hash ((int) k, 7, 3);
             if (v > len) return false;
             return std::abs (x + 0.25f * (hash ((int) k, 1, 9) - 0.5f) * v) < 0.47f * (1.0f - 0.72f * v / len);
@@ -427,7 +363,7 @@ namespace tonkori::fx::squilla3d
 
         static V3 blend (V3 a, V3 b, float t) noexcept { return mix (a, b, clamp01 (t)); }
 
-        struct Surface { V3 colour; float rough = 0.35f, shine = 0.5f, bump = 0.0f, bumpSize = 9.0f, thin = 0.0f, pearl = 0.0f; };
+        struct Surface { V3 colour; float rough = 0.35f, shine = 0.5f, bump = 0.0f, bumpSize = 9.0f, thin = 0.0f, pearl = 0.0f, gu = 0.0f, gv = 0.0f, grain = 0.0f, hollow = 1.0f, eye = 0.0f; };       // gu, gv: how often the grain's tile goes round and along; grain: how deep it is
         struct Shaded { V3 light; std::uint8_t glow = 0; float amount = 0; };
 
         /** The pattern of each part, from its own coordinates (u round, v along) and its place on the animal at rest. */
@@ -463,7 +399,11 @@ namespace tonkori::fx::squilla3d
                         amount = smooth (-0.05f, 0.30f, up) * (0.35f + 0.65f * std::pow (0.5f + 0.5f * std::sin (v * 2.0f * pi * 2.0f - 0.5f * pi), 2.0f));
                     }
                     s.colour = blend (s.colour, mix (cream, rose, 0.35f), smooth (-0.42f, -0.62f, up));
-                    s.rough = 0.30f; s.shine = 0.75f; s.bump = 0.13f; s.bumpSize = 13.0f; s.pearl = 0.55f;
+                    // marbled, and finely lined where one plate slides over the next
+                    s.colour = blend (s.colour, mix (gold, olive, 0.35f), 0.38f * smooth (0.55f, 0.72f, fbm (rest * 5.0f, 4)) * smooth (-0.1f, 0.5f, up));
+                    s.colour = s.colour * (1.0f - 0.22f * smooth (0.55f, 0.75f, v) * smooth (0.35f, 0.05f, std::abs (std::fmod (u * 210.0f + 0.4f * mottle, 1.0f) - 0.5f)));
+                    s.colour = blend (s.colour, s.colour * 0.55f, smooth (0.16f, 0.0f, v));
+                    s.rough = 0.27f; s.shine = 0.80f; s.bump = 0.05f; s.bumpSize = 9.0f; s.pearl = 0.60f; s.gu = 2.0f; s.gv = 0.26f; s.grain = 0.85f;
                     break;
                 }
                 case Mat::carapace:
@@ -494,17 +434,22 @@ namespace tonkori::fx::squilla3d
                     }
                     s.colour = blend (s.colour, mix (orange, gold, 0.3f), 0.85f * smooth (0.945f, 0.985f, a));
                     s.colour = blend (s.colour, mix (orange, gold, 0.3f), 0.80f * smooth (0.93f, 0.965f, v));
-                    s.rough = 0.24f; s.shine = 0.9f; s.bump = 0.05f; s.bumpSize = 7.0f; s.pearl = 0.6f;
+                    // fine lines of growth, and marbling on the back
+                    s.colour = blend (s.colour, mix (gold, olive, 0.3f), 0.42f * smooth (0.54f, 0.72f, fbm (rest * 4.0f + V3 { 4, 1, 7 }, 4)) * smooth (0.55f, 0.25f, a));
+                    s.colour = s.colour * (1.0f - 0.10f * smooth (0.30f, 0.05f, std::abs (std::fmod (v * 46.0f + 1.6f * mottle + a * 2.0f, 1.0f) - 0.5f)));
+                    s.rough = 0.22f; s.shine = 0.95f; s.bump = 0.03f; s.bumpSize = 7.0f; s.pearl = 0.6f; s.gu = 3.0f; s.gv = 1.15f; s.grain = 0.65f;
                     glow = glowCarapace; amount = 0.25f + 0.75f * smooth (0.75f, 0.2f, a);
                     break;
                 }
                 case Mat::belly:
-                    s.colour = mix (cream, rose, 0.45f + 0.3f * mottle) * 0.8f; s.rough = 0.6f; s.shine = 0.25f;
+                    s.colour = mix (cream, rose, 0.45f + 0.3f * mottle) * 0.8f; s.rough = 0.5f; s.shine = 0.35f; s.thin = 0.3f; s.gu = 1.0f; s.gv = 0.5f; s.grain = 0.8f;
                     break;
                 case Mat::leg:
                     s.colour = mix (vermilion, orange, 0.5f * smooth (0.3f, 0.8f, mottle) + 0.3f * v);
                     s.colour = blend (s.colour, cream, 0.75f * smooth (0.10f, 0.02f, v));
-                    s.rough = 0.35f; s.shine = 0.6f; s.thin = 0.25f;
+                    // joints paler, and rings of fine dark points down the shin
+                    s.colour = blend (s.colour, maroon, 0.35f * smooth (0.34f, 0.22f, std::abs (std::fmod (v * 13.0f, 1.0f) - 0.5f)) * smooth (0.55f, 0.75f, fine));
+                    s.rough = 0.30f; s.shine = 0.7f; s.thin = 0.35f; s.gu = 0.22f; s.gv = 0.40f; s.grain = 0.9f;
                     break;
                 case Mat::merus:
                 {
@@ -513,20 +458,22 @@ namespace tonkori::fx::squilla3d
                     s.colour = blend (s.colour, teal, 0.6f * smooth (0.1f, 0.7f, std::abs (up)));
                     s.colour = blend (s.colour, vermilion, 0.92f * smooth (0.80f, 0.93f, v) + 0.35f * smooth (0.16f, 0.0f, v));
                     s.colour = blend (s.colour, mix (cream, sky, 0.4f), 0.30f * smooth (0.60f, 0.70f, fine) * smooth (0.75f, 0.4f, v));
-                    s.rough = 0.26f; s.shine = 0.85f; s.bump = 0.05f; s.pearl = 0.6f;
+                    s.colour = blend (s.colour, mix (gold, olive, 0.3f), 0.35f * smooth (0.56f, 0.72f, fbm (rest * 6.0f, 3)));
+                    s.rough = 0.24f; s.shine = 0.9f; s.bump = 0.03f; s.pearl = 0.65f; s.gu = 0.8f; s.gv = 0.70f; s.grain = 1.0f;
                     break;
                 }
                 case Mat::saddle:
                     s.colour = mix (mix (pearlC, gold, 0.60f) * 0.36f, mix (gold, orange, 0.5f) * 0.42f, smooth (0.55f, 0.90f, v));
                     s.colour = blend (s.colour, s.colour * 0.72f, 0.6f * smooth (0.30f, 0.48f, std::abs (std::fmod (std::cos (u * 2.0f * pi) * v * 7.0f + 20.0f, 1.0f) - 0.5f)));
                     s.colour = blend (s.colour, mix (vermilion, maroon, 0.4f), smooth (0.90f, 0.97f, v));
-                    s.rough = 0.24f; s.shine = 0.55f; s.pearl = 0.9f;
+                    s.rough = 0.22f; s.shine = 0.65f; s.pearl = 0.9f; s.gu = 1.0f; s.gv = 0.5f; s.grain = 0.4f;
                     glow = glowSaddle; amount = smooth (0.98f, 0.70f, v);
                     break;
                 case Mat::propodus:
                     s.colour = mix (scarlet, vermilion, mottle);
                     s.colour = blend (s.colour, mix (rose, orange, 0.5f), 0.55f * smooth (0.52f, 0.68f, fine));
-                    s.rough = 0.25f; s.shine = 0.85f; s.pearl = 0.3f; s.thin = 0.12f;
+                    s.colour = blend (s.colour, maroon, 0.35f * smooth (0.60f, 0.76f, fbm (rest * 7.0f + V3 { 2, 2, 2 }, 3)));
+                    s.rough = 0.22f; s.shine = 0.95f; s.pearl = 0.35f; s.thin = 0.18f; s.gu = 0.5f; s.gv = 0.55f; s.grain = 0.45f;
                     glow = glowClub; amount = 0.30f * smooth (0.4f, 1.0f, v);
                     break;
                 case Mat::club:
@@ -535,43 +482,46 @@ namespace tonkori::fx::squilla3d
                     s.colour = mix (scarlet, orange, smooth (0.25f, 0.55f, v + 0.06f * (mottle - 0.5f)));
                     s.colour = blend (s.colour, mix (cream, orange, 0.18f), smooth (0.60f, 0.86f, v + 0.05f * (fine - 0.5f)));
                     s.colour = blend (s.colour, mix (orange, maroon, 0.3f), 0.35f * smooth (0.35f, 0.0f, std::abs (std::fmod (v * 26.0f, 1.0f) - 0.5f)) * smooth (0.58f, 0.75f, v));
-                    s.rough = 0.17f; s.shine = 1.0f; s.pearl = 0.45f;
+                    // the nose is worn by what it has struck: fine scratches, and small chips where the red shows
+                    { const float worn = smooth (0.66f, 0.90f, v), scratch = smooth (0.045f, 0.0f, std::abs (std::fmod (rest.y * 17.0f + rest.z * 9.0f + 1.2f * mottle + 40.0f, 1.0f) - 0.5f)) * smooth (0.50f, 0.64f, noise (rest * 6.0f + V3 { 9, 2, 1 })); s.colour = blend (s.colour, s.colour * 0.62f, 0.55f * worn * scratch); s.colour = blend (s.colour, mix (orange, maroon, 0.4f), 0.75f * worn * smooth (0.70f, 0.76f, fbm (rest * 15.0f, 3))); }
+                    s.rough = 0.15f; s.shine = 1.1f; s.pearl = 0.45f; s.gu = 0.5f; s.gv = 0.35f; s.grain = 0.12f;
                     glow = glowClub; amount = 0.45f + 0.55f * smooth (0.4f, 0.8f, v);
                     break;
                 }
                 case Mat::dart:
-                    s.colour = mix (scarlet, mix (rose, cream, 0.4f), smooth (0.45f, 1.0f, v)); s.rough = 0.2f; s.shine = 0.9f; s.thin = 0.2f;
+                    s.colour = mix (scarlet, mix (rose, cream, 0.4f), smooth (0.45f, 1.0f, v)); s.rough = 0.2f; s.shine = 0.9f; s.thin = 0.25f; s.gu = 0.25f; s.gv = 0.40f; s.grain = 0.6f;
                     glow = glowClub; amount = 0.35f;
                     break;
                 case Mat::stalk:
-                    s.colour = mix (sky, deepBlue, 0.35f * mottle); s.colour = blend (s.colour, rose, 0.65f * smooth (0.55f, 0.15f, v)); s.rough = 0.3f; s.shine = 0.7f; s.pearl = 0.4f;
+                    s.colour = mix (sky, deepBlue, 0.35f * mottle); s.colour = blend (s.colour, rose, 0.65f * smooth (0.55f, 0.15f, v)); s.rough = 0.26f; s.shine = 0.8f; s.pearl = 0.5f; s.gu = 0.35f; s.gv = 0.18f; s.grain = 0.9f;
                     break;
                 case Mat::cornea:
                 {
                     // the eye is a ball whose axis is the stalk: v 0 at the stalk, 1 at its crown; the band runs over the crown
                     const float th = u * 2.0f * pi, ph = v * pi, band = std::sin (ph) * std::sin (th), rise = -std::cos (ph);
-                    s.colour = mix (hue (0x5fa085), hue (0x7f74b0), smooth (0.35f, 0.75f, mottle * 0.5f + 0.5f * (0.5f - 0.5f * rise)));
+                    s.colour = mix (hue (0x4fb39a), hue (0x8b78c8), smooth (0.30f, 0.80f, mottle * 0.4f + 0.6f * (0.5f - 0.5f * rise)));
                     s.colour = blend (s.colour, mix (sky, rose, 0.45f) * 0.8f, 0.65f * smooth (-0.10f, -0.70f, rise));
-                    // six rows across the middle
-                    const float b6 = band / 0.17f;
-                    if (std::abs (b6) < 1.0f)
+                    // each facet a small dome in a net of rows; six larger rows across the middle
+                    const float b6 = band / 0.17f; const bool middle = std::abs (b6) < 1.0f;
+                    const float fu = u * (middle ? 72.0f : 118.0f), fv = v * (middle ? 47.0f : 78.0f), col = std::floor (fv), hu = fu + 0.5f * std::fmod (col, 2.0f), dx = hu - std::floor (hu) - 0.5f, dy = fv - col - 0.5f, dome = std::sqrt (dx * dx + dy * dy);
+                    if (middle)
                     {
                         const float row = std::abs (std::fmod ((b6 + 1.0f) * 3.0f, 1.0f) - 0.5f);
-                        s.colour = blend (mix (gold, rose, 0.45f) * 0.85f, maroon, 0.80f * smooth (0.34f, 0.48f, row));
+                        s.colour = blend (mix (gold, rose, 0.45f) * 0.95f, maroon, 0.80f * smooth (0.34f, 0.48f, row));
                     }
-                    else s.colour = blend (s.colour, s.colour * 0.55f, 0.65f * smooth (0.28f, 0.46f, std::max (std::abs (std::fmod (u * 84.0f, 1.0f) - 0.5f), std::abs (std::fmod (v * 56.0f + 0.5f * std::fmod (std::floor (u * 84.0f), 2.0f), 1.0f) - 0.5f))));
-                    s.rough = 0.11f; s.shine = 0.85f; s.pearl = 1.0f;
-                    // the pupils: each half of the eye looks a little towards the band, so an eye seen from in front has three
+                    s.colour = s.colour * mix (1.16f, 0.62f, smooth (0.22f, 0.62f, dome)) * (0.90f + 0.20f * hash ((int) std::floor (hu), (int) col, 12));
+                    s.rough = 0.10f; s.shine = 0.95f; s.pearl = 1.0f; s.hollow = 1.0f - 0.35f * smooth (0.40f, 0.65f, dome);
+                    // the pupils: each half of the eye looks a little towards the band, so an eye seen from in front has three.
+                    // One is large and round, the other two lie close by it
                     const V3 across = bandAxis (t, n), alongBand = unit (cross (across, toEye));
-                    const float tilt = std::abs (b6) < 1.0f ? 0.0f : (band > 0 ? -0.30f : 0.30f);
-                    const V3 look1 = unit (n + across * tilt);
-                    const float px1 = dot (look1, alongBand) / 0.115f, py1 = (dot (look1, across) - dot (toEye, across)) / (tilt == 0.0f ? 0.17f : 0.20f);
-                    if (dot (n, toEye) > 0.5f)
+                    if (dot (n, toEye) > 0.35f)
                     {
-                        const float d = std::sqrt (px1 * px1 + py1 * py1);
-                        s.colour = blend (s.colour, s.colour * 0.45f, smooth (1.5f, 1.0f, d));
-                        s.colour = blend (s.colour, hue (0x0c0810), smooth (1.02f, 0.86f, d));
+                        auto pupil = [&] (float tilt, float wide, float tall) { const V3 look1 = unit (n + across * tilt); const float px1 = dot (look1, alongBand) / wide, py1 = (dot (look1, across) - dot (toEye, across)) / tall; return std::sqrt (px1 * px1 + py1 * py1); };
+                        const float d = std::min (pupil (0.0f, 0.30f, 0.30f), middle ? 9.0f : pupil (band > 0 ? -0.62f : 0.62f, 0.13f, 0.16f));
+                        s.colour = blend (s.colour, s.colour * V3 { 0.42f, 0.36f, 0.48f }, smooth (1.55f, 1.0f, d));
+                        s.colour = blend (s.colour, hue (0x0c0810), smooth (1.03f, 0.90f, d));
                     }
+                    s.eye = 1.0f;
                     glow = glowEyes; amount = 0.5f;
                     break;
                 }
@@ -587,7 +537,8 @@ namespace tonkori::fx::squilla3d
                     const float vein = std::abs (std::fmod ((v * 9.0f + std::abs (across) * 2.2f), 1.0f) - 0.5f);
                     s.colour = blend (s.colour, s.colour * 0.7f, 0.5f * smooth (0.40f, 0.49f, vein));
                     s.colour = blend (s.colour, deepBlue, 0.80f * smooth (0.84f, 0.95f, std::max (std::abs (across), v)));
-                    s.rough = 0.28f; s.shine = 0.7f; s.thin = 0.55f; s.pearl = 0.5f;
+                    s.colour = blend (s.colour, s.colour * 1.25f, 0.5f * smooth (0.35f, 0.2f, std::abs (std::fmod (v * 38.0f + std::abs (across) * 7.0f, 1.0f) - 0.5f)));
+                    s.rough = 0.25f; s.shine = 0.8f; s.thin = 0.75f; s.pearl = 0.5f; s.gu = 0.8f; s.gv = 0.45f; s.grain = 0.45f;
                     // the marks that take in blue light and give back yellow-green: two rows of ovals either side of the midrib
                     const float fx = std::abs (across) - 0.42f, fy = std::fmod (v * 6.0f, 1.0f) - 0.5f, d = std::sqrt (fx * fx / 0.045f + fy * fy / 0.10f);
                     const float mark = smooth (1.0f, 0.7f, d) * smooth (0.05f, 0.14f, v) * smooth (0.95f, 0.85f, v);
@@ -596,8 +547,8 @@ namespace tonkori::fx::squilla3d
                     break;
                 }
                 case Mat::fringe:
-                    s.colour = t.part == Part::scales ? mix (vermilion, orange, 0.5f + 0.5f * v) : mix (scarlet, mix (vermilion, rose, 0.3f), v);
-                    s.rough = 0.5f; s.shine = 0.25f; s.thin = 0.6f;
+                    s.colour = t.part == Part::scales ? mix (vermilion, mix (orange, gold, 0.5f * v), 0.4f + 0.6f * v) : mix (scarlet * 0.8f, mix (vermilion, rose, 0.45f), v); s.colour = s.colour * (0.75f + 0.5f * hash ((int) std::floor (u * 300.0f), 3, 4));
+                    s.rough = 0.35f; s.shine = 0.45f; s.thin = 0.9f;
                     if (t.part == Part::scales) { glow = glowScales; amount = 0.25f; }
                     break;
                 case Mat::telson:
@@ -608,7 +559,8 @@ namespace tonkori::fx::squilla3d
                     s.colour = blend (s.colour, deepBlue, 0.75f * smooth (0.55f, 0.95f, v));
                     s.colour = blend (s.colour, mix (orange, gold, 0.4f), 0.75f * smooth (0.045f, 0.015f, std::abs (std::abs (across) - 0.32f)) * smooth (0.1f, 0.3f, v) + 0.85f * smooth (0.05f, 0.02f, std::abs (across)));
                     s.colour = blend (s.colour, cream, smooth (-0.1f, -0.5f, up));
-                    s.rough = 0.25f; s.shine = 0.85f; s.bump = 0.07f; s.pearl = 0.6f;
+                    s.colour = blend (s.colour, mix (gold, olive, 0.3f), 0.40f * smooth (0.55f, 0.70f, fbm (rest * 6.0f + V3 { 1, 8, 3 }, 3)) * smooth (0.7f, 0.3f, v));
+                    s.rough = 0.23f; s.shine = 0.9f; s.bump = 0.03f; s.pearl = 0.65f; s.gu = 1.5f; s.gv = 0.45f; s.grain = 1.1f;
                     glow = glowTelson; amount = 0.45f + 0.55f * smooth (0.12f, 0.02f, std::abs (std::abs (across) - 0.32f));
                     break;
                 }
@@ -619,14 +571,16 @@ namespace tonkori::fx::squilla3d
                     s.colour = blend (s.colour, mix (mint, sky, 0.5f), 0.55f * smooth (0.07f, 0.02f, across));
                     s.colour = blend (s.colour, s.colour * 0.55f, 0.6f * smooth (0.40f, 0.49f, std::abs (std::fmod (v * 11.0f + across * 2.6f, 1.0f) - 0.5f)));
                     s.colour = blend (s.colour, scarlet, 0.85f * smooth (0.93f, 0.985f, std::max (across, v)));
-                    s.rough = 0.24f; s.shine = 0.85f; s.thin = 0.45f; s.pearl = 0.8f;
+                    s.colour = blend (s.colour, mix (sky, mint, 0.5f), 0.30f * smooth (0.35f, 0.22f, std::abs (std::fmod (v * 34.0f + across * 8.0f, 1.0f) - 0.5f)) * smooth (0.95f, 0.6f, across));
+                    s.rough = 0.22f; s.shine = 0.9f; s.thin = 0.6f; s.pearl = 0.85f; s.gu = 0.9f; s.gv = 0.50f; s.grain = 0.55f;
                     break;
                 }
                 case Mat::spine:
                     s.colour = mix (mix (deepBlue, scarlet, 0.6f), cream, smooth (0.45f, 1.0f, v)); s.rough = 0.2f; s.shine = 0.9f;
                     break;
                 case Mat::gill:
-                    s.colour = mix (rose, vermilion, 0.35f + 0.5f * smooth (0.3f, 0.9f, v)); s.rough = 0.4f; s.shine = 0.45f; s.thin = 0.6f; s.pearl = 0.2f;
+                    s.colour = mix (rose, vermilion, 0.35f + 0.5f * smooth (0.3f, 0.9f, v)); s.colour = blend (s.colour, maroon, 0.45f * smooth (0.30f, 0.44f, std::abs (std::fmod (v * 9.0f + std::abs (std::cos (u * 2.0f * pi)) * 3.0f, 1.0f) - 0.5f)));
+                    s.rough = 0.35f; s.shine = 0.5f; s.thin = 0.8f; s.pearl = 0.25f; s.gu = 0.4f; s.gv = 0.25f; s.grain = 0.5f;
                     break;
             }
             return s;
@@ -635,10 +589,8 @@ namespace tonkori::fx::squilla3d
         /** Across an eye's band, from where the eye is now: the ball's own third axis, found from two of its vertices. */
         V3 bandAxis (const Tri& t, V3) const noexcept
         {
-            const bool left = t.a < mesh.firstVert[eyeRight];
-            const auto last = mesh.firstVert[left ? eyeRight : merusLeft] - 1;      // the cornea is the eye's last surface: 57 a ring, 41 rings
-            const auto ring = last - 40u * 57u + 20u * 57u - 56u;
-            return unit (place[ring + 14u] - place[ring + 42u]);
+            const auto& e = mesh.eyeAcross[t.a < mesh.firstVert[eyeRight] ? 0 : 1];
+            return unit (place[e[0]] - place[e[1]]);
         }
 
         Shaded shade (std::uint32_t id, float px, float py, const Look& look, const ShadowMap& shadow) const noexcept
@@ -657,6 +609,7 @@ namespace tonkori::fx::squilla3d
             const float u = va.u * l0 + vb.u * l1 + vc.u * l2, v = va.v * l0 + vb.v * l1 + vc.v * l2, sky = va.ao * l0 + vb.ao * l1 + vc.ao * l2;
             const V3 toEye = unit (eye - p);
             if ((t.mat == Mat::fringe || t.mat == Mat::saddle) && dot (n, toEye) < 0) n = -n;
+            const V3 even = n;
 
             Shaded out;
             Surface s = surfaceOf (t, u, v, rest, n, toEye, out.glow, out.amount);
@@ -666,23 +619,43 @@ namespace tonkori::fx::squilla3d
                 const V3 g { noise ((rest + V3 { e, 0, 0 }) * k) - h0, noise ((rest + V3 { 0, e, 0 }) * k) - h0, noise ((rest + V3 { 0, 0, e }) * k) - h0 };
                 n = unit (n - (g - n * dot (g, n)) * (s.bump / e * 0.9f));
             }
-            return finish (out, s, p, n, toEye, sky, look, shadow);
+            if (s.grain > 0 && sea != nullptr)
+            {
+                // pits with a low rim, granules between them, and here and there a bristle's root
+                const auto g = sea->shell.at (u * s.gu + 0.37f * (float) t.index, v * s.gv);
+                const float du1 = vb.u - va.u, dv1 = vb.v - va.v, du2 = vc.u - va.u, dv2 = vc.v - va.v, det = du1 * dv2 - du2 * dv1;
+                if (std::abs (det) > 1.0e-12f)
+                {
+                    const V3 e1 = place[t.b] - place[t.a], e2 = place[t.c] - place[t.a]; const float k = 1.0f / det;
+                    n = leaned (n, (e1 * dv2 - e2 * dv1) * k, (e2 * du1 - e1 * du2) * k, g.hu * s.gu * s.grain, g.hv * s.gv * s.grain);
+                }
+                const float fleck = g.colour.x, pit = g.colour.y;
+                s.colour = s.colour * (0.86f + 0.26f * g.colour.z);
+                s.colour = blend (s.colour, s.colour * V3 { 0.50f, 0.48f, 0.46f }, 0.62f * pit * std::min (1.0f, s.grain * 1.1f));
+                s.colour = blend (s.colour, s.colour * V3 { 0.85f, 1.25f, 1.45f } + V3 { 0.010f, 0.030f, 0.040f }, 0.70f * s.pearl * smooth (0.72f, 0.80f, fleck));
+                s.colour = blend (s.colour, s.colour * V3 { 1.45f, 1.20f, 0.70f } + V3 { 0.030f, 0.022f, 0.004f }, 0.55f * s.pearl * smooth (0.22f, 0.15f, fleck));
+                s.hollow = std::min (1.0f, mix (1.0f, g.hollow * 1.6f, 0.75f));
+            }
+            return finish (out, s, p, n, even, toEye, sky, look, shadow);
         }
 
         /** Light on a surface. */
-        Shaded finish (Shaded out, const Surface& s, V3 p, V3 n, V3 toEye, float sky, const Look& look, const ShadowMap& shadow) const noexcept
+        Shaded finish (Shaded out, const Surface& s, V3 p, V3 n, V3 even, V3 toEye, float sky, const Look& look, const ShadowMap& shadow) const noexcept
         {
             // under water the red goes first, then the yellow; the lamp above weakens
             const V3 sink { std::exp (-3.0f * look.depth), std::exp (-1.15f * look.depth), std::exp (-0.50f * look.depth) };
-            const V3 key = V3 { 3.05f, 2.86f, 2.52f } * sink, over = (look.light ? V3 { 0.86f, 0.90f, 0.92f } : V3 { 0.42f, 0.62f, 0.72f }) * mix (V3 { 1, 1, 1 }, sink, 0.75f),
+            const float net = sea != nullptr && ! look.light ? 0.80f + 0.28f * std::min (2.6f, sea->net.on (p, unit (toLight))) * smooth (0.0f, 0.5f, even.y) : 1.0f;         // the net of light plays over its back
+            const V3 key = V3 { 2.75f, 2.56f, 2.22f } * sink * net, above = (look.light ? V3 { 0.86f, 0.90f, 0.92f } : V3 { 0.42f, 0.62f, 0.72f }) * mix (V3 { 1, 1, 1 }, sink, 0.75f),
                      under = (look.light ? V3 { 0.62f, 0.57f, 0.50f } : V3 { 0.26f, 0.23f, 0.18f }) * sink, behind = (look.light ? V3 { 0.75f, 0.85f, 0.95f } : V3 { 0.55f, 1.25f, 1.55f }) * mix (V3 { 1, 1, 1 }, sink, 0.5f);
             const V3 L = unit (toLight), B = unit (V3 { -0.42f, 0.42f, 0.86f });
             const float nl = dot (n, L), ne = std::max (0.0f, dot (n, toEye));
-            const float lit = nl > -0.3f ? shadow.lit (p + n * 0.03f, 0.035f, 3.4f) : 0.0f;
-            const float wrap = 0.18f + 0.4f * s.thin, diffuse = std::max (0.0f, (nl + wrap) / (1.0f + wrap));
-            const float hide = sky * sky * 0.75f + sky * 0.25f;
-            V3 light = key * (diffuse * mix (0.10f, 1.0f, lit));
-            light = light + mix (under, over, 0.5f + 0.5f * n.y) * (hide * 1.15f);
+            const float lit = dot (even, L) > -0.35f ? shadow.lit (p + even * 0.045f, 0.040f, over > 1 ? hash ((int) (p.x * 311.0f), (int) (p.y * 311.0f), (int) (p.z * 311.0f)) * 6.2832f : 0.4f) * smooth (-0.22f, 0.10f, dot (even, L)) : 0.0f;
+            const float wrap = 0.16f + 0.4f * s.thin, diffuse = std::max (0.0f, (nl + wrap) / (1.0f + wrap)) * (0.5f + 0.5f * s.hollow);
+            const float hide = (sky * sky * 0.80f + sky * 0.20f) * (0.35f + 0.65f * s.hollow);
+            V3 light = key * (diffuse * mix (0.05f, 1.0f, lit));
+            // where the shadow ends on it, the light that went in comes out red
+            light = light + key * V3 { 0.34f, 0.07f, 0.02f } * (diffuse * (0.35f + s.thin) * 4.0f * lit * (1.0f - lit));
+            light = light + mix (under, above, 0.5f + 0.5f * n.y) * (hide * 1.10f);
             light = light + behind * (std::max (0.0f, dot (n, B)) * 0.55f * hide);
             // light through a thin part
             const float through = s.thin * std::pow (std::max (0.0f, dot (-toEye, L) * 0.5f + 0.5f), 1.5f) * std::max (0.0f, -nl * 0.7f + 0.3f);
@@ -707,9 +680,25 @@ namespace tonkori::fx::squilla3d
             const float spec = a2 / (pi * d * d) * 0.25f * (0.05f + 0.95f * std::pow (1.0f - std::max (0.0f, dot (H, toEye)), 5.0f)) / std::max (0.12f, std::max (nl, 0.0f) * 0.5f + ne * 0.5f);
             total = total + key * (std::min (6.0f, spec) * std::max (0.0f, nl) * lit * s.shine);
             const V3 R = n * (2.0f * dot (n, toEye)) - toEye;
-            const float window = smooth (0.55f, 0.92f, R.y + 0.10f * (noise (R * 5.0f + V3 { 3, 1, 7 }) - 0.5f)), side = smooth (0.72f, 0.97f, dot (R, unit (V3 { 0.75f, 0.10f, -0.62f })));
-            const V3 mirrored = mix (under * 0.5f, over, smooth (-0.4f, 0.7f, R.y)) + key * (0.40f * window) + key * (0.22f * side);
+            // the surface overhead is bright only within a circle; round it the sea is dark, and the sand lies below
+            const float ripple = sea != nullptr ? 0.55f + 0.45f * std::min (2.2f, sea->net.at (R.x * 2.6f + p.x * 0.2f, R.z * 2.6f + p.z * 0.2f)) : 1.0f, blur = 0.04f + 0.30f * s.rough;
+            const float window = smooth (0.66f - blur, 0.66f + blur, R.y) * ripple, side = smooth (0.72f, 0.97f, dot (R, unit (V3 { 0.75f, 0.10f, -0.62f })));
+            const V3 mirrored = mix (under * 0.5f, above, smooth (-0.4f, 0.7f, R.y)) + key * (0.42f * window) + key * (0.20f * side);
             total = total + mirrored * (fres * s.shine * hide * 1.3f);
+            // over the grain lies a clear skin, smoother than it
+            if (s.grain > 0 || s.eye > 0)
+            {
+                const V3 m = unit (even * 0.72f + n * 0.28f), H2 = unit (L + toEye), Q = m * (2.0f * dot (m, toEye)) - toEye; const float me = std::max (0.0f, dot (m, toEye)), mh = std::max (0.0f, dot (m, H2)), b2 = 0.0011f, e = mh * mh * (b2 - 1.0f) + 1.0f;
+                const float f2 = 0.040f + 0.960f * std::pow (1.0f - me, 5.0f), pool = smooth (0.56f, 0.80f, Q.y) * ripple;
+                total = total + key * (std::min (3.5f, b2 / (pi * e * e) * 0.018f) * std::max (0.0f, dot (m, L)) * lit * s.shine);
+                total = total + (above * 0.8f * smooth (-0.2f, 0.7f, Q.y) + key * (0.85f * pool)) * (f2 * s.shine * hide * 1.1f);
+            }
+            if (s.eye > 0)
+            {
+                // on an eye the surface is a round bright pool, and a small light lies low on the other side
+                const float x = dot (even, this->right), y = dot (even, upward), a_ = std::sqrt ((x + 0.34f) * (x + 0.34f) + (y - 0.42f) * (y - 0.42f) * 1.3f), b_ = std::sqrt ((x - 0.40f) * (x - 0.40f) + (y + 0.30f) * (y + 0.30f));
+                total = mix (total, V3 { 2.0f, 2.05f, 2.0f } * (look.light ? 0.9f : 1.0f), 0.92f * smooth (0.235f, 0.185f, a_ + 0.018f * std::sin (3.0f * std::atan2 (y - 0.42f, x + 0.34f) + 1.0f)) + 0.60f * smooth (0.11f, 0.05f, b_));
+            }
             // the edge that the light from behind catches
             total = total + behind * (std::pow (1.0f - ne, 3.2f) * (0.25f + 0.75f * std::max (0.0f, dot (n, B))) * 0.50f * hide);
 
@@ -720,64 +709,32 @@ namespace tonkori::fx::squilla3d
         }
 
     public:
-        /** Light to what a screen shows: a film-like shoulder, then the screen's own curve, and a hair of dither. */
-        static std::uint32_t pack (V3 c, float cover, int x, int y) noexcept
-        {
-            auto film = [] (float v) { v = std::max (0.0f, v) * 0.82f; return clamp01 ((v * (2.51f * v + 0.03f)) / (v * (2.43f * v + 0.59f) + 0.14f)); };
-            auto screenCurve = [] (float v) { return v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow (v, 1.0f / 2.4f) - 0.055f; };
-            const float grain = (hash (x, y, 1) - 0.5f) * (1.4f / 255.0f);
-            auto byte = [&] (float v) { return (std::uint32_t) (clamp01 ((screenCurve (film (v)) + grain) * cover) * 255.0f + 0.5f); };
-            return ((std::uint32_t) (cover * 255.0f + 0.5f) << 24) | (byte (c.x) << 16) | (byte (c.y) << 8) | byte (c.z);
-        }
+        /** Light to what a screen shows (CreatureSpace.h). */
+        static std::uint32_t pack (V3 c, float cover, int x, int y) noexcept { return creature::pack (c, cover, x, y); }
 
     private:
-        /** What is behind the animal: the water, light above and dark below, and the sand with the shadow on it. */
-        V3 water (float px, float py, const Look& look, const ShadowMap& shadow, const std::vector<float>* sandShade) const noexcept
+        /** How dark the sand is behind this pixel for the animal standing there. */
+        float shadeAt (float px, float py, const Look& look, const ShadowMap& shadow, const std::vector<float>* sandShade) const noexcept
         {
             const V3 ray = unit (forward * scale + right * (px - midX) + upward * (midY - py));
-            const float high = smooth (-0.40f, 0.42f, ray.y);
-            const float dim = std::exp (-1.7f * look.depth);
-            V3 back = mix (look.waterLow, look.waterHigh, high * high);
-            if (! look.light)
+            if (ray.y > -0.02f) return 0.0f;
+            const V3 p = eye + ray * (eye.y / -ray.y);
+            const float away = length (V3 { p.x + 0.6f, 0, p.z });
+            if (away > 9.0f) return 0.0f;
+            const float lit = (shadow.lit ({ p.x, 0.0f, p.z }, 0.02f, 0.0f, 5.0f) + shadow.lit ({ p.x, 0.0f, p.z }, 0.02f, 2.1f, 9.0f)) * 0.5f;
+            float shade = 0.0f;
+            if (sandShade != nullptr)
             {
-                // shafts of light from the surface, up and to the left
-                const float ax = (px - midX) / (float) h, ay = (midY - py) / (float) h;
-                const float fan = (ax + 0.55f) / (1.9f - ay * 0.9f);
-                const float shaft = std::pow (noise ({ fan * 11.0f, 0.3f, 2.0f }) * 0.65f + noise ({ fan * 27.0f, 1.3f, 5.0f }) * 0.35f, 2.2f) * smooth (-0.35f, 0.50f, ay) * smooth (0.95f, 0.0f, std::abs (ax + 0.25f + ay * 0.2f));
-                back = back + look.waterHigh * (shaft * 1.5f);
-                back = back * mix (1.0f, dim, 0.8f);
-            }
-            if (ray.y < -0.02f)
-            {
-                const float t = eye.y / -ray.y;
-                const V3 p = eye + ray * t;
-                const float away = length (V3 { p.x - view.target.x, 0, p.z });
-                const float dunes = noise ({ p.x * 1.1f + p.z * 0.7f, 4.0f, p.z * 2.6f - p.x * 0.5f }), bits = noise ({ p.x * 9.0f, 8.0f, p.z * 9.0f });
-                V3 sand = look.sand * (0.70f + 0.34f * dunes + 0.30f * (bits - 0.5f) * (look.light ? 0.25f : 1.0f));
-                if (look.light) sand = look.sand * (0.96f + 0.08f * (dunes - 0.5f));
-                const float lit = (shadow.lit ({ p.x, 0.0f, p.z }, 0.02f, 15.0f) + shadow.lit ({ p.x, 0.0f, p.z }, 0.02f, 12.0f, 2.1f) + shadow.lit ({ p.x, 0.0f, p.z }, 0.02f, 7.0f, 4.2f)) * 0.33333f;
-                float shade = 0.0f;
-                if (sandShade != nullptr)
+                const float gx = (p.x + sandHalf + 0.6f) / (2 * sandHalf) * sandCells - 0.5f, gz = (p.z + sandHalf) / (2 * sandHalf) * sandCells - 0.5f;
+                const int i = (int) std::floor (gx), j = (int) std::floor (gz);
+                if (i >= 0 && j >= 0 && i < sandCells - 1 && j < sandCells - 1)
                 {
-                    const float gx = (p.x + sandHalf + 0.6f) / (2 * sandHalf) * sandCells - 0.5f, gz = (p.z + sandHalf) / (2 * sandHalf) * sandCells - 0.5f;
-                    const int i = (int) std::floor (gx), j = (int) std::floor (gz);
-                    if (i >= 0 && j >= 0 && i < sandCells - 1 && j < sandCells - 1)
-                    {
-                        const float fx = gx - (float) i, fz = gz - (float) j;
-                        auto q = [&] (int x, int z) { return (*sandShade)[(size_t) (z * sandCells + x)]; };
-                        shade = mix (mix (q (i, j), q (i + 1, j), fx), mix (q (i, j + 1), q (i + 1, j + 1), fx), fz);
-                    }
+                    const float fx = gx - (float) i, fz = gz - (float) j;
+                    auto q = [&] (int x, int z) { return (*sandShade)[(size_t) (z * sandCells + x)]; };
+                    shade = mix (mix (q (i, j), q (i + 1, j), fx), mix (q (i, j + 1), q (i + 1, j + 1), fx), fz);
                 }
-                // the net of light a rippled surface throws
-                const float cx = p.x * 1.1f + 0.9f * noise ({ p.x * 0.9f, 0, p.z * 0.9f }), cz = p.z * 1.1f + 0.6f * noise ({ p.x * 0.8f, 3.0f, p.z * 0.8f });
-                const float net = std::pow (1.0f - std::abs (2.0f * noise ({ cx, 11.0f, cz }) - 1.0f), 7.0f) + 0.6f * std::pow (1.0f - std::abs (2.0f * noise ({ cx * 1.9f, 17.0f, cz * 1.9f }) - 1.0f), 7.0f);
-                const V3 sink { std::exp (-3.0f * look.depth), std::exp (-1.15f * look.depth), std::exp (-0.50f * look.depth) };
-                V3 ground = look.light ? sand * (0.62f + 0.38f * lit) * (1.0f - 0.62f * shade)
-                                       : sand * sink * ((0.09f + 0.27f * lit * (1.0f + 0.65f * net * (1.0f - look.depth))) * (1.0f - 0.85f * shade));
-                const float fade = look.light ? smooth (4.5f, 9.5f, away) : smooth (3.8f, 13.0f, away);
-                back = mix (ground, back, fade);
             }
-            return back;
+            return clamp01 (1.0f - (1.0f - (look.light ? 0.42f : 0.66f) * (1.0f - lit)) * (1.0f - (look.light ? 0.62f : 0.84f) * shade)) * smooth (9.0f, 7.0f, away);
         }
     };
 

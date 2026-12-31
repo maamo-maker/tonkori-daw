@@ -1,8 +1,7 @@
 #pragma once
 
-#include "SquillaRender.h"
-#include <atomic>
-#include <memory>
+#include "CreatureSpace.h"
+#include <array>
 
 /*  The studio the animals of the series are drawn in: what their pictures share. Standard C++ only, no JUCE, no
     graphics-card code: a picture is the same on every machine, and a test can read it back.
@@ -17,9 +16,6 @@
 
 namespace tonkori::fx::creature
 {
-    using squilla3d::V3; using squilla3d::dot; using squilla3d::cross; using squilla3d::length; using squilla3d::unit; using squilla3d::clamp01; using squilla3d::mix; using squilla3d::smooth;
-    using squilla3d::hue; using squilla3d::noise; using squilla3d::cloud; using squilla3d::hash; using squilla3d::View; using squilla3d::Camera; using squilla3d::Box; using squilla3d::pi; using squilla3d::Xf;
-
     inline float fbm (V3 p, int octaves) noexcept
     {
         float s = 0.0f, a = 0.5f, all = 0.0f;
@@ -58,6 +54,7 @@ namespace tonkori::fx::creature
         struct Made { float height = 0.0f; V3 colour; float gloss = 1.0f, thin = 1.0f; };
 
         int w = 0, h = 0;
+        bool tiled = false;                         // v goes round too
         /** make (u, v) gives the detail at a place. `hollowOver`: how wide a dip counts as one, as a share of the height. */
         template <typename Fn>
         void bake (int width, int height, Fn&& make, float hollowOver, float hollowDepth, const std::atomic<bool>* stop = nullptr)
@@ -79,7 +76,7 @@ namespace tonkori::fx::creature
                 }
             }
             // slopes, per whole turn of u and whole length of v
-            auto at = [&] (int i, int j) { return high[(size_t) (std::min (h - 1, std::max (0, j)) * w + ((i % w) + w) % w)]; };
+            auto at = [&] (int i, int j) { return high[(size_t) ((tiled ? ((j % h) + h) % h : std::min (h - 1, std::max (0, j))) * w + ((i % w) + w) % w)]; };
             auto slopeU = [&] (int x, int y) { return (at (x + 1, y) - at (x - 1, y)) * 0.5f * (float) w; };
             auto slopeV = [&] (int x, int y) { return (at (x, y + 1) - at (x, y - 1)) * 0.5f * (float) h; };
             float most = 1.0e-6f;
@@ -100,11 +97,11 @@ namespace tonkori::fx::creature
         bool empty() const noexcept { return t.empty(); }
         Point at (float u, float v) const noexcept
         {
-            u -= std::floor (u);
+            u -= std::floor (u); if (tiled) v -= std::floor (v);
             const float fx = u * (float) w - 0.5f, fy = clamp01 (v) * (float) h - 0.5f;
             const int x = (int) std::floor (fx), y = (int) std::floor (fy);
             const float a = fx - (float) x, b = fy - (float) y;
-            const int x0 = (x + w) % w, x1 = (x + 1) % w, y0 = std::max (0, y), y1 = std::min (h - 1, y + 1);
+            const int x0 = (x + w) % w, x1 = (x + 1) % w, y0 = tiled ? (y + h) % h : std::max (0, y), y1 = tiled ? (y + 1) % h : std::min (h - 1, y + 1);
             const Kept &p = t[(size_t) (y0 * w + x0)], &q = t[(size_t) (y0 * w + x1)], &r = t[(size_t) (y1 * w + x0)], &s = t[(size_t) (y1 * w + x1)];
             const float k0 = (1 - a) * (1 - b), k1 = a * (1 - b), k2 = (1 - a) * b, k3 = a * b;
             auto blend = [&] (auto m) { return k0 * (float) (p.*m) + k1 * (float) (q.*m) + k2 * (float) (r.*m) + k3 * (float) (s.*m); };
@@ -179,9 +176,6 @@ namespace tonkori::fx::creature
         }
     };
 
-    /** Light to what a screen shows (Squilla's curve), with how much of the point is covered. */
-    inline std::uint32_t pack (V3 c, float cover, int x, int y) noexcept { return squilla3d::Renderer::pack (c, cover, x, y); }
-
     //==============================================================================
     /** Where a pass looks from: a place on the lens, a place in the pixel, a place on the lamp. */
     struct Shift { float x = 0, y = 0, lensX = 0, lensY = 0, lampA = 0, lampB = 0; };
@@ -209,6 +203,203 @@ namespace tonkori::fx::creature
         {
             const V3 far_ = eye + unit (forward * scale + right * (px + s.x - midX) + upward * (midY - py - s.y)) * (set / std::max (0.2f, dot (forward, unit (forward * scale + right * (px + s.x - midX) + upward * (midY - py - s.y)))));
             return unit (far_ - from);
+        }
+    };
+
+    //==============================================================================
+    /** Light, before it is turned into what a screen shows. */
+    struct Canvas
+    {
+        int w = 0, h = 0; std::vector<V3> c; int passes = 0;
+        void size (int width, int height) { w = width; h = height; c.assign ((size_t) (w * h), {}); passes = 0; }
+        V3 at (float x, float y) const noexcept
+        {
+            x = std::min ((float) w - 1.001f, std::max (0.0f, x - 0.5f)); y = std::min ((float) h - 1.001f, std::max (0.0f, y - 0.5f));
+            const int i = (int) x, j = (int) y; const float a = x - (float) i, b = y - (float) j; const V3* p = &c[(size_t) (j * w + i)];
+            return mix (mix (p[0], p[1], a), mix (p[w], p[w + 1], a), b);
+        }
+    };
+
+    /** The lamp's view of things that stand still: what hides what from it. */
+    struct LampMap
+    {
+        int size = 0; float half = 10.5f; V3 middle, right, up, along;
+        std::vector<float> far;
+
+        /** `places`: any row of things that begin with their place. */
+        template <typename Point>
+        void draw (const std::vector<Point>& points, const std::vector<std::uint32_t>& triangles, V3 toLamp, int cells)
+        {
+            size = cells;
+            along = -toLamp; right = unit (cross (along, V3 { 0, 1, 0.001f })); up = cross (right, along);
+            far.assign ((size_t) (size * size), 1.0e9f);
+            std::vector<V3> at (points.size());
+            for (size_t i = 0; i < at.size(); ++i) at[i] = on (points[i].p);
+            for (size_t n = 0; n + 2 < triangles.size(); n += 3)
+            {
+                const auto &a = at[triangles[n]], &b = at[triangles[n + 1]], &c = at[triangles[n + 2]];
+                const float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+                if (std::abs (area) < 1.0e-6f) continue;
+                const float inv = 1.0f / area;
+                const int x0 = std::max (0, (int) std::floor (std::min ({ a.x, b.x, c.x }))), x1 = std::min (size - 1, (int) std::floor (std::max ({ a.x, b.x, c.x }))), y0 = std::max (0, (int) std::floor (std::min ({ a.y, b.y, c.y }))), y1 = std::min (size - 1, (int) std::floor (std::max ({ a.y, b.y, c.y })));
+                for (int y = y0; y <= y1; ++y)
+                    for (int x = x0; x <= x1; ++x)
+                    {
+                        const float px = (float) x + 0.5f, py = (float) y + 0.5f, l0 = ((c.x - b.x) * (py - b.y) - (c.y - b.y) * (px - b.x)) * inv, l1 = ((a.x - c.x) * (py - c.y) - (a.y - c.y) * (px - c.x)) * inv, l2 = 1.0f - l0 - l1;
+                        if (l0 < 0 || l1 < 0 || l2 < 0) continue;
+                        auto& f = far[(size_t) (y * size + x)]; f = std::min (f, l0 * a.z + l1 * b.z + l2 * c.z);
+                    }
+            }
+        }
+        V3 on (V3 p) const noexcept { p = p - middle; return { (dot (p, right) / half * 0.5f + 0.5f) * (float) size, (dot (p, up) / half * 0.5f + 0.5f) * (float) size, dot (p, along) }; }
+        float lit (V3 p) const noexcept
+        {
+            const V3 q = on (p); const int x = (int) q.x, y = (int) q.y;
+            if (x < 1 || y < 1 || x >= size - 1 || y >= size - 1) return 1.0f;
+            float s = 0.0f;
+            for (int k = 0; k < 4; ++k) s += clamp01 (1.0f + (far[(size_t) ((y + (k >> 1)) * size + x + (k & 1))] - q.z + 0.035f) * 30.0f);
+            return s * 0.25f;
+        }
+    };
+
+    /** A ground that stands still, drawn pass by pass. What is in it, and how a point of it looks, are its own (below). A pass
+        may be put down in the middle (`stop`) and is taken up again by the next call. */
+    class Ground
+    {
+    public:
+        const std::atomic<bool>* stop = nullptr;
+        virtual ~Ground() = default;
+        bool stopped() const noexcept { return stop != nullptr && stop->load (std::memory_order_relaxed); }
+        int passes() const noexcept { return canvas.passes; }
+
+        /** One more pass: the picture is the mean of those so far. */
+        void pass()
+        {
+            if (row == 0 && ! begun()) return;
+            const int k = canvas.passes; const float share = 1.0f / (float) (k + 1);
+            if (k == 0 && row == 0) spread.assign ((size_t) (w * h), 0.0f);
+            for (; row < h && ! stopped(); ++row)
+                for (int x = 0; x < w; ++x)
+                {
+                    const auto at = (size_t) (row * w + x); const auto id = nearest[at];
+                    V3 c = seen (id, (float) x + 0.5f, (float) row + 0.5f, lens.ray ((float) x + 0.5f, (float) row + 0.5f));
+                    c = { std::min (c.x, 9.0f), std::min (c.y, 9.0f), std::min (c.z, 9.0f) };
+                    auto& to = canvas.c[at]; to = to + (c - to) * share;
+                    const float iw = id == none ? beyond : depth[at];
+                    spread[at] += (lens.open * std::abs (iw - 1.0f / focus) * lens.scale - spread[at]) * share;
+                }
+            if (row >= h) { canvas.passes = k + 1; row = 0; }
+        }
+        /** The mean, with what so few passes leave between their places on the lens filled in. */
+        void settle (Canvas& out) const
+        {
+            out.w = w; out.h = h; out.passes = canvas.passes;
+            if (coarse || canvas.passes == 0) { out.c = canvas.c; return; }
+            const float k = 1.30f / std::sqrt ((float) canvas.passes);
+            Canvas half; half.c.resize (canvas.c.size()); out.c.resize (canvas.c.size());
+            for (int way = 0; way < 2; ++way)
+            {
+                const auto& from = way == 0 ? canvas.c : half.c; auto& to = way == 0 ? half.c : out.c;
+                for (int y = 0; y < h; ++y)
+                    for (int x = 0; x < w; ++x)
+                    {
+                        const auto at = (size_t) (y * w + x); const float r = std::min (14.0f, spread[at] * k); const int n = (int) std::ceil (r);
+                        if (r < 0.35f) { to[at] = from[at]; continue; }
+                        V3 s; float all = 0.0f;
+                        for (int i = -n; i <= n; ++i)
+                        {
+                            const int a = way == 0 ? x + i : x, b = way == 0 ? y : y + i;
+                            if (a < 0 || b < 0 || a >= w || b >= h) continue;
+                            const auto o = (size_t) (b * w + a);
+                            // (a sharp place gives nothing to a blurred one beside it)
+                            const float g = std::exp (-2.0f * (float) (i * i) / (r * r)) * std::min (1.0f, 0.08f + spread[o] / std::max (0.5f, spread[at]));
+                            s = s + from[o] * g; all += g;
+                        }
+                        to[at] = s * (1.0f / all);
+                    }
+            }
+        }
+
+    protected:
+        static constexpr std::uint32_t none = 0xffffffffu, round = 0x40000000u;          // from `round` on: round things of its own
+        View view; int w = 0, h = 0; bool coarse = false;
+        float opening = 0.40f, focus = 14.6f, beyond = 1.0f / 22.0f;                      // beyond: one over how far away it is where there is nothing
+        Lens lens; Shift shift;
+        std::vector<float> depth, spread;
+        std::vector<std::uint32_t> nearest;
+        std::vector<Camera::Spot> spots;
+
+        void start (const View& v, int width, int height, bool plain) { view = v; w = width; h = height; coarse = plain; canvas.size (w, h); row = 0; }
+
+        /** The light of this pass, its shadows, and everything drawn into `nearest` with see() and disc(). False: put down
+            before the end, and to be done over. */
+        virtual bool things() = 0;
+        /** What a point of the picture shows: a triangle, a round thing, or none. */
+        virtual V3 seen (std::uint32_t id, float px, float py, V3 ray) const = 0;
+
+        template <typename Point>
+        void see (const std::vector<Point>& points, const std::vector<std::uint32_t>& triangles)
+        {
+            spots.resize (points.size());
+            for (size_t i = 0; i < points.size(); ++i) spots[i] = lens.see (points[i].p);
+            const auto count = (std::uint32_t) (triangles.size() / 3);
+            for (std::uint32_t n = 0; n < count; ++n)
+            {
+                const auto &a = spots[triangles[n * 3]], &b = spots[triangles[n * 3 + 1]], &c = spots[triangles[n * 3 + 2]];
+                if (a.iw <= 0.035f || b.iw <= 0 || c.iw <= 0) continue;
+                const int x0 = std::max (0, (int) std::ceil (std::min ({ a.x, b.x, c.x }) - 0.5f)), x1 = std::min (w - 1, (int) std::floor (std::max ({ a.x, b.x, c.x }) - 0.5f));
+                const int y0 = std::max (0, (int) std::ceil (std::min ({ a.y, b.y, c.y }) - 0.5f)), y1 = std::min (h - 1, (int) std::floor (std::max ({ a.y, b.y, c.y }) - 0.5f));
+                if (x0 > x1 || y0 > y1) continue;
+                const float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+                if (std::abs (area) < 1.0e-6f) continue;
+                const float inv = 1.0f / area, ex0 = (c.x - b.x) * inv, ey0 = (c.y - b.y) * inv, ex1 = (a.x - c.x) * inv, ey1 = (a.y - c.y) * inv;
+                for (int y = y0; y <= y1; ++y)
+                {
+                    const float py = (float) y + 0.5f;
+                    for (int x = x0; x <= x1; ++x)
+                    {
+                        const float px = (float) x + 0.5f, l0 = ex0 * (py - b.y) - ey0 * (px - b.x), l1 = ex1 * (py - c.y) - ey1 * (px - c.x), l2 = 1.0f - l0 - l1;
+                        if (l0 < 0 || l1 < 0 || l2 < 0) continue;
+                        const float iw = l0 * a.iw + l1 * b.iw + l2 * c.iw;
+                        const auto at = (size_t) (y * w + x);
+                        if (iw > depth[at]) { depth[at] = iw; nearest[at] = n; }
+                    }
+                }
+            }
+        }
+        /** A ball, drawn as a round thing. */
+        void disc (V3 p, float radius, std::uint32_t number)
+        {
+            const auto s = lens.see (p);
+            if (s.iw <= 0.035f) return;
+            const float r = radius * lens.scale * s.iw; if (r < 0.7f) return;
+            for (int y = std::max (0, (int) (s.y - r)); y <= std::min (h - 1, (int) (s.y + r)); ++y)
+                for (int x = std::max (0, (int) (s.x - r)); x <= std::min (w - 1, (int) (s.x + r)); ++x)
+                {
+                    const float dx = ((float) x + 0.5f - s.x) / r, dy = ((float) y + 0.5f - s.y) / r, q = dx * dx + dy * dy;
+                    if (q >= 1.0f) continue;
+                    const float z = 1.0f / s.iw - radius * std::sqrt (1.0f - q), iw = 1.0f / z; const auto at = (size_t) (y * w + x);
+                    if (iw > depth[at]) { depth[at] = iw; nearest[at] = round + number; }
+                }
+        }
+        /** How far a point of a triangle on the screen is towards each of its corners, in space. */
+        void shares (const std::vector<std::uint32_t>& t, std::uint32_t id, float px, float py, float& l0, float& l1, float& l2) const noexcept
+        {
+            const auto &a = spots[t[id * 3]], &b = spots[t[id * 3 + 1]], &c = spots[t[id * 3 + 2]];
+            const float inv = 1.0f / ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+            l0 = clamp01 (((c.x - b.x) * (py - b.y) - (c.y - b.y) * (px - b.x)) * inv); l1 = std::min (1.0f - l0, clamp01 (((a.x - c.x) * (py - c.y) - (a.y - c.y) * (px - c.x)) * inv)); l2 = 1.0f - l0 - l1;
+            l0 *= a.iw; l1 *= b.iw; l2 *= c.iw; const float r = 1.0f / (l0 + l1 + l2); l0 *= r; l1 *= r; l2 *= r;
+        }
+
+    private:
+        Canvas canvas; int row = 0;
+        /** What a pass needs before its first row: the shadows, and what is nearest at every pixel. */
+        bool begun()
+        {
+            shift = coarse ? Shift {} : shiftFor (canvas.passes);
+            lens = Lens (view, w, h, coarse ? 0.0f : opening, focus, shift);
+            nearest.assign ((size_t) (w * h), none); depth.assign ((size_t) (w * h), 0.0f);
+            return things();
         }
     };
 }

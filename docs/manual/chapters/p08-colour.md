@@ -182,6 +182,6 @@ shield | Shield | How long after each attack nothing may hit it, and how much of
 - **A pad out of the last chord:** let it walk on soft ground with a long Stride, and raise Present to play over it. Preset *Moss Bed*.
 - **A lilt across the bar:** a footfall to each sixteenth. Six footfalls make a round, so the round falls on a new beat each time. Preset *Six Small Steps*.
 - **One second as a landscape:** Reviving at 5 minutes. Preset *Five Minutes to Wake*.
-- It delays the sound by 85 ms at 48 kHz. The app makes up for it, but you will hear it when you play through it live.
+- It delays the sound by 91 ms at 48 kHz. The app makes up for it, but you will hear it when you play through it live.
 
 <div data-fxpresets="fx.milnesium"></div>

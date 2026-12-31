@@ -31,19 +31,6 @@ namespace tonkori::fx::milnesium3d
         std::vector<float> near;                // one over how far away it is; 0: nothing there
         void size (int width, int height) { w = width; h = height; const auto n = (size_t) (w * h); argb.assign (n, 0); part.assign (n, 0); glow.assign (n, 0); near.assign (n, 0.0f); }
     };
-    /** Light, before it is turned into what a screen shows. */
-    struct Canvas
-    {
-        int w = 0, h = 0; std::vector<V3> c; int passes = 0;
-        void size (int width, int height) { w = width; h = height; c.assign ((size_t) (w * h), {}); passes = 0; }
-        V3 at (float x, float y) const noexcept
-        {
-            x = std::min ((float) w - 1.001f, std::max (0.0f, x - 0.5f)); y = std::min ((float) h - 1.001f, std::max (0.0f, y - 0.5f));
-            const int i = (int) x, j = (int) y; const float a = x - (float) i, b = y - (float) j; const V3* p = &c[(size_t) (j * w + i)];
-            return mix (mix (p[0], p[1], a), mix (p[w], p[w + 1], a), b);
-        }
-    };
-
     /** How carefully the animal is drawn. */
     struct Quality { float fineness = 0.80f; int over = 1; int skyFrom = 0; bool softest = false; };
     inline constexpr Quality quick { 0.70f, 1, 0, false }, fine { 1.35f, 2, 44, true };

@@ -103,72 +103,13 @@ namespace tonkori::fx::milnesium3d
     };
 
     //==============================================================================
-    class Scenery
+    class Scenery : public Ground
     {
     public:
-        const std::atomic<bool>* stop = nullptr;
         std::shared_ptr<const Moss> moss;
-        bool stopped() const noexcept { return stop != nullptr && stop->load (std::memory_order_relaxed); }
 
         /** Starts a ground over, for this view and size. `plain`: the quick kind, for one pass while it turns. */
-        void begin (const View& v, int width, int height, const Look& l, bool plain)
-        {
-            view = v; w = width; h = height; look = l; coarse = plain;
-            canvas.size (w, h); row = 0;
-        }
-        /** One more pass: the picture is the mean of those so far. */
-        void pass()
-        {
-            if (row == 0 && ! begun()) return;
-            const int k = canvas.passes; const auto& kind = coarse ? moss->plain : moss->fine;
-            const float share = 1.0f / (float) (k + 1);
-            if (k == 0) spread.assign ((size_t) (w * h), 0.0f);
-            for (; row < h && ! stopped(); ++row)
-                for (int x = 0; x < w; ++x)
-                {
-                    const int y = row; const auto at = (size_t) (y * w + x); const auto id = nearest[at];
-                    const V3 ray = lens.ray ((float) x + 0.5f, (float) y + 0.5f);
-                    V3 c;
-                    if (id == none) c = under (lens.from, ray);
-                    else if (id >= beads) c = bead (moss->dew[id - beads], (float) x + 0.5f, (float) y + 0.5f, ray);
-                    else c = leaf (kind, id, (float) x + 0.5f, (float) y + 0.5f, ray);
-                    c = { std::min (c.x, 9.0f), std::min (c.y, 9.0f), std::min (c.z, 9.0f) };
-                    auto& to = canvas.c[at]; to = to + (c - to) * share;
-                    const float iw = id == none ? 1.0f / 22.0f : depth[at];
-                    spread[at] += (lens.open * std::abs (iw - 1.0f / focus) * lens.scale - spread[at]) * share;
-                }
-            if (row >= h) { canvas.passes = k + 1; row = 0; }
-        }
-        /** The mean, with what so few passes leave between their places on the lens filled in. */
-        void settle (Canvas& out) const
-        {
-            out.w = w; out.h = h; out.passes = canvas.passes;
-            if (coarse || canvas.passes == 0) { out.c = canvas.c; return; }
-            const float k = 1.30f / std::sqrt ((float) canvas.passes);
-            Canvas half; half.c.resize (canvas.c.size()); out.c.resize (canvas.c.size());
-            for (int way = 0; way < 2; ++way)
-            {
-                const auto& from = way == 0 ? canvas.c : half.c; auto& to = way == 0 ? half.c : out.c;
-                for (int y = 0; y < h; ++y)
-                    for (int x = 0; x < w; ++x)
-                    {
-                        const auto at = (size_t) (y * w + x); const float r = std::min (14.0f, spread[at] * k); const int n = (int) std::ceil (r);
-                        if (r < 0.35f) { to[at] = from[at]; continue; }
-                        V3 s; float all = 0.0f;
-                        for (int i = -n; i <= n; ++i)
-                        {
-                            const int a = way == 0 ? x + i : x, b = way == 0 ? y : y + i;
-                            if (a < 0 || b < 0 || a >= w || b >= h) continue;
-                            const auto o = (size_t) (b * w + a);
-                            // (a sharp place gives nothing to a blurred one beside it)
-                            const float g = std::exp (-2.0f * (float) (i * i) / (r * r)) * std::min (1.0f, 0.08f + spread[o] / std::max (0.5f, spread[at]));
-                            s = s + from[o] * g; all += g;
-                        }
-                        to[at] = s * (1.0f / all);
-                    }
-            }
-        }
-        int passes() const noexcept { return canvas.passes; }
+        void begin (const View& v, int width, int height, const Look& l, bool plain) { look = l; start (v, width, height, plain); }
 
         static void show (const Canvas& c, Picture& out)
         {
@@ -343,74 +284,26 @@ namespace tonkori::fx::milnesium3d
         }
 
     private:
-        /** What a pass needs before its first row: the shadows, and what is nearest at every pixel. */
-        bool begun()
+        Look look; Light light; LampMap lamp; const void* shadowOf = nullptr;
+
+        bool things() override
         {
-            const int k = canvas.passes;
-            Shift s = shiftFor (k);
-            if (coarse) s = {};
-            lens = Lens (view, w, h, coarse ? 0.0f : 0.40f, focus, s);
-            light = lightFor (look, Camera (view, w, h));
-            if (! coarse) { const V3 a = unit (cross (light.toLamp, V3 { 0, 1, 0 })), b = cross (light.toLamp, a); light.toLamp = unit (light.toLamp + a * (0.085f * s.lampA) + b * (0.085f * s.lampB)); }
             const auto& kind = coarse ? moss->plain : moss->fine;
-            shade_ (kind);
+            light = lightFor (look, Camera (view, w, h));
+            if (! coarse) { const V3 a = unit (cross (light.toLamp, V3 { 0, 1, 0 })), b = cross (light.toLamp, a); light.toLamp = unit (light.toLamp + a * (0.085f * shift.lampA) + b * (0.085f * shift.lampB)); }
+            // (the lamp stands still while the view turns: the quick kind's shadows stay)
+            if (! coarse || shadowOf != (const void*) &kind) { lamp.middle = { -0.4f, 0.0f, 0.0f }; lamp.draw (kind.v, kind.t, light.toLamp, coarse ? 512 : 1280); shadowOf = coarse ? (const void*) &kind : nullptr; }
             if (stopped()) return false;
-            nearest.assign ((size_t) (w * h), none); depth.assign ((size_t) (w * h), 0.0f);
-            spots.resize (kind.v.size());
-            for (size_t i = 0; i < kind.v.size(); ++i) spots[i] = lens.see (kind.v[i].p);
-            const auto count = (std::uint32_t) (kind.t.size() / 3);
-            for (std::uint32_t n = 0; n < count; ++n)
-            {
-                const auto &a = spots[kind.t[n * 3]], &b = spots[kind.t[n * 3 + 1]], &c = spots[kind.t[n * 3 + 2]];
-                if (a.iw <= 0.07f && b.iw <= 0.035f) continue;
-                if (a.iw <= 0 || b.iw <= 0 || c.iw <= 0) continue;
-                const int x0 = std::max (0, (int) std::ceil (std::min ({ a.x, b.x, c.x }) - 0.5f)), x1 = std::min (w - 1, (int) std::floor (std::max ({ a.x, b.x, c.x }) - 0.5f));
-                const int y0 = std::max (0, (int) std::ceil (std::min ({ a.y, b.y, c.y }) - 0.5f)), y1 = std::min (h - 1, (int) std::floor (std::max ({ a.y, b.y, c.y }) - 0.5f));
-                if (x0 > x1 || y0 > y1) continue;
-                const float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-                if (std::abs (area) < 1.0e-6f) continue;
-                const float inv = 1.0f / area, ex0 = (c.x - b.x) * inv, ey0 = (c.y - b.y) * inv, ex1 = (a.x - c.x) * inv, ey1 = (a.y - c.y) * inv;
-                for (int y = y0; y <= y1; ++y)
-                {
-                    const float py = (float) y + 0.5f;
-                    for (int x = x0; x <= x1; ++x)
-                    {
-                        const float px = (float) x + 0.5f, l0 = ex0 * (py - b.y) - ey0 * (px - b.x), l1 = ex1 * (py - c.y) - ey1 * (px - c.x), l2 = 1.0f - l0 - l1;
-                        if (l0 < 0 || l1 < 0 || l2 < 0) continue;
-                        const float iw = l0 * a.iw + l1 * b.iw + l2 * c.iw;
-                        const auto at = (size_t) (y * w + x);
-                        if (iw > depth[at]) { depth[at] = iw; nearest[at] = n; }
-                    }
-                }
-            }
+            see (kind.v, kind.t);
             if (stopped()) return false;
-            // the beads, as round things
-            for (std::uint32_t n = 0; n < (std::uint32_t) moss->dew.size(); ++n)
-            {
-                const auto& b = moss->dew[n]; const auto s_ = lens.see (b.p);
-                if (s_.iw <= 0.035f) continue;
-                const float r = b.r * lens.scale * s_.iw; if (r < 0.7f) continue;
-                for (int y = std::max (0, (int) (s_.y - r)); y <= std::min (h - 1, (int) (s_.y + r)); ++y)
-                    for (int x = std::max (0, (int) (s_.x - r)); x <= std::min (w - 1, (int) (s_.x + r)); ++x)
-                    {
-                        const float dx = ((float) x + 0.5f - s_.x) / r, dy = ((float) y + 0.5f - s_.y) / r, q = dx * dx + dy * dy;
-                        if (q >= 1.0f) continue;
-                        const float z = 1.0f / s_.iw - b.r * std::sqrt (1.0f - q), iw = 1.0f / z; const auto at = (size_t) (y * w + x);
-                        if (iw > depth[at]) { depth[at] = iw; nearest[at] = beads + n; }
-                    }
-            }
+            for (std::uint32_t n = 0; n < (std::uint32_t) moss->dew.size(); ++n) disc (moss->dew[n].p, moss->dew[n].r, n);
             return true;
         }
-
-        static constexpr std::uint32_t none = 0xffffffffu, beads = 0x40000000u;
-        View view; int w = 0, h = 0; Look look; bool coarse = false;
-        Canvas canvas; int row = 0; Lens lens; Light light; const void* shadowOf = nullptr;
-        static constexpr float focus = 14.6f;
-        std::vector<float> depth, spread, far;
-        std::vector<std::uint32_t> nearest;
-        std::vector<Camera::Spot> spots;
-        V3 lampRight, lampUp, lampAlong; int shadowSize = 0;
-        static constexpr float shadowHalf = 10.5f;
+        V3 seen (std::uint32_t id, float px, float py, V3 ray) const override
+        {
+            if (id == none) return under (lens.from, ray);
+            return id >= round ? bead (moss->dew[id - round], px, py, ray) : leaf (coarse ? moss->plain : moss->fine, id, px, py, ray);
+        }
 
         static std::uint32_t over (std::uint32_t a, std::uint32_t b) noexcept
         {
@@ -419,41 +312,7 @@ namespace tonkori::fx::milnesium3d
             return q;
         }
 
-        void shade_ (const Moss::Kind& kind)
-        {
-            if (coarse && shadowOf == (const void*) &kind) return;                 // (the lamp stands still: while the view turns, its shadows stay)
-            shadowOf = coarse ? (const void*) &kind : nullptr;
-            shadowSize = coarse ? 512 : 1280;
-            lampAlong = -light.toLamp; lampRight = unit (cross (lampAlong, V3 { 0, 1, 0.001f })); lampUp = cross (lampRight, lampAlong);
-            far.assign ((size_t) (shadowSize * shadowSize), 1.0e9f);
-            std::vector<V3> at (kind.v.size());
-            for (size_t i = 0; i < at.size(); ++i) at[i] = onLamp (kind.v[i].p);
-            for (size_t n = 0; n + 2 < kind.t.size(); n += 3)
-            {
-                const auto &a = at[kind.t[n]], &b = at[kind.t[n + 1]], &c = at[kind.t[n + 2]];
-                const float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-                if (std::abs (area) < 1.0e-6f) continue;
-                const float inv = 1.0f / area;
-                const int x0 = std::max (0, (int) std::floor (std::min ({ a.x, b.x, c.x }))), x1 = std::min (shadowSize - 1, (int) std::floor (std::max ({ a.x, b.x, c.x }))), y0 = std::max (0, (int) std::floor (std::min ({ a.y, b.y, c.y }))), y1 = std::min (shadowSize - 1, (int) std::floor (std::max ({ a.y, b.y, c.y })));
-                for (int y = y0; y <= y1; ++y)
-                    for (int x = x0; x <= x1; ++x)
-                    {
-                        const float px = (float) x + 0.5f, py = (float) y + 0.5f, l0 = ((c.x - b.x) * (py - b.y) - (c.y - b.y) * (px - b.x)) * inv, l1 = ((a.x - c.x) * (py - c.y) - (a.y - c.y) * (px - c.x)) * inv, l2 = 1.0f - l0 - l1;
-                        if (l0 < 0 || l1 < 0 || l2 < 0) continue;
-                        auto& f = far[(size_t) (y * shadowSize + x)]; f = std::min (f, l0 * a.z + l1 * b.z + l2 * c.z);
-                    }
-            }
-        }
-        V3 onLamp (V3 p) const noexcept { p.x += 0.4f; return { (dot (p, lampRight) / shadowHalf * 0.5f + 0.5f) * (float) shadowSize, (dot (p, lampUp) / shadowHalf * 0.5f + 0.5f) * (float) shadowSize, dot (p, lampAlong) }; }
-        /** How lit a place is, and through how much leaf. */
-        float lit (V3 p) const noexcept
-        {
-            const V3 q = onLamp (p); const int x = (int) q.x, y = (int) q.y;
-            if (x < 1 || y < 1 || x >= shadowSize - 1 || y >= shadowSize - 1) return 1.0f;
-            float s = 0.0f;
-            for (int k = 0; k < 4; ++k) s += clamp01 (1.0f + (far[(size_t) ((y + (k >> 1)) * shadowSize + x + (k & 1))] - q.z + 0.035f) * 30.0f);
-            return s * 0.25f;
-        }
+        float lit (V3 p) const noexcept { return lamp.lit (p); }
 
         V3 fogged (V3 c, V3 p, V3 back) const noexcept
         {
@@ -488,10 +347,7 @@ namespace tonkori::fx::milnesium3d
         V3 leaf (const Moss::Kind& kind, std::uint32_t id, float px, float py, V3 ray) const noexcept
         {
             const auto &va = kind.v[kind.t[id * 3]], &vb = kind.v[kind.t[id * 3 + 1]], &vc = kind.v[kind.t[id * 3 + 2]];
-            const auto &a = spots[kind.t[id * 3]], &b = spots[kind.t[id * 3 + 1]], &c = spots[kind.t[id * 3 + 2]];
-            const float inv = 1.0f / ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
-            float l0 = clamp01 (((c.x - b.x) * (py - b.y) - (c.y - b.y) * (px - b.x)) * inv), l1 = std::min (1.0f - l0, clamp01 (((a.x - c.x) * (py - c.y) - (a.y - c.y) * (px - c.x)) * inv)), l2 = 1.0f - l0 - l1;
-            l0 *= a.iw; l1 *= b.iw; l2 *= c.iw; const float r = 1.0f / (l0 + l1 + l2); l0 *= r; l1 *= r; l2 *= r;
+            float l0, l1, l2; shares (kind.t, id, px, py, l0, l1, l2);
             const V3 p = va.p * l0 + vb.p * l1 + vc.p * l2; V3 n = unit (va.n * l0 + vb.n * l1 + vc.n * l2);
             const float across = va.across * l0 + vb.across * l1 + vc.across * l2, along = va.along * l0 + vb.along * l1 + vc.along * l2, deep = va.deep * l0 + vb.deep * l1 + vc.deep * l2, own = (float) va.own / 65535.0f;
             const V3 toEye = -ray;
