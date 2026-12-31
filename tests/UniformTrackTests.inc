@@ -170,6 +170,7 @@ namespace uniformtest
             for (auto& x : rt::destinationsFor (*m[0])) if (x.track == m[1]) { rt::setDestination (*m[0], x); break; }
             guard.checkBuses();
             const bool woke = ! tonkori::power::isFrozen (*m[1]);
+            const auto told = who;                                               // (the third may wake as well, further on)
             tonkori::power::applyFreeze (*m[1], true);                        // with the first in it now
             guard.checkBuses();
             const bool again = tonkori::power::isFrozen (*m[1]);
@@ -178,7 +179,7 @@ namespace uniformtest
             for (int i = 0; i < 20 && tonkori::power::isFrozen (*m[2]) && ! m[2]->state[tonkori::power::freezeWithProp].toString().contains (m[0]->itemID.toString()); ++i)
             { juce::MessageManager::getInstance()->runDispatchLoopUntil (50); guard.checkBuses(); }
             const bool sentTo = ! tonkori::power::isFrozen (*m[2]) || m[2]->state[tonkori::power::freezeWithProp].toString().contains (m[0]->itemID.toString());
-            check (stays && woke && who == "Part 2 because of Part 1" && again && sentTo, "A frozen track that another begins to play or send into does not lose it: " + who + (sentTo ? "" : "; the send is not in the file"));
+            check (stays && woke && told == "Part 2 because of Part 1" && again && sentTo, "A frozen track that another begins to play or send into does not lose it: " + told + (sentTo ? "" : "; the send is not in the file"));
         }
 
         // rendered by themselves: a track that plays into another, and one that others play into

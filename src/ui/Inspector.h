@@ -28,7 +28,7 @@ namespace tonkori::ui
         ViewState& vs;
         juce::Viewport viewport;
         std::unique_ptr<juce::Component> content;
-        enum class Mode { none, clip, track, session } mode = Mode::none;
+        enum class Mode { none, clip, track, session, notes } mode = Mode::none;
         juce::Array<te::EditItemID> shownIDs;
 
         void changeListenerCallback (juce::ChangeBroadcaster*) override;

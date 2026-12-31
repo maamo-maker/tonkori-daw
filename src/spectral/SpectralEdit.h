@@ -21,10 +21,12 @@
 namespace te = tracktion;
 
 namespace tonkori::notes { struct MadeFile; class Finder; }
+namespace tonkori::layers { struct Layers; }
 
 namespace tonkori::spectral
 {
-    inline const juce::Identifier notesType ("TKNOTES");             // the clip's notes (notes/NoteModel.h): the other list its file is made from
+    // the lists a clip's file is made from, in the order they are heard: its layers (stems/LayerModel.h), its regions (here), its notes (notes/NoteModel.h)
+    inline const juce::Identifier layersType ("TKLAYERS"), notesType ("TKNOTES");
     inline const juce::Identifier treeType ("TKSPECTRAL"), regionType ("REGION"), originalProp ("original"), offsetProp ("made"), gainProp ("gain"), healProp ("heal"), onProp ("on"),
                                   boxProp ("box"), strokeProp ("stroke"), widthProp ("width"), octavesProp ("octaves"), harmonicsProp ("harmonics"), featherProp ("feather"), softProp ("soft"),
                                   windowProp ("window");
@@ -158,6 +160,7 @@ namespace tonkori::spectral
     struct TimeMap
     {
         double start = 0, offset = 0, speed = 1, played = 0;       // `played`: the length of the file it plays, in seconds
+        double origin = 0;                                           // where in the recording what is looked at begins (a layer's file): its times are from there
         bool reversed = false;
         std::vector<tempo::Marker> markers;
 
@@ -173,19 +176,21 @@ namespace tonkori::spectral
 
         double toRecording (double session) const   { return fromPlayed ((session - start + offset) * speed); }
         /** From a place in what the clip plays (seconds of it, in the direction it is played). */
-        double fromPlayed (double t) const           { return tempo::sourceOfWarped (markers, reversed ? played - t : t); }
+        double fromPlayed (double t) const           { return tempo::sourceOfWarped (markers, reversed ? played - t : t) - origin; }
         double toSession (double recording) const
         {
-            double t = tempo::warpedTime (markers, recording);
+            double t = tempo::warpedTime (markers, recording + origin);
             if (reversed) t = played - t;
             return t / speed + start - offset;
         }
     };
 
-    /** The recording the lists belong to, regions and notes: the file the clip played before the first of either. */
+    inline bool hasLists (const te::Clip& c) { return c.state.getChildWithName (layersType).isValid() || c.state.getChildWithName (treeType).isValid() || c.state.getChildWithName (notesType).isValid(); }
+
+    /** The recording the lists belong to, layers, regions and notes: the file the clip played before the first of any. */
     inline juce::File originalOf (te::AudioClipBase& c)
     {
-        for (auto& type : { treeType, notesType })
+        for (auto& type : { layersType, treeType, notesType })
             if (const auto list = c.state.getChildWithName (type); list.isValid() && list[originalProp].toString().isNotEmpty()) return te::SourceFileReference::findFileFromString (c.edit, list[originalProp].toString());
         return beforeWarp (c);
     }
@@ -195,16 +200,26 @@ namespace tonkori::spectral
     {
         const auto playing = beforeWarp (c);
         if (playing == originalOf (c)) return true;
-        for (auto& type : { treeType, notesType })
+        for (auto& type : { layersType, treeType, notesType })
             if (const auto list = c.state.getChildWithName (type); list.isValid() && playing.getFullPathName() == te::SourceFileReference::findFileFromString (c.edit, list[offsetProp].toString()).getFullPathName()) return true;
         return false;
+    }
+
+    /** What the clip's notes are made from: its recording with its layers and its regions. */
+    inline juce::File underNotes (te::AudioClipBase& c)
+    {
+        if (! isCurrent (c)) return beforeWarp (c);
+        for (auto& type : { treeType, layersType })
+            if (const auto l = c.state.getChildWithName (type); l.isValid() && l[offsetProp].toString().isNotEmpty())
+                if (const auto f = te::SourceFileReference::findFileFromString (c.edit, l[offsetProp].toString()); f.existsAsFile()) return f;
+        return originalOf (c);
     }
 
     /** One of the clip's lists, made if it has none. A clip that was given another file since begins anew: what was done before is part of
         that file now. */
     inline juce::ValueTree makeListOf (te::AudioClipBase& c, const juce::Identifier& type, juce::UndoManager* um)
     {
-        if (! isCurrent (c)) for (auto& t : { treeType, notesType }) if (auto old = c.state.getChildWithName (t); old.isValid()) c.state.removeChild (old, um);
+        if (! isCurrent (c)) for (auto& t : { layersType, treeType, notesType }) if (auto old = c.state.getChildWithName (t); old.isValid()) c.state.removeChild (old, um);
         auto list = c.state.getChildWithName (type);
         if (! list.isValid())
         {
@@ -408,7 +423,11 @@ namespace tonkori::spectral
         struct Job
         {
             te::EditItemID clip;
-            juce::File original, to;                                 // `to`: the recording with its regions; the recording itself when there are none
+            juce::File original;
+            std::shared_ptr<const layers::Layers> layers;            // its layers, when any of them is not as it was
+            juce::File mixed;                                        // and then the file with those
+            juce::File base() const { return layers != nullptr ? mixed : original; }
+            juce::File to;                                           // that with its regions; the same file when there are none
             std::vector<Region> list;
             int window = 1;
             juce::ValueTree notes;                                   // its notes, when any of them is edited: a copy of its own
@@ -441,10 +460,11 @@ namespace tonkori::spectral
         static juce::String markOfNow (te::AudioClipBase&, const juce::File& original);
         void play (te::AudioClipBase&, const Job&);
         void valueTreePropertyChanged (juce::ValueTree& t, const juce::Identifier&) override   { note (t); }
-        static bool isList (const juce::ValueTree& t)                                          { return t.hasType (treeType) || t.hasType (notesType); }
+        static bool isList (const juce::ValueTree& t)                                          { return t.hasType (layersType) || t.hasType (treeType) || t.hasType (notesType); }
         static bool isPart (const juce::ValueTree& t)                                          { return isList (t) || isList (t.getParent()); }
+        static bool isOfClip (const juce::ValueTree& t)                                        { return isList (t) && te::Clip::isClipState (t.getParent()); }      // (the notes of a layer are not)
         void valueTreeChildAdded (juce::ValueTree& p, juce::ValueTree& c) override             { note (isPart (c) ? p : c); }
-        void valueTreeChildRemoved (juce::ValueTree& p, juce::ValueTree& c, int) override      { if (isList (c) || isList (p)) note (p, c); }
+        void valueTreeChildRemoved (juce::ValueTree& p, juce::ValueTree& c, int) override      { if (isList (c) || isList (p)) note (p, c); }       // (of a layer: a note of it, or all of them)
         void note (juce::ValueTree parent, juce::ValueTree removed);
     };
 }

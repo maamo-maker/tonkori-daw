@@ -353,7 +353,7 @@ namespace tonkori::fx
             StripPanel (Processor& proc, DynMeters& m, SpectrumTap& spec, std::function<double (double)> curve, bool isBus)
                 : meters (m), eqCurve (proc, stripBands(), &spec, 18.0f),
                   bars ([this] { return latest.in; }, [this] { return latest.gr; }, [this] { return latest.out; }),
-                  history ([this] { return latest; }),
+                  history ([this] { return latest; }, [&proc, &spec] { return spec.region (proc.getSampleRate()); }),
                   bus (isBus)
             {
                 addAndMakeVisible (eqCurve); addAndMakeVisible (bars); addAndMakeVisible (history);

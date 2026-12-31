@@ -27,7 +27,7 @@ namespace tonkori::mpe
     inline const juce::StringArray& knownControllers()
     {
         static const juce::StringArray names { "Seaboard", "LUMI", "LinnStrument", "Osmose", "Continuum", "ContinuuMini", "EaganMatrix",
-                                               "Sensel Morph", "Joue", "Joué", "ERAE", "Striso", "Eigenharp", "Roli Blocks", "Lightpad" };
+                                               "Sensel Morph", "Joue", juce::String::fromUTF8 ("Jou\xc3\xa9"), "ERAE", "Striso", "Eigenharp", "Roli Blocks", "Lightpad" };
         return names;
     }
 

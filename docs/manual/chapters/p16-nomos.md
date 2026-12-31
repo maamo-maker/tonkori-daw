@@ -190,6 +190,8 @@ The same mouth, with your sound where the voice was. It picks one overtone after
 
 Set **Drone** to the note your sound is on: its overtones are the ones that are picked. Send MIDI to the track and set Song to **The notes**, and your keys choose them.
 
+**Nomos on audio.** Nomos writes notes, so it needs something after it that plays them. On an audio track that can be Yenisei Mouth: put Nomos before it, set Song to The notes and Drone to your recording's note, and Nomos's line is sung through the recording. To follow a recording's chords instead, use {{Clip > Convert to MIDI > Convert Harmony to MIDI}}, put Nomos on the new track and set **MIDI in** to Quantizer.
+
 ### Controls
 
 ```fx fx.yenisei
