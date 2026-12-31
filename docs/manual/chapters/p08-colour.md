@@ -1,6 +1,6 @@
 # Microphones and colour
 
-Two plug-ins that change what a sound is made of. Lapidary changes the microphone. Triple Point changes the temperature.
+Five plug-ins that change what a sound is made of. Lapidary changes the microphone. Triple Point changes the temperature. Then come three animals: Milnesium stops a sound and brings it back, Pallium turns it inside out, and Sepia hides it.
 
 ## Lapidary
 
@@ -257,3 +257,89 @@ body | Body | How much of the sound itself is heard
 - It delays the sound by 24 ms at 48 kHz. The app makes up for it, but you will hear it when you play through it live.
 
 <div data-fxpresets="fx.pallium"></div>
+
+## Sepia
+
+<div data-fx="fx.sepia"></div>
+
+A cuttlefish, as sound. Its skin holds a few million colour cells that open and close, and with them it takes on the sand and the weed it lies in, or stands out from them. Sepia does this to a track among other tracks. *Sepia* is the cuttlefish's Latin name, and the brown ink that is named after it.
+
+**First, tell it who the others are.** Sepia listens to them on its key input. In the bar at the bottom of the window, choose a track, or the bus the other tracks go to. The weed in the window grows as soon as it hears them. Without them Hide or Show does nothing. The wave, the ink and the Disruptive pattern need no others.
+
+**How it works.** With everything at rest, what leaves is exactly what came in.
+
+- **Hide or Show** is the main control, and nothing is done in its middle.
+- To the left it **hides**. At each pitch it draws in whatever stands higher than the others, until all of it lies under them. You no longer hear it by itself, only that the others are fuller.
+- To the right it **shows** itself. It gives up the places the others fill and grows where they are thin. It is as loud as it was: it has only moved to where it can be heard.
+- **Under** is how far under the others it lies when it hides. **Range** is the most it changes any pitch.
+- **Quickness** is over how long it listens to both. Fast follows each hit; slow follows the part.
+- When the others stop, it waits for a second and a half and then comes out.
+
+**The pattern.** Every camouflage a cuttlefish makes is one of three.
+
+| Pattern | In the animal | In the sound |
+|---|---|---|
+| Uniform | One even tone | One level for all of it. Hiding, it lies under the others as a whole. Showing, it goes up and down as they do |
+| Mottle | Patches, light and dark | In patches of pitch, as wide as **Cell size** |
+| Disruptive | Bold bars that break up its shape | Patches too, and the outline of each sound is broken: its beginning leans to one side and the rest of it to the other, and in the next patch the other way about. **Outline** is how far. On a mono track the two differ in level instead |
+
+**The wave.** Dark bands pass over a cuttlefish's back about once a second. **Wave** sends a dip in level through the pitches the same way: from low to high, from high to low, left against right, or out from the middle. It runs at its own rate or with the song, and the sound stays as loud on the whole.
+
+**The ink.** With **Ink** up, each hit leaves a dark copy of itself hanging where it was. Its high end goes first, and all of it is gone after **Ink time**. **Jet** is how far the sound itself darts to one side at that moment, left and right in turn, before it comes back.
+
+### The animal is the window
+
+The window is a cuttlefish in three dimensions, over sand under shallow water. Each group of controls has a line to its part, and you can take hold of the parts themselves.
+
+| Take hold of | and drag up or down for |
+|---|---|
+| The body | Hide or Show |
+| The fin along its side | Wave |
+| The eyes | Quickness |
+| The head | Cell size |
+| The arms | Range |
+| The funnel, under its head | Ink |
+| The weed | Under |
+
+Hold [[Cmd]] while you drag for fine steps. Double-click a part to put its control back. Drag the water to turn the animal, and double-click the water to turn it back.
+
+**Its skin is the sound.** The tail is the low end and the tips of the arms are the high end. Its left side is the left channel and its right side the right. Where Sepia turns a pitch down, the colour cells open and the skin goes dark. Where it lets one grow, they close and the skin is pale. So you see the wave pass over it as you hear it.
+
+- **The weed is the other tracks**, low pitches at the left and high ones at the right, each blade as tall as they are loud there. Gaps in the weed are the places they leave open.
+- **As it hides** it takes the colour of the sand, raises its skin in points, and more of the weed stands before it. Hidden well, you can hardly see it.
+- **As it shows itself** it wears stripes, spreads its arms and raises the upper two.
+- **Each hit** leaves the ink in the shape the animal had, while it darts away.
+- Its pupils are a W. They widen at a hit, and when it shows itself.
+
+With **Settings > Appearance > Motion** on Reduced it hangs still, and its skin still tells you what is done.
+
+### Controls
+
+```fx fx.sepia
+show | Hide or Show | -100: hidden under the others. 0: as it is. 100: in the places they leave open
+range | Range | The most any pitch is turned up or down, 0 to 36 dB
+under | Under | Hidden, how far under the others it lies, 0 to 30 dB
+quick | Quickness | Over how long it listens to itself and to the others, 5 ms to 2 s
+pattern | Pattern | Uniform, Mottle or Disruptive
+cell | Cell size | How wide a patch is, 0.15 to 4 octaves
+outline | Outline | Disruptive: how far the beginning of a sound and the rest of it are set apart
+wave | Wave | How dark the passing bands are
+waveRate | Wave rate | How many pass in a second, when they come at their own rate
+waveSync | The wave comes | At its own rate, every 1/4 or 1/2 note, or every 1, 2 or 4 bars
+way | The wave goes | From low to high, from high to low, left against right, or out from the middle
+ink | Ink | How much of itself each hit leaves hanging
+inkTime | Ink time | How long the ink takes to go, 0.15 to 20 s
+jet | Jet | How far the sound darts from its ink
+```
+
+### How to use it
+
+- **A pad that fills a mix and is never noticed:** put Sepia on the pad, the other tracks' bus on its key input, and turn it to Hides 80 %. Preset *Pad Behind Everything*.
+- **A voice that fights with guitars:** put it on the voice, the guitars on its key input, and turn it to Shows 70 %. Preset *Voice Through Guitars*.
+- **Bass and kick:** put it on the bass, the kick on its key input, Quickness near 35 ms. Preset *Bass Round the Kick*.
+- **Music under dialogue without turning it down:** preset *Music Round the Dialogue*.
+- **Width from one microphone:** Disruptive, with narrow cells. Preset *Wide From One Microphone*. Listen in mono too.
+- **Automate Hide or Show** from left to right as a part's turn comes.
+- It delays the sound by 48 ms at 48 kHz. The app makes up for it, but you will hear it when you play through it live.
+
+<div data-fxpresets="fx.sepia"></div>

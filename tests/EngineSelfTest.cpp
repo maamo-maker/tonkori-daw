@@ -692,6 +692,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MilnesiumTests.inc"              // Milnesium, a tardigrade: the sound that stops, is held, and comes back (group 275)
 #include "PalliumTests.inc"                // Pallium, a vampire squid: the sound turned inside out, and the lights it leaves (group 277)
 #include "MesonychTests.inc"               // Mesonych, a colossal squid: a sub bass played from the keys (group 278)
+#include "SepiaTests.inc"                  // Sepia, a cuttlefish: the sound hides behind the other tracks, or shows where they leave room (group 279)
 #include "../src/model/TakeAbsorber.h"
 #include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
 #include "TransportRulesTests.inc"       // where Play and Record start, Loop, Punch and count-in (group 228)
@@ -1486,6 +1487,12 @@ int main (int argc, char* argv[])
                 std::cout << "[278] Mesonych, a colossal squid: a sub bass whose bottom goes round the filter, its hooks, its two voices and its ladder; its window, the animal in three dimensions" << std::endl;
                 mesonychtest::tests();
                 mesonychwindowtest::tests();
+            }
+            if (all || only.contains ("279"))
+            {
+                std::cout << "[279] Sepia, a cuttlefish: it hides behind the other tracks or shows where they leave room, its three patterns, its wave, its ink; its window, the animal in three dimensions" << std::endl;
+                sepiatest::tests();
+                sepiawindowtest::tests();
             }
             if (all || only.contains ("200"))
             {
