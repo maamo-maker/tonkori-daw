@@ -232,6 +232,10 @@ namespace tonkori::notes
         };
 
         // each edited voice: made before, or made now, several at a time
+        // (what was found and is not on the list is not a note: its harmonics are given back to those it was heard in)
+        std::set<int> gone;
+        for (int i = 0; i < (int) v.found.notes.size(); ++i) gone.insert (i);
+        for (auto& n : notes) gone.erase (n.voice - 1);
         struct Want { int voice; std::vector<Note> parts; juce::uint64 mark; std::shared_ptr<const Stretch> change; };
         std::vector<Want> all;
         for (auto& [voice, parts] : editedVoices (notes))
@@ -239,6 +243,8 @@ namespace tonkori::notes
             juce::MemoryOutputStream s;
             s << from.getFullPathName() << "|" << juce::String (from.getSize()) << "|" << juce::String (from.getLastModificationTime().toMilliseconds()) << "|" << voicesVersion << "|" << renderVersion << "|" << (int) engine << "|" << voice;
             for (auto& n : parts) { const auto t = toState (n); for (int i = 0; i < t.getNumProperties(); ++i) if (const auto name = t.getPropertyName (i).toString(); name != "n") s << "|" << name << t[t.getPropertyName (i)].toString(); }
+            if (const auto own = (size_t) voice; own < v.found.notes.size())
+                for (int i : gone) if (auto &a = v.found.notes[(size_t) i], &b = v.found.notes[own]; a.firstFrame <= b.lastFrame() && a.lastFrame() >= b.firstFrame) s << "|not " << i;
             const auto mark = (juce::uint64) s.toString().hashCode64();
             all.push_back ({ voice, parts, mark, changes.get (mark) });
         }
@@ -255,7 +261,7 @@ namespace tonkori::notes
                 auto& w = all[make[k]];
                 auto c = std::make_shared<Stretch>();
                 juce::String wrong;
-                if (! changeOf (read, channels, length, v, w.voice, w.parts, engine, *c, keepOn, &wrong)) { const std::lock_guard<std::mutex> l (disk); if (! stopped.exchange (true)) why = wrong.isNotEmpty() ? wrong : from.getFileName() + " could not be read."; return; }
+                if (! changeOf (read, channels, length, v, w.voice, w.parts, engine, *c, keepOn, &wrong, gone)) { const std::lock_guard<std::mutex> l (disk); if (! stopped.exchange (true)) why = wrong.isNotEmpty() ? wrong : from.getFileName() + " could not be read."; return; }
                 w.change = c;
                 changes.put (w.mark, c);
                 ++done;
@@ -311,11 +317,20 @@ namespace tonkori::notes
         return part.moveFileTo (to) ? juce::String() : cannot();
     }
 
+    /** A list's notes, as they are of what is found now: those of every voice may have been written down from another finding (`voicesIn`), whose
+        numbers are not these. `lost`: how many edited voices are not found any more. */
+    inline std::vector<Note> notesFor (const juce::ValueTree& list, const Found* what, int* lost = nullptr)
+    {
+        if (lost != nullptr) *lost = 0;
+        auto notes = notesIn (list);
+        return what != nullptr && what->chords != nullptr && ofOtherVoices (list) ? carried (notes, *what->chords, lost) : notes;
+    }
+
     /** The file for a list of notes, whatever they are of. */
     inline juce::String makeFileFor (const juce::File& from, const Found& what, const juce::ValueTree& list, const MadeFile* last, const juce::File& to, juce::AudioFormatManager& fm,
                                      const std::function<bool (double)>& go, MadeFile& made, Changes& changes)
     {
-        if (kindIn (list) == Kind::every && what.chords != nullptr) return makeVoicesFile (from, *what.chords, notesIn (list), last, to, fm, go, made, changes, engineIn (list));
+        if (kindIn (list) == Kind::every && what.chords != nullptr) return makeVoicesFile (from, *what.chords, notesFor (list, &what), last, to, fm, go, made, changes, engineIn (list));
         return makeFile (from, what.all.analysis, notesIn (list), last, to, fm, go, made, engineIn (list));
     }
 }

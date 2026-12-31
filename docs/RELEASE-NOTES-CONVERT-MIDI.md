@@ -36,6 +36,15 @@ The owner, 30 Dec: "The convert to harmony rarely produces anything noteworthy. 
 | **Melody** out of a band | On a mix, the notes of the voice or instrument in front. It decides by itself whether a clip is one voice or many | 270 |
 | **Melody** of one voice | A slide between two notes is two notes, not four. A note sung again on the same pitch is a new note. A singer's own tuning is followed | 270, 23 |
 
+**Every Voice**, in the notes under a clip, finds its notes the same way. On 36 pieces of 20 seconds, chords and tunes on twelve sampled instruments it had never heard, with the four recordings in tests/midi:
+
+| | Before | Now |
+| --- | --- | --- |
+| Notes found, of 3,543 | 1,157 (33%) | **2,759 (78%)** |
+| Notes too many | 429 | 359 |
+
+What it adds that is not there is nearly always the octave over a note that is: about one in twenty of what it finds. A right-click, **It Was Sung > Not a Note**, takes such a note out, and its harmonics go back to the note under it. A stricter rule was tried, and lost more right notes than wrong ones.
+
 It listens with two small networks made for Tonkori, 0.8 MB inside the app. Nothing is downloaded, nothing leaves the Mac, and it works with Unplugged on. Separate Stems' MIDI and Tonkori Notes' every-voice mode use the same ones.
 
 ## Fixed
@@ -44,6 +53,9 @@ It listens with two small networks made for Tonkori, 0.8 MB inside the app. Noth
 | --- | --- | --- |
 | A bare synth's tone | On a plain bass tone, one of its harmonics could be written as a second note. A note that stands no higher than the harmonics around it now has to be surer | 270, 261 |
 | Fast drum rolls | A stroke could end just after the next one on the same drum began, and in MIDI that cuts the next one short. Each key is now let go before it is struck again, in Harmony and Melody too | 270 |
+| Edits of Every Voice from before | A clip's edited notes named their voice by its number, and the new finder numbers them otherwise: an edit would have gone to another note. Each is carried to the note at its pitch and time. The clip plays as it did until you change a note again, and an edit whose note is not found any more is told | 268 |
+| Not a Note, in Every Voice | A false octave taken off the list still kept its harmonics: when the note under it was moved, half of its sound stayed where it was (12 dB down, now 50) | 268 |
+| More than six notes at once | Every Voice kept the six hardest struck of a chord. It keeps all of them | 268 |
 | Progress while converting | It went by how much had been read, so it could stand at the end while the work went on. It now goes by the work | 270 |
 
 ## How it was measured

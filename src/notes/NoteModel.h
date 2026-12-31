@@ -12,7 +12,7 @@
     has a number of its own that stays with it, so what is selected stays selected, and a command can name it. */
 namespace tonkori::notes
 {
-    inline const juce::Identifier noteType ("NOTE"), rootProp ("root"), scaleProp ("scale"), versionProp ("version"), engineProp ("engine"), kindProp ("kind");
+    inline const juce::Identifier noteType ("NOTE"), rootProp ("root"), scaleProp ("scale"), versionProp ("version"), engineProp ("engine"), kindProp ("kind"), voicesProp ("voices");
 
     constexpr int renderVersion = 1;                   // of how edits are made: files that were made another way are made again
 
@@ -107,6 +107,11 @@ namespace tonkori::notes
     enum class Kind { one, every };
     inline Kind kindIn (const juce::ValueTree& list) { return (int) list.getProperty (kindProp, 0) == 1 ? Kind::every : Kind::one; }
 
+    /** Which finding of the voices a list's notes were written down from (`voicesVersion`; the first did not say). A note of every voice names its
+        voice by its number, and another finding numbers them otherwise: see `notesFor`. */
+    inline int voicesIn (const juce::ValueTree& list) { return (int) list.getProperty (voicesProp, 1); }
+    inline bool ofOtherVoices (const juce::ValueTree& list) { return kindIn (list) == Kind::every && voicesIn (list) != voicesVersion; }
+
     inline Engine engineIn (const juce::ValueTree& list) { return (int) list.getProperty (engineProp, 0) == 1 ? Engine::voice : Engine::stretcher; }
 
     inline bool anyEdited (const std::vector<Note>& notes) { return std::any_of (notes.begin(), notes.end(), [] (const Note& n) { return n.edited() || n.copy; }); }
@@ -124,7 +129,7 @@ namespace tonkori::notes
     inline juce::String markOf (const juce::ValueTree& list)
     {
         juce::MemoryOutputStream s;
-        s << detectorVersion << "|" << renderVersion << (engineIn (list) == Engine::voice ? "|voice 1" : "") << (kindIn (list) == Kind::every ? "|every " + juce::String (voicesVersion) : juce::String());
+        s << detectorVersion << "|" << renderVersion << (engineIn (list) == Engine::voice ? "|voice 1" : "") << (kindIn (list) == Kind::every ? "|every " + juce::String (voicesIn (list)) : juce::String());
         for (auto& n : notesIn (list))
         {
             const auto t = toState (n);

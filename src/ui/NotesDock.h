@@ -314,7 +314,7 @@ namespace tonkori::ui
         bool apply (const juce::String& name, const std::function<void (std::vector<notes::Note>&)>& change)
         {
             auto* c = clip();
-            if (c == nullptr || (found == nullptr && ! notes::listOf (*c, layer).isValid())) return false;
+            if (c == nullptr || ! known (*c)) return false;
             auto now = list;
             change (now);
             auto& um = c->edit.getUndoManager();
@@ -918,6 +918,7 @@ namespace tonkori::ui
         bool fitted = false, moved = false, dirty = false;
         float lastHead = -1;
         juce::String trouble;
+        juce::File saidLost;                                 // the recording whose lost edits were told
 
         std::thread looker;
         std::atomic<bool> stopIt { false };
@@ -1472,7 +1473,7 @@ namespace tonkori::ui
         {
             auto* c = clip();
             const int now = engine.getSelectedId() == 2 ? 1 : 0;
-            if (c == nullptr || (found == nullptr && ! notes::listOf (*c, layer).isValid()) || (int) notes::listOf (*c, layer).getProperty (notes::engineProp, 0) == now) return;
+            if (c == nullptr || ! known (*c) || (int) notes::listOf (*c, layer).getProperty (notes::engineProp, 0) == now) return;
             auto& um = c->edit.getUndoManager();
             um.beginNewTransaction ("How Notes Are Moved");
             notes::setNotes (*c, list, &um, &scale, layer);
@@ -1520,7 +1521,17 @@ namespace tonkori::ui
         static std::map<juce::String, notes::Kind>& kindOf() { static std::map<juce::String, notes::Kind> m; return m; }
         void keepKind (te::AudioClipBase& c, juce::UndoManager& um)
         {
-            if (auto l = notes::listOf (c, layer); l.isValid() && notes::kindIn (l) != ofKind) l.setProperty (notes::kindProp, ofKind == notes::Kind::every ? 1 : 0, &um);
+            auto l = notes::listOf (c, layer);
+            if (! l.isValid()) return;
+            if (notes::kindIn (l) != ofKind) l.setProperty (notes::kindProp, ofKind == notes::Kind::every ? 1 : 0, &um);
+            if (notes::ofOtherVoices (l)) l.setProperty (notes::voicesProp, notes::voicesVersion, &um);       // (they were carried over when they were shown: refresh)
+        }
+        /** Whether its notes can be changed: they are found, or written down in the clip. Those of every voice that were written down from another
+            finding are first carried over to what is found now. */
+        bool known (te::AudioClipBase& c) const
+        {
+            const auto l = notes::listOf (c, layer);
+            return found != nullptr || (l.isValid() && ! notes::ofOtherVoices (l));
         }
         /** The clip's list says; or what was chosen before; or, of a layer, what it is of. */
         notes::Kind kindFor (te::AudioClipBase& c, const juce::File& f) const
@@ -1604,7 +1615,11 @@ namespace tonkori::ui
             }
             const auto l = notes::listOf (*c, layer);
             const bool has = l.isValid() && tonkori::spectral::isCurrent (*c);
-            list = has ? notes::notesIn (l) : found != nullptr ? found->notes : std::vector<notes::Note>();
+            int lost = 0;
+            list = has ? notes::notesFor (l, found.get(), &lost) : found != nullptr ? found->notes : std::vector<notes::Note>();
+            if (lost > 0 && saidLost != f && hooks.say)
+                hooks.say (juce::String (lost) + (lost == 1 ? " edited note of this clip is" : " edited notes of this clip are") + " not among those Tonkori finds now. The clip plays as it did until you change a note");
+            if (lost > 0) saidLost = f;
             if (has) scale = notes::scaleIn (l);
             else if (found != nullptr && found->key.root >= 0) { scale.root = found->key.root; scale.type = found->key.minor ? 2 : 1; }
             root.setSelectedId (scale.root + 1, juce::dontSendNotification);
