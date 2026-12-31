@@ -37,6 +37,7 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | PALLIUM | Pallium | fx.pallium | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | SEPIA | Sepia | fx.sepia | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | POMPILIUS | Pompilius | fx.pompilius | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| ELEDONE | Eledone | fx.eledone | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | MESONYCH | Mesonych | inst.mesonych | 9 | To be searched in the Trademarks Database, then filed at first sale |
 
 The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
@@ -165,6 +166,16 @@ Chosen by the owner on 30 Dec 2026, before it entered code.
 
 From Nautilus pompilius, the chambered nautilus. Numa Pompilius was a king of Rome. It does not say what the product does.
 The words inside it (Ratio, Chambers, Ring, Pearl, Liquid, Tube, Depth, Hood, Crush, Grow) are plain words and are not filed.
+
+## Eledone's name
+
+Chosen by the owner on 30 Dec 2026, before it entered code.
+- **The plug-in market** (a web search on 31 Dec 2026): no audio product called Eledone.
+- **Canadian Trademarks Database**: not searched yet, for the reason under Squilla. Search the name there (classes 9, 15, 41
+  and 42) before it is sold or filed.
+
+A genus of octopus; Eledone cirrhosa is the curled octopus. It does not say what the product does. The words inside it (Arm,
+Reach, Will, Stirs, Touch, Cords, Grip, Hold, Morsel) are plain words and are not filed.
 
 ## Plain names
 

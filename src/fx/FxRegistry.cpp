@@ -60,6 +60,7 @@ namespace tonkori::fx
             { palliumInfo(),        makePallium },
             { sepiaInfo(),          makeSepia },
             { pompiliusInfo(),      makePompilius },
+            { eledoneInfo(),        makeEledone },
             { quintileInfo(),       makeQuintile },           // Miniatures stage 2: the instruments
             { nodalineInfo(),       makeNodaline },
             { drumlinInfo(),        makeDrumlin },

@@ -1,6 +1,6 @@
 # Microphones and colour
 
-Six plug-ins that change what a sound is made of. Lapidary changes the microphone. Triple Point changes the temperature. Then come four animals: Milnesium stops a sound and brings it back, Pallium turns it inside out, Sepia hides it, and Pompilius gives it a room to live in.
+Seven plug-ins that change what a sound is made of. Lapidary changes the microphone. Triple Point changes the temperature. Then come five animals: Milnesium stops a sound and brings it back, Pallium turns it inside out, Sepia hides it, Pompilius gives it a room to live in, and Eledone shares it out among eight arms.
 
 ## Lapidary
 
@@ -428,3 +428,112 @@ body | Body | How loud the sound itself is
 - It adds no delay, so you can play through it live.
 
 <div data-fxpresets="fx.pompilius"></div>
+
+## Eledone
+
+<div data-fx="fx.eledone"></div>
+
+An octopus, as sound. Its arms hold four times as many nerve cells as its brain, and each can act by itself. Eledone takes a sound apart into eight, gives each arm a share, and lets the arms do as they like with it, as much as you allow. *Eledone* is the genus of the curled octopus, which has one row of suckers on each arm and curls the tips when it rests.
+
+**How it works.** With every arm in the middle and nothing asked, what leaves is exactly what came in.
+
+- **Shared out by pitch:** each arm has a band. Arm 1 has the lowest, up to **Arm 1 up to**. Arm 8 has the highest, from **Arm 8 from**. The six between are of one width. Together they are the sound again.
+- **Shared out by hit:** each hit goes to the next arm, and to that arm alone. The next is the third one round: 1, 4, 7, 2, 5, 8, 3, 6.
+- **Each arm** has a **Level**, a **Place**, a **Pitch** and a **Delay** of its own. Take hold of an arm, and its four knobs come up at the lower right.
+- **Reach** is how far the arms go from where the sound lies. At 0 % they are all drawn in, and you hear the sound as it came. Automate it to open them.
+
+**The will.** **Will** is how much the arms do unasked, **Stirs** how many times a second, and the menu beside them what they move: their places, their levels too, or their pitches too. As in the animal, most stirrings begin at the centre, and about a quarter of those go out into the arms beside.
+
+**The touch.** A touch on one arm of an octopus runs through a ring of nerves to the others. With **Touch** up, a hit in one arm sets off the others, and each lets its share of its last hit be heard again. At 50 % it reaches them as often as was measured in the animal: the next arm 80 times in 100, the one after 33, the third 13. At 100 % it reaches them all. **From arm to arm** is how long it takes. In the animal that is 24 ms. Here it can be half a second, or a part of the beat.
+
+**The cords.** Some nerves of an octopus pass by two arms and join the third. With **Cords** up, a hit or a stirring in one arm moves the third one round, that one moves the third from it, and so on through all eight.
+
+**The grip.** With **Grip** up, an arm now and then catches a hit and holds it. It goes round and round for as long as **Hold** says, a little softer each time, while the other arms go on. **Morsel** is how much of the hit it holds, or the menu beside it gives it as a part of the beat. Morsel is also how much an arm says again when it is touched.
+
+### The animal is the window
+
+The window is a curled octopus in three dimensions, on the sea bed in the evening, with its arms spread before it and a shell beside it. Each group of controls has a line to its part, and you can take hold of the parts themselves.
+
+| Take hold of | and drag |
+|---|---|
+| An arm | across to place its share, and up or down for its level |
+| The body | up for more Reach |
+| The eyes | up for more Will |
+| The web between the arms | up for more Touch |
+| The funnel, at the side of its neck | up for a slower touch |
+| The shell | up for more Grip |
+
+**Click an arm to touch it.** It says its last hit again, and the touch runs on, even when Touch is at 0 %. Nothing is set by a click.
+
+Hold [[Cmd]] while you drag for fine steps. Double-click a part to put it back. Drag the water to turn the animal, and double-click the water to turn it back.
+
+- **Each arm holds its share as a light,** as bright as the share sounds. Its colour is the app's colour for that pitch, from blue for the lowest to white for air. By hit, each arm has one of the eight colours.
+- **The arm points to where you placed its share,** and lifts its tip higher the louder you hold it.
+- **The light hangs where the share sounds just now.** When an arm stirs by itself, its light swings away on a thread and comes back.
+- **A touch runs over its skin:** in along the arm that was hit, through the middle, and out along each arm it reaches.
+- **What an arm holds in its grip** goes round its light.
+
+With **Settings > Appearance > Motion** on Reduced it sits still, and the lights still show what each arm does.
+
+### Controls
+
+```fx fx.eledone
+share | Shared out | By pitch: each arm has a band. By hit: each hit goes to another arm
+low | Arm 1 up to | The top of the lowest arm's band, 40 to 800 Hz
+high | Arm 8 from | The bottom of the highest arm's band, 1.5 to 16 kHz
+reach | Reach | How far the arms go from where the sound lies
+will | Will | How much the arms do unasked
+stirs | Stirs | How many times a second one of them stirs, 0.05 to 20
+moves | The will moves | Their places, their levels too, or their pitches too
+touch | Touch | How far a hit in one arm runs on to the others
+run | From arm to arm | How long the touch takes from one arm to the next, 4 to 500 ms
+runs | The touch runs | In its own time, or by 1/32, 1/16 or 1/8 of a note
+cords | Cords | How much each arm moves the third one round
+grip | Grip | How often an arm catches a hit and holds it
+hold | Hold | How long it holds it, 0.05 to 20 s
+morsel | Morsel | How much of a hit an arm holds, or says again, 12 to 500 ms
+bite | A morsel is | Its own length, or 1/32, 1/16, 1/8 or 1/4 of a note
+a1lev | Arm 1 Level | How loud it holds its share, -60 (off) to 12 dB
+a1pan | Arm 1 Place | Where, from the far left to the far right
+a1pit | Arm 1 Pitch | Its share's own pitch, an octave down to an octave up
+a1del | Arm 1 Delay | How late it lets its share be heard, 0 to 1,000 ms
+a2lev | Arm 2 Level | How loud it holds its share, -60 (off) to 12 dB
+a2pan | Arm 2 Place | Where, from the far left to the far right
+a2pit | Arm 2 Pitch | Its share's own pitch, an octave down to an octave up
+a2del | Arm 2 Delay | How late it lets its share be heard, 0 to 1,000 ms
+a3lev | Arm 3 Level | How loud it holds its share, -60 (off) to 12 dB
+a3pan | Arm 3 Place | Where, from the far left to the far right
+a3pit | Arm 3 Pitch | Its share's own pitch, an octave down to an octave up
+a3del | Arm 3 Delay | How late it lets its share be heard, 0 to 1,000 ms
+a4lev | Arm 4 Level | How loud it holds its share, -60 (off) to 12 dB
+a4pan | Arm 4 Place | Where, from the far left to the far right
+a4pit | Arm 4 Pitch | Its share's own pitch, an octave down to an octave up
+a4del | Arm 4 Delay | How late it lets its share be heard, 0 to 1,000 ms
+a5lev | Arm 5 Level | How loud it holds its share, -60 (off) to 12 dB
+a5pan | Arm 5 Place | Where, from the far left to the far right
+a5pit | Arm 5 Pitch | Its share's own pitch, an octave down to an octave up
+a5del | Arm 5 Delay | How late it lets its share be heard, 0 to 1,000 ms
+a6lev | Arm 6 Level | How loud it holds its share, -60 (off) to 12 dB
+a6pan | Arm 6 Place | Where, from the far left to the far right
+a6pit | Arm 6 Pitch | Its share's own pitch, an octave down to an octave up
+a6del | Arm 6 Delay | How late it lets its share be heard, 0 to 1,000 ms
+a7lev | Arm 7 Level | How loud it holds its share, -60 (off) to 12 dB
+a7pan | Arm 7 Place | Where, from the far left to the far right
+a7pit | Arm 7 Pitch | Its share's own pitch, an octave down to an octave up
+a7del | Arm 7 Delay | How late it lets its share be heard, 0 to 1,000 ms
+a8lev | Arm 8 Level | How loud it holds its share, -60 (off) to 12 dB
+a8pan | Arm 8 Place | Where, from the far left to the far right
+a8pit | Arm 8 Pitch | Its share's own pitch, an octave down to an octave up
+a8del | Arm 8 Delay | How late it lets its share be heard, 0 to 1,000 ms
+```
+
+### How to use it
+
+- **A loop that repeats too well:** preset *Loop Comes Alive*. Turn Will down for a loop that has to stay in its place.
+- **Width that leaves the low end alone:** keep arms 1 to 3 in the middle and spread the rest. Preset *Bass Stays Put*.
+- **A drum fill from one bar of drums:** By hit, Touch near 80 %, by 1/32. Preset *Fill Runs Round*.
+- **Music under speech:** lower arms 4 to 6. Preset *Room for a Voice*.
+- **Automate Reach** from 0 to 100 % where a part should open out.
+- It adds no delay of its own, so you can play through it live. Only an arm whose Pitch is moved reads a little behind, by 12 to 75 ms, the most in the low bands.
+
+<div data-fxpresets="fx.eledone"></div>

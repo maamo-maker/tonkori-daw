@@ -63,6 +63,8 @@ namespace tonkori::fx::creature
         virtual const char* controlFor (Part) const = 0;
         /** 1: dragged up, its control goes up; -1 where down is more (an animal pulled down to go deeper). */
         virtual float sense (Part) const { return 1.0f; }
+        /** For a part that is moved two ways at once: the parameter that goes across, or nullptr. */
+        virtual const char* acrossFor (Part) const { return nullptr; }
 
         //==============================================================================
         /** Whether what is shown is the finished picture: the fine kind of everything. */
@@ -153,14 +155,23 @@ namespace tonkori::fx::creature
             if (e.originalComponent != this) return;
             held = partAt (e.position); hover (held); turnFrom = { turnYaw, turnPitch }; heldParam = nullptr; touched (held);
             if (auto* id = controlFor (held)) if (auto* p = proc.apvts.getParameter (id)) { heldParam = p; from = p->getValue(); dragged = 0.0f; p->beginChangeGesture(); }
-            lastY = e.position.y;
+            heldAcross = nullptr; if (auto* id = acrossFor (held)) if (auto* p = proc.apvts.getParameter (id)) { heldAcross = p; fromAcross = p->getValue(); acrossed = 0.0f; p->beginChangeGesture(); }
+            lastY = e.position.y; lastX = e.position.x; gone = {}; still = true;
         }
         void mouseDrag (const juce::MouseEvent& e) override
         {
             if (e.originalComponent != this) return;
+            if (e.getDistanceFromDragStart() > 3) still = false;
             if (heldParam != nullptr)
             {
-                dragged += sense (held) * (lastY - e.position.y) / (e.mods.isCommandDown() || e.mods.isCtrlDown() ? 1500.0f : 220.0f); lastY = e.position.y;
+                const bool fine = e.mods.isCommandDown() || e.mods.isCtrlDown(); float dy = lastY - e.position.y;
+                if (heldAcross != nullptr)
+                {
+                    // (moved two ways at once, neither goes by a hand that only shakes: the first few points of each are not counted)
+                    auto past = [] (float v) { return v > 5.0f ? v - 5.0f : (v < -5.0f ? v + 5.0f : 0.0f); }; const float dx = e.position.x - lastX, x = past (gone.x), y = past (gone.y); gone += juce::Point<float> (dx, dy); dy = past (gone.y) - y;
+                    acrossed += (past (gone.x) - x) / (fine ? 3200.0f : 520.0f); lastX = e.position.x; heldAcross->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, fromAcross + acrossed));
+                }
+                dragged += sense (held) * dy / (fine ? 1500.0f : 220.0f); lastY = e.position.y;
                 heldParam->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, from + dragged));
                 return;
             }
@@ -170,12 +181,14 @@ namespace tonkori::fx::creature
         {
             if (e.originalComponent != this) return;
             if (heldParam != nullptr) heldParam->endChangeGesture();
-            heldParam = nullptr; held = Part::none;
+            if (heldAcross != nullptr) heldAcross->endChangeGesture();
+            const auto let = held; heldParam = heldAcross = nullptr; held = Part::none; if (still && let != Part::none) tapped (let);
         }
         void mouseDoubleClick (const juce::MouseEvent& e) override
         {
             if (e.originalComponent != this) return;
-            if (auto* id = controlFor (partAt (e.position))) set (id, [] (juce::RangedAudioParameter& p) { return p.getDefaultValue(); }); else goHome = true;
+            const auto part = partAt (e.position); auto back = [] (juce::RangedAudioParameter& p) { return p.getDefaultValue(); };
+            if (auto* id = controlFor (part)) { set (id, back); if (auto* other = acrossFor (part)) set (other, back); } else goHome = true;
         }
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         {
@@ -217,6 +230,8 @@ namespace tonkori::fx::creature
         virtual float crossing (int /*tie*/, Part) const { return 6.0f; }
         virtual bool alike (Part a, Part b) const { return a == b; }
         virtual void touched (Part) {}
+        /** A part that was pressed and let go of without being moved. */
+        virtual void tapped (Part) {}
         /** A part that is laid over the picture and not in it, if it is there. */
         virtual Part onTop (const Frame&, juce::Point<float>) const { return Part::none; }
         virtual juce::Colour lampColour() const { return juce::Colour (0xff78d7ff); }
@@ -288,7 +303,7 @@ namespace tonkori::fx::creature
         Look lookAsked; View viewAsked; juce::Point<int> sizeAsked; bool turningAsked = false; float scaleAsked = 0.0f; double poseSince = 0.0, lastTick = 0.0;
         juce::Image glow; std::array<int, 12> glowFor {}; int glowOf = 0; bool glowLight = false;
         bool moving = false, goHome = false; int settle = 0;
-        juce::RangedAudioParameter* heldParam = nullptr; juce::Point<float> turnFrom; float from = 0.0f, dragged = 0.0f, lastY = 0.0f;
+        juce::RangedAudioParameter *heldParam = nullptr, *heldAcross = nullptr; juce::Point<float> turnFrom, gone; float from = 0.0f, dragged = 0.0f, lastY = 0.0f, fromAcross = 0.0f, acrossed = 0.0f, lastX = 0.0f; bool still = true;
 
         //==============================================================================
         /** Tells the thread what is wanted now. */
@@ -539,7 +554,7 @@ namespace tonkori::fx::creature
         juce::Component* press (const char* id, const char* text, const char* tip) { auto* b = switches.add (new Toggle (proc, id, text)); b->setTooltip (tip); addAndMakeVisible (b); return b; }
         void hint (typename TheStage::Part part)
         {
-            juce::String t = resting; if (auto* id = stage.controlFor (part)) if (auto* p = proc.apvts.getParameter (id)) t = (stage.sense (part) < 0.0f ? "Drag down for more: " : "Drag up or down: ") + p->getName (40);
+            juce::String t = resting; if (auto* id = stage.controlFor (part)) if (auto* p = proc.apvts.getParameter (id)) { t = (stage.sense (part) < 0.0f ? "Drag down for more: " : "Drag up or down: ") + p->getName (40); if (auto* other = stage.acrossFor (part)) if (auto* q = proc.apvts.getParameter (other)) t << ", or across: " << q->getName (40).fromLastOccurrenceOf (" ", false, false); }
             help.setText (t, juce::dontSendNotification);
         }
 

@@ -8,6 +8,7 @@ namespace tonkori::fx::milnesium { struct State; }
 namespace tonkori::fx::pallium { struct State; }
 namespace tonkori::fx::sepia { struct State; }
 namespace tonkori::fx::pompilius { struct State; }
+namespace tonkori::fx::eledone { struct State; }
 namespace tonkori::fx::mesonych { struct State; }
 
 namespace tonkori::fx
@@ -72,6 +73,10 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makePompilius();      Info pompiliusInfo();   // a nautilus: a room of chambers that grow by one ratio
     /** What Pompilius is doing now (false: not a Pompilius). For the self-test. */
     bool pompiliusStateForTest (Processor&, pompilius::State&);
+    std::unique_ptr<Processor> makeEledone();        Info eledoneInfo();     // an octopus: a sound shared out among eight arms, each with a will of its own
+    /** What Eledone is doing now, and a touch on one of its arms (false: not an Eledone). For the self-test. */
+    bool eledoneStateForTest (Processor&, eledone::State&);
+    bool eledonePokeForTest (Processor&, int arm);
     std::unique_ptr<Processor> makeDeEsser();        Info deEsserInfo();
     std::unique_ptr<Processor> makeDynamicEq();      Info dynamicEqInfo();
 

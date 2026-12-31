@@ -694,6 +694,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MesonychTests.inc"               // Mesonych, a colossal squid: a sub bass played from the keys (group 278)
 #include "SepiaTests.inc"                  // Sepia, a cuttlefish: the sound hides behind the other tracks, or shows where they leave room (group 279)
 #include "PompiliusTests.inc"              // Pompilius, a nautilus: a room of chambers that grow by one ratio, and that gives way (group 280)
+#include "EledoneTests.inc"                // Eledone, an octopus: a sound shared out among eight arms, each with a will of its own (group 281)
 #include "../src/model/TakeAbsorber.h"
 #include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
 #include "TransportRulesTests.inc"       // where Play and Record start, Loop, Punch and count-in (group 228)
@@ -1500,6 +1501,12 @@ int main (int argc, char* argv[])
                 std::cout << "[280] Pompilius, a nautilus: its chambers, each longer than the last by one ratio, its liquid, its depth, and how it gives way; its window, the animal in three dimensions" << std::endl;
                 pompiliustest::tests();
                 pompiliuswindowtest::tests();
+            }
+            if (all || only.contains ("281"))
+            {
+                std::cout << "[281] Eledone, an octopus: its eight shares by pitch or by hit, each arm's own place, pitch and delay, the touch, the cords, the will and the grip; its window, the animal in three dimensions" << std::endl;
+                eledonetest::tests();
+                eledonewindowtest::tests();
             }
             if (all || only.contains ("200"))
             {
