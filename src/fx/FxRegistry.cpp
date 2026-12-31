@@ -20,6 +20,7 @@ namespace tonkori::fx
             { valveInfo(),         makeValve },
             { optoInfo(),          makeOpto },
             { transientShaperInfo(), makeTransientShaper },
+            { squillaInfo(),        makeSquilla },
             { deEsserInfo(),       makeDeEsser },
             { channelStripInfo(),  makeChannelStrip },
             { deskInfo(),          makeDesk },
