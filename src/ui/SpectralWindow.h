@@ -697,7 +697,7 @@ namespace tonkori::ui
                 const auto a = placeOf (l.front().first, l.front().second), b = placeOf (l.back().first, l.back().second);
                 if (std::abs (b.x - a.x) < 24.0f) continue;
                 g.setFont (mono (10.5f));
-                const juce::Rectangle<float> place (juce::jmax (c.getX(), juce::jmin (a.x, b.x)) + 1.0f, (flipped ? b.y : a.y) - 15.0f, juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), sung[i].name) + 5.0f, 12.0f);
+                const juce::Rectangle<float> place (juce::jmax (c.getX(), juce::jmin (a.x, b.x)) + 1.0f, (flipped ? b.y : a.y) + 4.0f, juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), sung[i].name) + 5.0f, 12.0f);
                 g.setColour (colours::lane.withAlpha (0.7f)); g.fillRoundedRectangle (place, 2.0f);
                 g.setColour (ink); g.drawText (sung[i].name, place, juce::Justification::centred, false);
             }

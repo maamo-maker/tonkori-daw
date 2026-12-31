@@ -207,13 +207,14 @@
             if (p == nullptr) return juce::String ("the Spectral Editor is not open");
             if (p->notesShown().empty()) { p->showNotes (true); return juce::String ("the notes are not there yet"); }
             const auto chosen = p->chosenRegion();
-            const bool right = p->notesShown().size() == 6 && chosen.isValid() && tonkori::spectral::fromState (chosen).at (2.5, tonkori::notes::midiToHz (64)) > 0.5;
+            const bool right = p->notesShown().size() == 6 && chosen.isValid() && tonkori::spectral::fromState (chosen).at (1.5, tonkori::notes::midiToHz (64)) > 0.5;           // (in the recording's time: the clip begins at 1 s)
+            if (! right) return juce::String ((int) p->notesShown().size()) + " notes, " + (chosen.isValid() ? "a region elsewhere" : "no region chosen");
             photograph (*p, "spectral-with-notes.png");
             p->showNotes (false);
             mc.spectralWindow->setVisible (false);
             invoke (Cmd::undo);
             mc.spectralKeeper->finish (15000);
-            return right ? juce::String() : juce::String ((int) p->notesShown().size()) + " notes, " + (chosen.isValid() ? "a region elsewhere" : "no region chosen");
+            return juce::String();
         }, 2500, 20000);
     SP ("Notes: the same key closes them, and the arrangement has its room again", [this] { invoke (Cmd::openPianoRoll); },
         [this]
