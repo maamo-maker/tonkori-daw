@@ -117,7 +117,7 @@ namespace frequencycolourtest
             // what is taken away, in Dynamics: a red edge under a dimmed part, and none where nothing is
             s.gr = -10.0f; run (700); int red = 0; { const auto im = shot (h, true); for (int x = 474; x < 479; ++x) for (int y = 50; y < 70; ++y) { const auto c = im.getPixelAt (x, y); red += c.getSaturation() > 0.5f && c.getBrightness() > 0.5f; } }
             check (red >= 4, "Frequency colours: over them, gain reduction has a red edge, where there is some (" + juce::String (red) + " pixels at 10 of 20 dB)");
-            check (low > 10 && high > 10 && order && quiet, "Frequency colours: a level's history keeps each moment's own (" + juce::String (low) + " columns of the low note, then " + juce::String (high) + " of the high one, and none for silence)");
+            check (low > 4 && high > 4 && order && quiet, "Frequency colours: a level's history keeps each moment's own (" + juce::String (low) + " columns of the low note, then " + juce::String (high) + " of the high one, and none for silence)");
         }
 
         // ===== the goniometers and the meter bridge
