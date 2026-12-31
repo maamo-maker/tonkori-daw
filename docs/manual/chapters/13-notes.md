@@ -45,6 +45,8 @@ The other tools do one thing each:
 
 **Stretcher** and **Voice**, at the right of the bar, choose what moves the notes of this clip to another pitch. The stretcher is the library that moved them before. **Voice** is Tonkori's own engine, 64-bit throughout, for one voice or one instrument at a time. It moves the harmonics of the voice and leaves its breath and its consonants where they are. Where it hears more than one voice, the stretcher does the work. Switch between them while you listen: it is one step of Undo.
 
+**One Voice** and **Every Voice**, beside them, say what the notes are of. One voice is a line that is sung, or played one note at a time. Choose **Every Voice** for chords, a piano part or a whole mix: each note of a chord is then a line of its own, and every tool above works on it. Drag the third of a chord a semitone down and the chord is minor; take one note later, longer or away; draw its pitch, or leave a copy. The other notes of the chord stay as they are, also where their harmonics lie on those of the note you move. What no note takes, the hammer or the pick, stays where it was. The two find notes of their own, so an edit of the one is not there in the other: the switch is one step of Undo.
+
 The Inspector shows the figures of the chosen notes. Type a pitch as a name, a name and cents (A3 +12) or a number.
 
 Every edit is a step of the session's own Undo, is saved with the session, and goes with the clip when you copy it, warp it or reverse it. The recording is never changed. What you have not edited plays bit for bit. An export waits until every edit is in.

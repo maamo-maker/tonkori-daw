@@ -21,16 +21,16 @@ namespace tonkori::notes
             std::vector<Period> periods;
         };
 
-        /** Null when there is no pitch in it. Up to 4 s to both sides of `around`. */
-        static std::shared_ptr<const Sound> of (const DiskAudio& a, const Analysis& an, const Note& n, double around)
+        /** Null when there is no pitch in it. Up to 4 s to both sides of `around`. `begins`: when in the recording that audio begins. */
+        static std::shared_ptr<const Sound> of (const DiskAudio& a, const Analysis& an, const Note& n, double around, double begins = 0)
         {
             auto s = std::make_shared<Sound>();
             s->rate = a.getRate();
             const double from = juce::jmax (0.0, n.start - 0.05, around - 4.0), to = juce::jmin (n.end + 0.05, around + 4.0);
-            const auto first = (juce::int64) (from * s->rate);
+            const auto first = juce::jmax ((juce::int64) 0, (juce::int64) ((from - begins) * s->rate));
             const int many = (int) juce::jmin (a.getNumSamples() - first, (juce::int64) ((to - from) * s->rate));
             if (many < 64) return {};
-            s->start = (double) first / s->rate;
+            s->start = begins + (double) first / s->rate;
             juce::AudioBuffer<float> all (a.getNumChannels(), many);
             if (! a.read (first, many, all)) return {};
             s->audio.setSize (juce::jmin (2, a.getNumChannels()), many);
@@ -39,7 +39,7 @@ namespace tonkori::notes
             for (int c = 0; c < s->audio.getNumChannels(); ++c) juce::FloatVectorOperations::add (x.data(), s->audio.getReadPointer (c), many);
 
             // from the middle of one period to the middle of the next: where it looks most like the one before
-            const auto pitchAt = [&] (int i) { const int f = an.frameAt (s->start + i / s->rate); return f >= n.firstFrame && f <= n.lastFrame && f < (int) an.frames.size() ? an.frames[(size_t) f].midi : 0.0f; };
+            const auto pitchAt = [&] (int i) { const int f = frameIn (an, n, s->start + i / s->rate); return f >= n.firstFrame && f <= n.lastFrame && f < (int) an.frames.size() ? an.frames[(size_t) f].midi : 0.0f; };
             const int step = juce::jmax (1, (int) (0.005 * s->rate));
             for (int i = 0; i < many;)
             {

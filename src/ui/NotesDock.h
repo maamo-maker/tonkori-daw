@@ -22,6 +22,9 @@
     for fades, the ring between two that touch for the way from one to the other. A note sounds while it is held, at the pitch it is
     dragged to (notes/NotePreview.h).
 
+    One Voice, or Every Voice: a line that is sung or played one note at a time, or a chord, a piano part, a mix, each note of it a line of its
+    own (notes/Voices.h). All the tools work on both.
+
     A clip that has layers (Clip > Layers) has the notes of each: a row of names at the top says whose are shown. They are edited in that layer
     alone, inside the mix; the notes of the others lie faintly behind them.
 
@@ -71,6 +74,11 @@ namespace tonkori::ui
             engine.setWantsKeyboardFocus (false);
             engine.onChange = [this] { engineChosen(); };
             addAndMakeVisible (engine);
+            kind.addItem ("One Voice", 1); kind.addItem ("Every Voice", 2);
+            kind.setTooltip ("What the notes are of. One voice: a line that is sung, or played one note at a time. Every voice: chords, a piano part, a mix");
+            kind.setWantsKeyboardFocus (false);
+            kind.onChange = [this] { setKind (kind.getSelectedId() == 2 ? notes::Kind::every : notes::Kind::one); };
+            addAndMakeVisible (kind);
             root.setTooltip ("The key the notes are pulled to. It begins as the key the take is in");
             for (auto* b : { &correct, &quantise, &follow, &large, &close }) { addAndMakeVisible (b); b->setWantsKeyboardFocus (false); }
             correct.setTooltip ("Pulls the chosen notes, or all of them, to the scale");
@@ -131,6 +139,27 @@ namespace tonkori::ui
             refresh();
             if (hooks.say && c != nullptr) hooks.say (layer < 0 ? "The notes of " + c->getName() : "The notes of its layer " + tonkori::layers::listOf (*c).getChild (layer)[tonkori::layers::nameProp].toString());
         }
+        /** One voice, or every voice of it. What was edited of the one is not there in the other: that is one step of Undo. */
+        notes::Kind kindShown() const { return ofKind; }
+        void setKind (notes::Kind k)
+        {
+            auto* c = clip();
+            if (c == nullptr || k == ofKind) return;
+            kindOf()[sourceOf (*c).getFullPathName()] = k;
+            if (auto l = notes::listOf (*c, layer); l.isValid())
+            {
+                const bool edits = notes::anyEdited (l);
+                auto& um = c->edit.getUndoManager();
+                um.beginNewTransaction (k == notes::Kind::every ? "Every Voice" : "One Voice");
+                l.getParent().removeChild (l, &um);
+                um.beginNewTransaction();
+                if (edits && hooks.say) hooks.say (juce::String (k == notes::Kind::every ? "Every voice" : "One voice") + ": the notes are other ones, as they were recorded. One Undo brings the edited ones back");
+            }
+            selection.clear(); drag.reset(); fitted = false; ++version_; quiet();
+            found = nullptr; list.clear(); at.clear(); lines.clear();
+            stopLooking(); trouble.clear();
+            refresh();
+        }
         void setEngine (bool voice) { engine.setSelectedId (voice ? 2 : 1, juce::sendNotificationSync); }
         void setTool (Tool t) { button (t)->setToggleState (true, juce::sendNotification); if (hooks.say) hooks.say (button (t)->getButtonText()); }
         void select (std::set<int> ids) { selection = std::move (ids); ++version_; repaint(); }
@@ -162,6 +191,7 @@ namespace tonkori::ui
             auto& um = c->edit.getUndoManager();
             um.beginNewTransaction (name);
             notes::setNotes (*c, now, &um, &scale, layer);
+            keepKind (*c, um);
             um.beginNewTransaction();
             refresh();
             return true;
@@ -434,13 +464,14 @@ namespace tonkori::ui
             close.setBounds (r.removeFromRight (56)); r.removeFromRight (4);
             large.setBounds (r.removeFromRight (56)); r.removeFromRight (4);
             follow.setBounds (r.removeFromRight (62)); r.removeFromRight (10);
-            const float narrow = juce::jlimit (0.6f, 1.0f, (float) (r.getWidth() - 420) / 540.0f);
+            const float narrow = juce::jlimit (0.6f, 1.0f, (float) (r.getWidth() - 530) / 540.0f);
             for (auto [b, w] : { std::pair<juce::TextButton*, int> { &pitch, 92 }, { &draw, 48 }, { &inside, 62 }, { &level, 50 }, { &cutter, 42 }, { &hear, 46 }, { &formant, 66 }, { &vibrato, 60 }, { &drift, 46 } }) { b->setBounds (r.removeFromLeft (juce::roundToInt (narrow * (float) w))); r.removeFromLeft (2); }
             r.removeFromLeft (10);
             root.setBounds (r.removeFromLeft (58)); r.removeFromLeft (4);
             type.setBounds (r.removeFromLeft (juce::jmin (134, juce::jmax (80, r.getWidth() - 220)))); r.removeFromLeft (10);
             correct.setBounds (r.removeFromLeft (108)); r.removeFromLeft (4);
             quantise.setBounds (r.removeFromLeft (84)); r.removeFromLeft (10);
+            kind.setBounds (r.getWidth() > 90 ? r.removeFromLeft (juce::jmin (106, r.getWidth())) : juce::Rectangle<int>()); r.removeFromLeft (4);
             engine.setBounds (r.getWidth() > 90 ? r.removeFromLeft (juce::jmin (104, r.getWidth())) : juce::Rectangle<int>());
             auto row = getLocalBounds().withTrimmedTop (barHeight()).withHeight (chipsHeight()).withTrimmedLeft (keysWidth).reduced (0, 2);
             const int each = chips.isEmpty() ? 0 : juce::jlimit (44, 96, (row.getWidth() - 8) / chips.size() - 3);
@@ -700,13 +731,14 @@ namespace tonkori::ui
     private:
         Hooks hooks;
         juce::TextButton pitch { "Pitch & Time" }, drift { "Drift" }, vibrato { "Vibrato" }, formant { "Formant" }, level { "Level" }, draw { "Draw" }, inside { "Handles" }, cutter { "Cut" }, hear { "Hear" }, correct { "Correct Pitch..." }, quantise { "Quantise" }, follow { "Follow" }, large { "Larger" }, close { "Close" };
-        juce::ComboBox root, type, engine;
+        juce::ComboBox root, type, engine, kind;
         static constexpr int keysWidth = 54, rulerHeight = 20;
         static int barHeight() { return 36; }
         static constexpr int toolCount = 9;
         juce::TextButton* button (Tool t) { juce::TextButton* all_[] { &pitch, &drift, &vibrato, &formant, &level, &draw, &inside, &cutter, &hear }; return all_[(int) t]; }
 
         te::EditItemID shown;
+        notes::Kind ofKind = notes::Kind::one;                                                   // one voice, or every voice
         int layer = -1;                                                                          // whose notes: the clip's, or one of its layers'
         juce::OwnedArray<juce::TextButton> chips;                                                // the clip and its layers, when it has any
         struct Behind { double from, to, pitch; };
@@ -868,7 +900,7 @@ namespace tonkori::ui
             if (a == nullptr) return n.pitchOffset;
             std::vector<float> slow, fast;
             notes::decompose (*a, n, slow, fast);
-            const int k = a->frameAt (sung) - n.firstFrame;
+            const int k = notes::frameIn (*a, n, sung) - n.firstFrame;
             if (k < 0 || k >= (int) slow.size()) return n.pitchOffset;
             const double x = (sung - n.start) / juce::jmax (1.0e-6, n.end - n.start);
             if (! n.drawn.empty() && x >= n.drawn.front().first && x <= n.drawn.back().first)
@@ -891,7 +923,16 @@ namespace tonkori::ui
             {
                 if (audio == nullptr) { juce::AudioFormatManager fm; fm.registerBasicFormats(); audio = notes::audioOf (file, fm); }
                 if (audio == nullptr) return;
-                held = notes::HeldNote::of (*audio, *a, n, sung);
+                if (found->chords != nullptr)
+                {
+                    // (that voice alone, not all that sounds with it)
+                    notes::Stretch alone;
+                    juce::String why;
+                    const auto own = notes::aloneOf ([this] (juce::int64 s, int many, juce::AudioBuffer<float>& b) { return notes::readAround (*audio, s, many, b); }, audio->getNumChannels(), audio->getNumSamples(), *found->chords, n.voice - 1, alone)
+                                         ? notes::onDisk (alone.audio, audio->getRate(), &why) : nullptr;
+                    if (own != nullptr) held = notes::HeldNote::of (*own, *a, n, sung, (double) alone.at / audio->getRate());
+                }
+                else held = notes::HeldNote::of (*audio, *a, n, sung);
                 heldId = n.id;
                 if (held == nullptr) return;
                 v->hold (held, sung, shiftAt (n, sung), n.formantShift, db);
@@ -1281,6 +1322,7 @@ namespace tonkori::ui
             auto& um = c->edit.getUndoManager();
             um.beginNewTransaction ("How Notes Are Moved");
             notes::setNotes (*c, list, &um, &scale, layer);
+            keepKind (*c, um);
             notes::listOf (*c, layer).setProperty (notes::engineProp, now, &um);
             um.beginNewTransaction();
             refresh();
@@ -1318,6 +1360,21 @@ namespace tonkori::ui
             if (layer < 0) return tonkori::spectral::underNotes (c);
             const auto l = tonkori::layers::of (c);
             return layer < (int) l.all.size() ? l.all[(size_t) layer].file : juce::File();
+        }
+
+        /** What was chosen for a recording, while the app runs (once a note is edited it is in the clip). */
+        static std::map<juce::String, notes::Kind>& kindOf() { static std::map<juce::String, notes::Kind> m; return m; }
+        void keepKind (te::AudioClipBase& c, juce::UndoManager& um)
+        {
+            if (auto l = notes::listOf (c, layer); l.isValid() && notes::kindIn (l) != ofKind) l.setProperty (notes::kindProp, ofKind == notes::Kind::every ? 1 : 0, &um);
+        }
+        /** The clip's list says; or what was chosen before; or, of a layer, what it is of. */
+        notes::Kind kindFor (te::AudioClipBase& c, const juce::File& f) const
+        {
+            if (const auto l = notes::listOf (c, layer); l.isValid() && tonkori::spectral::isCurrent (c)) return notes::kindIn (l);
+            if (const auto it = kindOf().find (f.getFullPathName()); it != kindOf().end()) return it->second;
+            const auto name = layer >= 0 ? tonkori::layers::listOf (c).getChild (layer)[tonkori::layers::nameProp].toString() : juce::String();
+            return name == "Guitar" || name == "Piano" || name == "Other" ? notes::Kind::every : notes::Kind::one;
         }
 
         /** Between the session's time and that of what is shown. */
@@ -1367,7 +1424,8 @@ namespace tonkori::ui
             {
                 if (i == layer || ! l.heard (l.all[(size_t) i])) continue;
                 const auto own = notes::listOf (*c, i);
-                const auto known = own.isValid() ? nullptr : k->finder().get (l.all[(size_t) i].file);
+                auto known = own.isValid() ? nullptr : k->finder().get (l.all[(size_t) i].file, notes::Kind::every);
+                if (known == nullptr && ! own.isValid()) known = k->finder().get (l.all[(size_t) i].file);
                 const auto theirs = own.isValid() ? notes::notesIn (own) : known != nullptr ? known->notes : std::vector<notes::Note>();
                 for (auto& n : theirs) if (! n.mute) behind.push_back ({ l.start + n.editedStart(), l.start + n.editedEnd(), n.editedCentre() });
             }
@@ -1381,11 +1439,13 @@ namespace tonkori::ui
             if (c == nullptr || k == nullptr) { layChips (nullptr); list.clear(); at.clear(); lines.clear(); repaint(); return; }
             layChips (c);
             const auto f = sourceOf (*c);
-            if (f != file || found == nullptr)
+            const auto k_ = kindFor (*c, f);
+            if (f != file || found == nullptr || k_ != ofKind)
             {
-                if (f != file) { trouble.clear(); quiet(); audio = nullptr; }
-                file = f;
-                if (auto known = k->finder().get (f)) { found = known; }
+                if (f != file || k_ != ofKind) { trouble.clear(); quiet(); audio = nullptr; found = nullptr; if (looking && k_ != ofKind) stopLooking(); }
+                file = f; ofKind = k_;
+                kind.setSelectedId (ofKind == notes::Kind::every ? 2 : 1, juce::dontSendNotification);
+                if (auto known = k->finder().get (f, ofKind)) { found = known; }
                 else if (! looking && trouble.isEmpty()) look (*k, f);
             }
             const auto l = notes::listOf (*c, layer);
@@ -1425,7 +1485,7 @@ namespace tonkori::ui
             auto* finder = &k.finder();
             const int mine = ++asked;
             std::weak_ptr<bool> here (alive);
-            looker = std::thread ([this, here, finder, f, mine]
+            looker = std::thread ([this, here, finder, f, mine, what_ = ofKind]
             {
                 double frames = 0;
                 if (juce::AudioFormatManager fm; true)
@@ -1433,7 +1493,7 @@ namespace tonkori::ui
                     fm.registerBasicFormats();
                     if (std::unique_ptr<juce::AudioFormatReader> r { fm.createReaderFor (f) }) frames = (double) r->lengthInSamples / (notes::hop * notes::spread (r->sampleRate));
                 }
-                const auto what = finder->find (f, [this] { return ! stopIt.load(); }, [this, frames] (int n) { heard = juce::jlimit (0.0, 1.0, n / juce::jmax (1.0, frames)); });
+                const auto what = finder->find (f, [this] { return ! stopIt.load(); }, [this, frames] (int n) { heard = juce::jlimit (0.0, 1.0, n / juce::jmax (1.0, frames)); }, what_);
                 const bool stopped = stopIt.load();
                 juce::MessageManager::callAsync ([this, here, what, mine, stopped, f]
                 {
@@ -1702,7 +1762,7 @@ namespace tonkori::ui
                     g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre ({ x, y - 0.32f * h }));
                 }
                 // free of the next one, which it touches: a bracket at its end
-                if (n.apart && h > 8.0f && i + 1 < list.size() && list[i + 1].start - n.end < 0.005)
+                if (n.apart && h > 8.0f && i + 1 < list.size() && list[i + 1].voice == n.voice && list[i + 1].start - n.end < 0.005)
                 {
                     const float x = map.reversed ? x0 : x1, s_ = map.reversed ? 1.0f : -1.0f;
                     juce::Path b_;

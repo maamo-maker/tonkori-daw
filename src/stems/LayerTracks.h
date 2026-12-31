@@ -58,8 +58,9 @@ namespace tonkori::layers
                 {
                     x.sung = files.back().getSiblingFile (files.back().getFileName() + ".notes");
                     notes::MadeFile what;
-                    const auto heard = notes::findIn (x.file, fm, notes::AnalysisStore::usual());
-                    wrong = heard == nullptr ? x.file.getFileName() + " could not be read" : notes::makeFile (x.file, heard->all.analysis, notes::notesIn (x.notes), nullptr, x.sung, fm, {}, what, notes::engineIn (x.notes));
+                    const auto heard = notes::findIn (x.file, fm, notes::AnalysisStore::usual(), {}, nullptr, {}, notes::kindIn (x.notes));
+                    notes::Changes changes;
+                    wrong = heard == nullptr ? x.file.getFileName() + " could not be read" : notes::makeFileFor (x.file, *heard, x.notes, nullptr, x.sung, fm, {}, what, changes);
                     y.sung = x.sung;
                 }
                 for (auto& c : y.cuts) { c.from = juce::jmax (0.0, c.from - l.start); c.to -= l.start; }

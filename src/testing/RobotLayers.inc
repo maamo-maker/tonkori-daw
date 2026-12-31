@@ -136,6 +136,36 @@
             mc.closeNotes();
             return right && moved && back ? juce::String() : juce::String (right ? "" : "not that layer's notes; ") + (moved ? "" : "not moved in the layer; ") + (back ? "" : "Undo did not take it back");
         }, 1200, 20000);
+    SP ("Notes: Every Voice: the layer's notes found as those of chords, one of them moved, and undone", [this, clipOf]
+        {
+            auto* c = clipOf();
+            if (c == nullptr) return;
+            mc.selectionManager.selectOnly (c);
+            mc.showNotes();
+            if (mc.notesDock != nullptr) { mc.notesDock->editor.showLayer (-1); mc.notesDock->editor.setKind (tonkori::notes::Kind::every); }
+        },
+        [this, clipOf, photograph]
+        {
+            auto* c = clipOf();
+            if (c == nullptr || mc.notesDock == nullptr) return juce::String ("the notes did not open");
+            auto& e = mc.notesDock->editor;
+            if (e.isLooking()) return juce::String ("still listening");
+            const bool some = e.kindShown() == tonkori::notes::Kind::every && ! e.all().empty() && e.all().front().voice > 0;
+            bool moved = false;
+            if (some)
+            {
+                e.select ({ e.all().front().id });
+                e.transpose (1, false);
+                mc.spectralKeeper->finish (20000);
+                moved = tonkori::spectral::beforeWarp (*c) != opt.dir.getChildFile ("Song with layers.wav");
+                photograph (mc, "every-voice.png");
+                invoke (Cmd::undo);
+                mc.spectralKeeper->finish (20000);
+            }
+            e.setKind (tonkori::notes::Kind::one);
+            mc.closeNotes();
+            return some && moved ? juce::String() : juce::String (some ? "" : "no notes of every voice; ") + (moved ? "" : "a note was not moved");
+        }, 1200, 20000);
     SP ("Clip > Layers again folds them away; Layers to Tracks puts them on tracks in a group, and one Undo brings the clip back", [this, clipOf]
         {
             auto* c = clipOf();

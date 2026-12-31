@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "notes/Settle.h"
+#include "notes/Voices.h"
 #include "spectral/SpectralEdit.h"
 
 /*  The notes of a clip, in the clip: its state holds the list, so they are saved, copied and undone with it, and the clip plays a file
@@ -11,7 +12,7 @@
     has a number of its own that stays with it, so what is selected stays selected, and a command can name it. */
 namespace tonkori::notes
 {
-    inline const juce::Identifier noteType ("NOTE"), rootProp ("root"), scaleProp ("scale"), versionProp ("version"), engineProp ("engine");
+    inline const juce::Identifier noteType ("NOTE"), rootProp ("root"), scaleProp ("scale"), versionProp ("version"), engineProp ("engine"), kindProp ("kind");
 
     constexpr int renderVersion = 1;                   // of how edits are made: files that were made another way are made again
 
@@ -56,6 +57,7 @@ namespace tonkori::notes
         if (n.glide >= 0) t.setProperty ("gl", kept (n.glide), nullptr);
         if (n.apart) t.setProperty ("ap", true, nullptr);
         if (n.copy) t.setProperty ("cp", true, nullptr);
+        if (n.voice > 0) t.setProperty ("vc", n.voice, nullptr);
         if (n.seat != 0) t.setProperty ("st", kept (n.seat), nullptr);
         if (! n.inside.empty()) t.setProperty ("in", written (n.inside), nullptr);
         if (! n.drawn.empty()) t.setProperty ("dr", written (n.drawn), nullptr);
@@ -72,7 +74,7 @@ namespace tonkori::notes
         n.formantShift = juce::jlimit (-24.0, 24.0, (double) t.getProperty ("fs", 0.0));
         n.gainDb = juce::jlimit (-120.0, 24.0, (double) t.getProperty ("g", 0.0));
         n.newStart = t.getProperty ("ns", -1.0); n.newEnd = t.getProperty ("ne", -1.0);
-        n.mute = t["m"]; n.apart = t["ap"]; n.copy = t["cp"];
+        n.mute = t["m"]; n.apart = t["ap"]; n.copy = t["cp"]; n.voice = juce::jmax (0, (int) t["vc"]);
         n.fadeIn = juce::jlimit (0.0, 60.0, (double) t.getProperty ("fi", 0.0)); n.fadeOut = juce::jlimit (0.0, 60.0, (double) t.getProperty ("fo", 0.0));
         n.hissDb = juce::jlimit (-60.0, 24.0, (double) t.getProperty ("h", 0.0));
         n.glide = juce::jlimit (-1.0, 0.5, (double) t.getProperty ("gl", -1.0));
@@ -95,12 +97,15 @@ namespace tonkori::notes
     {
         std::vector<Note> v;
         for (auto t : list) if (t.hasType (noteType)) v.push_back (noteFrom (t));
-        // as they were sung, and then the copies, as they sound
-        std::stable_sort (v.begin(), v.end(), [] (const Note& a, const Note& b) { return a.copy != b.copy ? b.copy : a.copy ? a.newStart < b.newStart : a.start < b.start; });
+        inOrder (v);
         return v;
     }
 
     inline Scale scaleIn (const juce::ValueTree& list) { Scale s; s.root = juce::jlimit (0, 11, (int) list.getProperty (rootProp, s.root)); s.type = list.getProperty (scaleProp, s.type); return s; }
+
+    /** What a list's notes are of: one voice at a time, or every voice of a chord (Voices.h). */
+    enum class Kind { one, every };
+    inline Kind kindIn (const juce::ValueTree& list) { return (int) list.getProperty (kindProp, 0) == 1 ? Kind::every : Kind::one; }
 
     inline Engine engineIn (const juce::ValueTree& list) { return (int) list.getProperty (engineProp, 0) == 1 ? Engine::voice : Engine::stretcher; }
 
@@ -111,7 +116,7 @@ namespace tonkori::notes
     {
         for (const auto& t : list)
             for (int i = 0; i < t.getNumProperties(); ++i)
-                if (const auto name = t.getPropertyName (i).toString(); name != "n" && name != "s" && name != "e" && name != "c" && name != "f0" && name != "f1" && name != "st" && name != "ap") return true;
+                if (const auto name = t.getPropertyName (i).toString(); name != "n" && name != "s" && name != "e" && name != "c" && name != "f0" && name != "f1" && name != "st" && name != "ap" && name != "vc") return true;
         return false;
     }
 
@@ -119,7 +124,7 @@ namespace tonkori::notes
     inline juce::String markOf (const juce::ValueTree& list)
     {
         juce::MemoryOutputStream s;
-        s << detectorVersion << "|" << renderVersion << (engineIn (list) == Engine::voice ? "|voice 1" : "");
+        s << detectorVersion << "|" << renderVersion << (engineIn (list) == Engine::voice ? "|voice 1" : "") << (kindIn (list) == Kind::every ? "|every " + juce::String (voicesVersion) : juce::String());
         for (auto& n : notesIn (list))
         {
             const auto t = toState (n);
@@ -127,15 +132,6 @@ namespace tonkori::notes
             s << "|";
         }
         return s.toString();
-    }
-
-    /** Notes that have just been found get their numbers, from 1 on; so does the second half of one that was split. */
-    inline void number (std::vector<Note>& notes)
-    {
-        int next = 0;
-        for (auto& n : notes) next = juce::jmax (next, n.id);
-        std::set<int> there;
-        for (auto& n : notes) if (n.id == 0 || ! there.insert (n.id).second) there.insert (n.id = ++next);
     }
 
     /** Makes the clip's list what `notes` is. Only what differs is touched, so one Undo of many notes costs what was changed. `um` null: not a

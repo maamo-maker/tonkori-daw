@@ -1,6 +1,7 @@
 #pragma once
 
 #include "notes/Settle.h"
+#include "notes/Voices.h"
 
 /*  What was found in a recording, kept in a file, so that opening it again reads instead of listening again. The file is named after
     the sound itself (its length, its rate and a mark made of its samples) and the version of the detector: another recording, a
@@ -92,10 +93,73 @@ namespace tonkori::notes
             return true;
         }
 
+        /** The voices of a chord, in a file of their own beside it. */
+        juce::File voicesOf (const juce::String& mark) const { return folder.getChildFile (mark + ".tkvoices"); }
+
+        bool saveVoices (const juce::String& mark, const Voices& v) const
+        {
+            if (! folder.createDirectory()) return false;
+            juce::TemporaryFile t (voicesOf (mark));
+            {
+                juce::FileOutputStream o (t.getFile(), 1 << 20);
+                if (! o.openedOk()) return false;
+                const auto& a = v.found;
+                o.writeInt (magic + 1); o.writeInt (layout); o.writeInt (voicesVersion);
+                o.writeDouble (a.fs); o.writeInt64 (v.lines.numSamples); o.writeInt (a.frames); o.writeInt ((int) a.notes.size());
+                for (auto& n : a.notes)
+                {
+                    o.writeDouble (n.start); o.writeDouble (n.end); o.writeInt (n.pitch); o.writeInt (n.velocity); o.writeInt (n.firstFrame); o.writeInt ((int) n.f0.size());
+                    for (auto f : n.f0) o.writeFloat (f);
+                    for (auto& h : n.amp) for (auto x : h) o.writeFloat (x);
+                }
+                o.writeInt (magic + 1);
+                o.flush();
+                if (o.getStatus().failed()) return false;
+            }
+            if (! t.overwriteTargetFileWithTemporary()) return false;
+            tidy (voicesOf (mark));
+            return true;
+        }
+
+        bool loadVoices (const juce::String& mark, Voices& v) const
+        {
+            const auto file = voicesOf (mark);
+            juce::MemoryBlock all;
+            if (! file.existsAsFile() || ! file.loadFileAsData (all)) return false;
+            juce::MemoryInputStream in (all, false);
+            if (in.readInt() != magic + 1 || in.readInt() != layout || in.readInt() != voicesVersion) return false;
+            Voices r;
+            auto& a = r.found;
+            a.fs = in.readDouble();
+            const auto length = in.readInt64();
+            a.frames = in.readInt();
+            const int many = in.readInt();
+            if (a.fs <= 0 || length < 0 || a.frames < 0 || many < 0) return false;
+            a.size = poly::Frames::at (a.fs);
+            for (int i = 0; i < many; ++i)
+            {
+                poly::PolyNote n;
+                n.start = in.readDouble(); n.end = in.readDouble(); n.pitch = in.readInt(); n.velocity = in.readInt(); n.firstFrame = in.readInt();
+                const int f = in.readInt();
+                if (f <= 0 || n.firstFrame < 0 || (juce::int64) f * 4 * (1 + poly::maxHarm) > in.getNumBytesRemaining()) return false;
+                std::vector<float> f0 ((size_t) f);
+                std::vector<std::array<float, poly::maxHarm>> amp ((size_t) f);
+                for (auto& x : f0) x = in.readFloat();
+                for (auto& h : amp) for (auto& x : h) x = in.readFloat();
+                n.f0 = std::move (f0); n.amp = std::move (amp);
+                a.notes.push_back (std::move (n));
+            }
+            if (in.readInt() != magic + 1) return false;
+            file.setLastAccessTime (juce::Time::getCurrentTime());
+            layOut (r, length);
+            v = std::move (r);
+            return true;
+        }
+
         /** Keeps the folder under its size: those not opened for longest go. */
         void tidy (const juce::File& keep) const
         {
-            auto files = folder.findChildFiles (juce::File::findFiles, false, "*.tknotes");
+            auto files = folder.findChildFiles (juce::File::findFiles, false, "*.tknotes;*.tkvoices");
             juce::int64 sum = 0;
             for (auto& f : files) sum += f.getSize();
             if (sum <= most) return;

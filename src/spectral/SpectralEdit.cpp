@@ -247,9 +247,9 @@ namespace tonkori::spectral
             juce::String wrong;
             const auto sing = [&] (const juce::File& from, const juce::ValueTree& list, const notes::MadeFile* last, const juce::File& to, notes::MadeFile& what)
             {
-                const auto heard = found->find (from, [&go] { return go (0.0); });
+                const auto heard = found->find (from, [&go] { return go (0.0); }, {}, notes::kindIn (list));
                 if (heard == nullptr) return stop.load() || over.load() ? juce::String ("cancelled") : from.getFileName() + " could not be read.";
-                return notes::makeFile (from, heard->all.analysis, notes::notesIn (list), last, to, fm, go, what, notes::engineIn (list));
+                return notes::makeFileFor (from, *heard, list, last, to, fm, go, what, found->changes);
             };
             for (auto i : singing) if (wrong.isEmpty()) { auto& x = job->layers->all[i]; wrong = sing (x.file, x.notes, (*ofLayers)[i].before.get(), x.sung, *(*ofLayers)[i].made); ++past; }
             if (wrong.isEmpty() && first) { wrong = layers::render (job->original, *job->layers, job->mixed, fm, go); ++past; }
