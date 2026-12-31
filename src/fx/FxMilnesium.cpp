@@ -1,9 +1,11 @@
 #include "Fx64.h"
 #include "FxProcessors.h"
 #include "MilnesiumDsp.h"
+#include "MilnesiumPanel.h"
 
 /*  Milnesium (a Tonkori original): a tardigrade. The sound dries to a held core and comes back with a drop of water. The
-    DSP is MilnesiumDsp.h; this is the processor: its controls, and the song's beats for the dry spells and the walk. */
+    DSP is MilnesiumDsp.h; this is the processor: its controls, and the song's beats for the dry spells and the walk.
+    Its window is the animal itself, in three dimensions (MilnesiumPanel.h). */
 
 namespace tonkori::fx
 {
@@ -20,7 +22,7 @@ namespace tonkori::fx
             {
                 Info i { "fx.milnesium", "Milnesium", "Creative & Multi-FX", "Tonkori original",
                          "A tardigrade: the sound dries, stops and is held; a drop of water, and it goes on from where it was" };
-                i.width = 980; i.height = 590;
+                i.width = milnesium3d::Panel::width; i.height = milnesium3d::Panel::height;
                 return i;
             }
 
@@ -99,10 +101,21 @@ namespace tonkori::fx
                     for (int k = 0; k < chans; ++k) at[(size_t) k] = io.getWritePointer (k, s);
                     engine.process (at.data(), chans, len);
                 }
+                // for the window: how it is, and the loudest since it last looked
+                const auto s = engine.state();
+                live.asleep.store (s.asleep, std::memory_order_relaxed); live.walks.store (s.walk > 0.0, std::memory_order_relaxed);
+                live.dryness.store ((float) s.dryness, std::memory_order_relaxed); live.pace.store ((float) s.pace, std::memory_order_relaxed);
+                live.lag.store ((float) s.lag, std::memory_order_relaxed); live.round.store ((float) s.round, std::memory_order_relaxed);
+                live.hits.store (s.hits, std::memory_order_relaxed);
+                double top = 0.0;
+                for (int k = 0; k < chans; ++k) top = juce::jmax (top, io.getMagnitude (k, 0, n));
+                if (const auto t = (float) top; t > live.peak.load (std::memory_order_relaxed)) live.peak.store (t, std::memory_order_relaxed);
             }
 
-            std::unique_ptr<juce::Component> createPanel() override { return std::make_unique<juce::Component>(); }
+            std::unique_ptr<juce::Component> createPanel() override { return std::make_unique<milnesium3d::Panel> (*this, live); }
             mn::State now() const { return engine.state(); }
+
+            milnesium3d::Live live;
 
         private:
             mn::Engine engine;
