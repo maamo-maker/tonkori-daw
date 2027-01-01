@@ -74,6 +74,8 @@ namespace tonkori::fx
                 for (int k = 0; k < planetsMax; ++k) v.push_back (shownAnomaly[(size_t) k].load());
                 return v;
             }
+            /** How many; then ten angles, ten distances (the farthest is 1), ten flashes. */
+            void tellFigure (std::array<float, 32>& to) const override { to.fill (0.0f); const int n = juce::jmin (10, shownCount.load()); to[0] = (float) n; double most = 1.0; for (int k = 0; k < n; ++k) most = juce::jmax (most, std::pow (shownRatio[(size_t) k].load(), 2.0 / 3.0)); for (int k = 0; k < n; ++k) { to[(size_t) (1 + k)] = (float) shownAnomaly[(size_t) k].load(); to[(size_t) (11 + k)] = (float) (std::pow (shownRatio[(size_t) k].load(), 2.0 / 3.0) / most); to[(size_t) (21 + k)] = (float) shownFlash[(size_t) k].load(); } }
             double handActivity (int) const override { return holdP->load() > 0.5f ? 1.0 : 0.0; }
             void drawStage (juce::Graphics& g, juce::Rectangle<float> area, double) override;
 

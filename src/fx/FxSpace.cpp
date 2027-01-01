@@ -1049,7 +1049,8 @@ namespace tonkori::fx
                     if (R != nullptr) R[i] = R[i] * (1.0 - mix) + wr * mix;
                 }
                 for (int k = 0; k < count; ++k)
-                    shownEnergy[(size_t) k] = (float) std::sqrt (voices[(size_t) k][0].energy + voices[(size_t) k][1].energy);
+                { shownEnergy[(size_t) k] = (float) std::sqrt (voices[(size_t) k][0].energy + voices[(size_t) k][1].energy); tell (k, shownEnergy[(size_t) k].load()); }
+                for (int k = count; k < maxCourses; ++k) tell (k, 0);
             }
         };
 

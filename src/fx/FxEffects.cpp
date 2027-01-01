@@ -134,7 +134,7 @@ namespace tonkori::fx
                     }
                     line.advance();
                 }
-                lastL = curL; lastR = curR;
+                lastL = curL; lastR = curR; tell (0, curL * 1000.0 / sampleRate); tell (1, curR * 1000.0 / sampleRate);
             }
 
             std::unique_ptr<juce::Component> createPanel() override;
@@ -306,6 +306,7 @@ namespace tonkori::fx
                     phase += inc;
                     if (phase >= 1.0) phase -= 1.0;
                 }
+                for (int c = 0; c < 2; ++c) { const double ph = std::fmod (phase + (c == 1 ? stereo : 0.0), 1.0), lfo = tri ? 1.0 - 4.0 * std::abs (ph - 0.5) : std::sin (2.0 * dsp::pi * ph); tell (c, (tz ? base + depth * lfo : base + depth * 0.5 * (lfo + 1.0)) * 1000.0 / r); }
             }
 
             std::unique_ptr<juce::Component> createPanel() override

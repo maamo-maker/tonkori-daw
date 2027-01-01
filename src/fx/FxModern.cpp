@@ -525,6 +525,7 @@ namespace tonkori::fx
                 const double depth = tape ? p.at ("flutter")->load() * 0.01 : 0.0;
                 const double wowStep = juce::MathConstants<double>::twoPi * 0.55 / sampleRate, flutStep = juce::MathConstants<double>::twoPi * 6.3 / sampleRate;
 
+                tell (0, cur * 1000.0 / sampleRate);
                 for (int i = 0; i < n; ++i)
                 {
                     cur += (target - cur) * glide;

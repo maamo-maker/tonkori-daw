@@ -647,7 +647,7 @@ namespace tonkori::fx::ui
         void applyScale()
         {
             scaleButton.setButtonText (juce::String (juce::roundToInt (scale * 100)) + "%");
-            if (figure != nullptr) figure->setVisible (figuresShown());
+            if (figure != nullptr) figure->setVisible (figureHeight() > 0);
             setSize (juce::roundToInt (proc.info.width * scale), juce::roundToInt ((proc.info.height + figureHeight() + headerHeight) * scale));
             resized();
         }
@@ -696,14 +696,20 @@ namespace tonkori::fx::ui
             if (figure != nullptr)
             {
                 m.addSeparator();
-                m.addItem ("Show the Figure", true, figuresShown(), [this] { getProps().setValue ("tkFxFigures", ! figuresShown()); applyScale(); });
+                m.addItem (roomForFigure() ? "Show the Figure" : "Show the Figure (no room for it on this screen at this size)", true, figuresShown(), [this] { getProps().setValue ("tkFxFigures", ! figuresShown()); applyScale(); });
             }
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (scaleButton));
         }
 
         /** The machine above the controls (src/fx/figure), for every window alike: shown or not, as it was last chosen. */
         static bool figuresShown() { return getProps().getBoolValue ("tkFxFigures", true); }
-        int figureHeight() const { return figure != nullptr && figuresShown() ? juce::roundToInt (proc.info.width * 0.315f) + 24 : 0; }
+        static int figureHeightFor (int width) { return juce::roundToInt (width * 0.315f) + 24; }
+    public:
+        /** Whether the window with its figure still goes on a screen this high (in points): if not, the controls come first. */
+        static bool figureFits (int width, int panelHeight, float scale, int screenHeight) { return (float) (panelHeight + figureHeightFor (width) + headerHeight) * scale + 60.0f <= (float) screenHeight; }
+    private:
+        bool roomForFigure() const { const auto* d = isShowing() ? juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()) : juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); return d == nullptr || figureFits (proc.info.width, proc.info.height, scale, d->userArea.getHeight()); }
+        int figureHeight() const { return figure != nullptr && figuresShown() && roomForFigure() ? figureHeightFor (proc.info.width) : 0; }
 
         void showChannelMenu()
         {

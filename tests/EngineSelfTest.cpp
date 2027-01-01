@@ -731,6 +731,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "EveryPluginTests.inc"           // every plug-in looked at and listened to (groups 250 and 251)
 #include "SpectralPictureTests.inc"       // the Spectral Editor's window shows the sound (group 249)
 #include "FrequencyColourTests.inc"       // the colours of what is sounding, everywhere sound is shown (group 255)
+#include "FigureTests.inc"                // the machine in every plug-in's window (group 284)
 #include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
 #include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
@@ -1531,6 +1532,11 @@ int main (int argc, char* argv[])
                 std::cout << "[280] Pompilius, a nautilus: its chambers, each longer than the last by one ratio, its liquid, its depth, and how it gives way; its window, the animal in three dimensions" << std::endl;
                 pompiliustest::tests();
                 pompiliuswindowtest::tests();
+            }
+            if (all || only.contains ("284"))
+            {
+                std::cout << "[284] Figures: a machine in every plug-in's window that does what the plug-in does, and whose parts are its controls" << std::endl;
+                figuretest::tests();
             }
             if (all || only.contains ("281"))
             {

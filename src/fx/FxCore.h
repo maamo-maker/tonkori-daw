@@ -221,8 +221,10 @@ namespace tonkori::fx
         /** What it does to a pitch, dB. */
         virtual double curveNowDb (double hz) const { juce::ignoreUnused (hz); return 0.0; }
         double rateNow() const { return sampleRate; }
-        /** Up to sixteen numbers of its own that its figure shows. */
-        virtual void tellFigure (std::array<float, 32>& to) const { juce::ignoreUnused (to); }
+        /** Up to thirty-two numbers of its own that its figure shows: what tell() last said, unless it says it otherwise. Any thread. */
+        virtual void tellFigure (std::array<float, 32>& to) const { for (size_t k = 0; k < to.size(); ++k) to[k] = told[k].load (std::memory_order_relaxed); }
+        void tell (int which, double value) noexcept { told[(size_t) which].store ((float) value, std::memory_order_relaxed); }
+        std::array<std::atomic<float>, 32> told {};
 
         /** The last moment of the sound, before and after: kept only while a window looks. Written by the audio thread, read by
             the window's drawing thread. */

@@ -21,7 +21,15 @@ namespace tonkori::fx::figure
         }
         /** The line under the picture that says what the machine is. */
         static constexpr int words = 24;
-        ~FigureStage() override { stopTimer(); stop = true; signalThreadShouldExit(); notify(); stopThread (4000); cancelPendingUpdate(); proc.watch (false); }
+        /** While this is so no figure is drawn, as if its window were hidden. The self-test sets it, so that the machines do not take from what it is measuring; the group about them lets them go. */
+        static std::atomic<bool>& resting() { static std::atomic<bool> r { false }; return r; }
+        /** Whom a figure asks where the controls stand. */
+        static void asks (Live& live, const Processor& p)
+        {
+            live.ctx = &p; live.rawOf = [] (const void* c, const char* id) { return static_cast<const Processor*> (c)->raw (id); }; live.placeOf = [] (const void* c, const char* id) { auto* q = const_cast<Processor*> (static_cast<const Processor*> (c))->apvts.getParameter (id); return q != nullptr ? q->getValue() : 0.5f; };
+            live.curveOf = [] (const void* c, float hz) { return (float) static_cast<const Processor*> (c)->curveNowDb (hz); };
+        }
+        ~FigureStage() override { mouseUp (juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), {}, {}, 0, 0, 0, 0, 0, this, this, {}, {}, {}, 1, false)); stopTimer(); stop = true; signalThreadShouldExit(); notify(); stopThread (4000); cancelPendingUpdate(); proc.watch (false); }
 
         //==============================================================================
         // for the self-test, and for a picture for the manual
@@ -69,32 +77,33 @@ namespace tonkori::fx::figure
         void mouseDown (const juce::MouseEvent& e) override
         {
             pointer = e.position; held = nullptr; light (partAt (pointer)); lastY = e.position.y; from = { yaw.load(), pitch.load() };
-            if (const auto* h = handleOf (lit)) if (auto* p = proc.apvts.getParameter (h->param)) { held = p; sense = h->sense; value = p->getValue(); p->beginChangeGesture(); side = h->across != nullptr ? proc.apvts.getParameter (h->across) : nullptr; if (side != nullptr) { sideValue = side->getValue(); side->beginChangeGesture(); } lastX = e.position.x; }
+            if (const auto* h = handleOf (lit); h != nullptr && h->sense == 0.0f) { if (auto* p = proc.apvts.getParameter (h->param)) { pressed = p; p->beginChangeGesture(); p->setValueNotifyingHost (1.0f); repaint(); } }
+            else if (h != nullptr) if (auto* p = proc.apvts.getParameter (h->param)) { held = p; sense = h->sense; value = p->getValue(); p->beginChangeGesture(); side = h->across != nullptr ? proc.apvts.getParameter (h->across) : nullptr; if (side != nullptr) { sideValue = side->getValue(); side->beginChangeGesture(); } lastX = e.position.x; }
         }
         void mouseDrag (const juce::MouseEvent& e) override
         {
-            pointer = e.position;
+            pointer = e.position; if (pressed != nullptr) { repaint(); return; }
             if (held != nullptr) { const bool fine = e.mods.isCommandDown() || e.mods.isCtrlDown(); value = juce::jlimit (0.0f, 1.0f, value + sense * (lastY - e.position.y) / (fine ? 1400.0f : 210.0f)); lastY = e.position.y; held->setValueNotifyingHost (value); if (side != nullptr) { sideValue = juce::jlimit (0.0f, 1.0f, sideValue + (e.position.x - lastX) / (fine ? 5000.0f : (float) getWidth() * 0.82f)); lastX = e.position.x; side->setValueNotifyingHost (sideValue); } repaint(); return; }
             yaw = juce::jlimit (-0.95f, 0.95f, from.x - (float) e.getDistanceFromDragStartX() * 0.006f); pitch = juce::jlimit (-0.12f, 0.75f, from.y + (float) e.getDistanceFromDragStartY() * 0.005f); notify();
         }
-        void mouseUp (const juce::MouseEvent&) override { if (held != nullptr) held->endChangeGesture(); if (held != nullptr && side != nullptr) side->endChangeGesture(); held = side = nullptr; }
+        void mouseUp (const juce::MouseEvent&) override { if (pressed != nullptr) { pressed->setValueNotifyingHost (0.0f); pressed->endChangeGesture(); pressed = nullptr; repaint(); } if (held != nullptr) held->endChangeGesture(); if (held != nullptr && side != nullptr) side->endChangeGesture(); held = side = nullptr; }
         void mouseDoubleClick (const juce::MouseEvent& e) override
         {
-            if (const auto* h = handleOf (partAt (e.position))) { if (auto* p = proc.apvts.getParameter (h->param)) { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); } }
+            if (const auto* h = handleOf (partAt (e.position))) { if (auto* p = h->sense == 0.0f ? nullptr : proc.apvts.getParameter (h->param)) { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); } }
             else { yaw = 0.0f; pitch = 0.0f; notify(); }
         }
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         {
-            if (const auto* h = handleOf (partAt (e.position))) if (auto* p = proc.apvts.getParameter (h->param)) { p->beginChangeGesture(); p->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, p->getValue() + h->sense * w.deltaY * 0.2f)); p->endChangeGesture(); repaint(); }
+            if (const auto* h = handleOf (partAt (e.position)); h != nullptr && h->sense != 0.0f) if (auto* p = proc.apvts.getParameter (h->param)) { p->beginChangeGesture(); p->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, p->getValue() + h->sense * w.deltaY * 0.2f)); p->endChangeGesture(); repaint(); }
         }
-        juce::MouseCursor getMouseCursor() override { return handleOf (lit) != nullptr ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor; }
+        juce::MouseCursor getMouseCursor() override { const auto* h = handleOf (lit); return h == nullptr ? juce::MouseCursor::NormalCursor : (h->sense == 0.0f ? juce::MouseCursor::PointingHandCursor : (h->across != nullptr ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor)); }
 
     private:
         struct Shown { juce::Image image; std::vector<std::uint8_t> part; int w = 0, h = 0; float scale = 1; };        // (parts at half its size)
         Processor& proc; std::unique_ptr<Figure> fig; std::vector<Figure::Handle> handles; juce::String says;
         mutable std::mutex lock; std::shared_ptr<const Shown> shown, next;
         std::atomic<bool> stop { false }, seen { false }, allDone { false }; std::atomic<int> frames { 0 }, wide { 0 }, high { 0 }; std::atomic<float> pixel { 2.0f }, yaw { 0 }, pitch { 0 };
-        int lit = 0; juce::Point<float> pointer, from; juce::RangedAudioParameter *held = nullptr, *side = nullptr; float value = 0, lastY = 0, sense = 1, sideValue = 0, lastX = 0;
+        int lit = 0; juce::Point<float> pointer, from; juce::RangedAudioParameter *held = nullptr, *side = nullptr, *pressed = nullptr; float value = 0, lastY = 0, sense = 1, sideValue = 0, lastX = 0;
 
         const Figure::Handle* handleOf (int part) const { if (part != 0) for (auto& h : handles) if (h.part == part) return &h; return nullptr; }
         int partAt (juce::Point<float> p) const
@@ -105,10 +114,11 @@ namespace tonkori::fx::figure
             return 0;
         }
         void light (int part) { if (handleOf (part) == nullptr) part = 0; if (part != lit || part != 0) { lit = part; updateMouseCursor(); repaint(); } }
-        void timerCallback() override { const bool s = isShowing() && getWidth() > 8 && getHeight() > words + 8; wide = getWidth(); high = juce::jmax (1, getHeight() - words); if (s != seen.load()) { seen = s; notify(); } }
+        void timerCallback() override { const bool s = isShowing() && ! resting().load() && getWidth() > 8 && getHeight() > words + 8; wide = getWidth(); high = juce::jmax (1, getHeight() - words); if (s != seen.load()) { seen = s; notify(); } }
         /** A new picture is taken up here, on the message thread, and so between two paintings and never within one. */
         void handleAsyncUpdate() override { { const std::lock_guard<std::mutex> l (lock); if (next == nullptr) return; shown = std::move (next); next = nullptr; } repaint(); }
 
+    public:
         //==============================================================================
         /** What the processor kept of its last moment, as the figure is told it. */
         struct Ear
@@ -132,6 +142,7 @@ namespace tonkori::fx::figure
             std::array<float, n> mixOut {}, mixIn {};
         };
 
+    private:
         Look lookNow() const
         {
             Look k; k.light = col::lightTheme; const auto& film = Film::get(); k.back = film.light (col::bg.getARGB() & 0xffffffu); const float y = juce::jmax (1.0e-5f, (k.back.x + k.back.y + k.back.z) / 3); k.ground = k.light ? V3 { 0.60f * k.back.x / y, 0.60f * k.back.y / y, 0.60f * k.back.z / y } * 0.98f : V3 { 0.026f * (0.5f + 0.5f * k.back.x / y), 0.026f * (0.5f + 0.5f * k.back.y / y), 0.026f * (0.5f + 0.5f * k.back.z / y) }; return k;
@@ -139,7 +150,7 @@ namespace tonkori::fx::figure
 
         void run() override
         {
-            Painter painter; painter.stop = &stop; Ear ear; Live live; live.ctx = &proc; live.rawOf = [] (const void* c, const char* id) { return static_cast<const Processor*> (c)->raw (id); }; live.placeOf = [] (const void* c, const char* id) { auto* p = const_cast<Processor*> (static_cast<const Processor*> (c))->apvts.getParameter (id); return p != nullptr ? p->getValue() : 0.5f; }; live.curveOf = [] (const void* c, float hz) { return (float) static_cast<const Processor*> (c)->curveNowDb ((double) hz); };
+            Painter painter; painter.stop = &stop; Ear ear; Live live; asks (live, proc);
             std::vector<float> before; Look look; float scale = 0, y0 = 9, p0 = 9; int w = 0, h = 0, version = 0; bool rough = false, first = true; double last = juce::Time::getMillisecondCounterHiRes(); int rested = 0;
             while (! threadShouldExit())
             {

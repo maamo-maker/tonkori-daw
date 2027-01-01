@@ -138,6 +138,7 @@ namespace tonkori::fx
             {
                 return { shown[0].load(), shown[1].load(), shown[2].load(), memoryBytes(), heldSeconds(), (double) overview[(size_t) (overviewAt.load() % overviewSize)].load() };
             }
+            void tellFigure (std::array<float, 32>& to) const override { to.fill (0.0f); for (size_t k = 0; k < 3; ++k) to[k] = (float) shown[k].load(); }      // (not how much it holds: that is the memory's, and the memory may be remade)
             double handActivity (int index) const override
             {
                 if (index == 0) return loopP->load() > 0.5f || midiHolds (0) ? 1.0 : 0.0;

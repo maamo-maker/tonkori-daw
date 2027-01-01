@@ -87,6 +87,7 @@ namespace tonkori::fx
                     vuDb[(size_t) c] = v;
                     maxDb[(size_t) c] = juce::jmax (maxDb[(size_t) c], pk);
                     if (pk >= holdDb[(size_t) c] || (hold < 19.9f && now > holdUntil[(size_t) c])) { holdDb[(size_t) c] = pk; holdUntil[(size_t) c] = now + hold; }
+                    if (c < 4) { tell (c, peakDb[(size_t) c]); tell (4 + c, v); }
                 }
             }
         };
@@ -409,7 +410,7 @@ namespace tonkori::fx
                 const auto set = proc.getBus (false, 0) != nullptr ? proc.getBus (false, 0)->getCurrentLayout() : juce::AudioChannelSet::stereo();
                 const int sc = (int) proc.raw ("scale");
                 lv.resize ((size_t) n, -120.0f);
-                radar.speakers.clear();
+                radar.speakers.clear(); std::array<float, 16> lamps; lamps.fill (-120.0f);
                 juce::String lfeText;
                 for (int c = 0; c < n; ++c)
                 {
@@ -423,6 +424,9 @@ namespace tonkori::fx
                     else if (n <= 2)
                         radar.speakers.push_back ({ c == 0 ? -30.0f : 30.0f, 0, lv[(size_t) c], c == 0 ? "L" : "R" });
                 }
+                // (the lamps of its figure: eight at the ear, every 45 degrees from the front; four above; four below)
+                for (auto& s : radar.speakers) { const int k = s.layer == 0 ? ((juce::roundToInt (s.az / 45.0f) + 8) & 7) : (s.layer > 0 ? 8 : 12) + ((juce::roundToInt ((s.az - 45.0f) / 90.0f) + 4) & 3); auto& l = lamps[(size_t) k]; l = juce::jmax (l, s.db); }
+                for (int k = 0; k < 16; ++k) proc.tell (k, juce::jmin (-0.01f, lamps[(size_t) k]));
                 radar.showLayer[0] = proc.raw ("bottom") > 0.5f; radar.showLayer[1] = proc.raw ("mid") > 0.5f; radar.showLayer[2] = proc.raw ("top") > 0.5f;
                 radar.repaint();
                 bars.labels = channelLabels (set, n);
@@ -594,7 +598,7 @@ namespace tonkori::fx
                     vel[(size_t) c] += a * dt;
                     if (vel[(size_t) c] < -rel) vel[(size_t) c] = -rel;
                     pos[(size_t) c] = juce::jlimit (-60.0, 10.0, pos[(size_t) c] + vel[(size_t) c] * dt);
-                    faces[(size_t) c].posDb = (float) pos[(size_t) c];
+                    faces[(size_t) c].posDb = (float) pos[(size_t) c]; proc.tell (c, pos[(size_t) c]);
                     faces[(size_t) c].repaint();
                 }
             }
@@ -656,7 +660,7 @@ namespace tonkori::fx
                         }
                     }
                     mean[(size_t) c] = m; sum[(size_t) c] = s;
-                    dc[(size_t) c] = (float) (mode == 2 ? (count + n > 0 ? s / (double) (count + n) : 0.0) : m);
+                    dc[(size_t) c] = (float) (mode == 2 ? (count + n > 0 ? s / (double) (count + n) : 0.0) : m); if (c < 2) { tell (c, dc[(size_t) c].load()); if (ch == 1) tell (1, dc[0].load()); }
                 }
                 count += n;
                 channels = ch;
@@ -904,7 +908,7 @@ namespace tonkori::fx
                     while (! h.empty() && now - h.front().t > span) h.pop_front();
                     int bits = 0; juce::uint32 mask = 0;
                     for (auto& s : h) { bits = juce::jmax (bits, s.bits); mask |= s.mask; }
-                    held[(size_t) c] = { bits, mask };
+                    held[(size_t) c] = { bits, mask }; if (c < 2) { proc.tell (c, bits); proc.tell (2 + c, (double) mask); }
                 }
                 repaint();
             }

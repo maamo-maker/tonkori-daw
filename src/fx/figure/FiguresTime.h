@@ -29,7 +29,7 @@ namespace tonkori::fx::figure
         enum Part { none, coilL, coilR, lever, felt };
         WireDelay()
         {
-            says = "A coil of wire that remembers: the sound goes in at the rim, and comes out in the middle when its time has come"; scene.view = front (0.0f, 0.66f, 1.24f, { 0.0f, 0.20f, 0.02f }, 9.5f); scene.pool = 4.8f; handles = { { coilL, "time", "Time" }, { coilR, "timeR", "Time right" }, { lever, "fb", "Feedback" }, { felt, "damp", "Damping" } };
+            says = "A coil of wire that remembers: the sound goes in at the rim, and comes out in the middle when its time has come"; scene.view = front (0.0f, 0.66f, 1.24f, { 0.0f, 0.20f, 0.02f }, 9.5f); scene.pool = 4.8f; handles = { { coilL, "time", "Time" }, { coilR, "timeR", "Time right" }, { lever, "fb", "Feedback" }, { felt, "damp", "Damping", -1 } };
             { auto m = scene.still (of::walnut()); m.block ({ 0, 0.06f, 0 }, { 3.35f, 0.06f, 1.46f }, 0.03f); }
             for (int c = 0; c < 2; ++c)
             {
@@ -44,7 +44,7 @@ namespace tonkori::fx::figure
         }
         void move (const Live& l) override
         {
-            for (int c = 0; c < 2; ++c) { Live q = l; q.in = c ? l.inR : l.inL; past[c].hear (q, 2.0f); } const float fb = clamp01 (std::abs (l.raw ("fb")) > 1.5f ? std::abs (l.raw ("fb")) * 0.01f : std::abs (l.raw ("fb"))), damp = l.at ("damp"); state.clear(); const V3 col[2] { amber(), hue (0x7dc8ff) };
+            for (int c = 0; c < 2; ++c) { Live q = l; q.in = c ? l.inR : l.inL; past[c].hear (q, 2.0f); } const float fb = clamp01 (std::abs (l.raw ("fb")) > 1.5f ? std::abs (l.raw ("fb")) * 0.01f : std::abs (l.raw ("fb"))), damp = 1 - l.at ("damp"); state.clear(); const V3 col[2] { amber(), hue (0x7dc8ff) };
             for (int c = 0; c < 2; ++c) { const float ms = l.of[(size_t) c] > 0 ? l.of[(size_t) c] : 350, T = std::max (0.28f, std::min (2.6f, ms * 0.001f)); float sum = 0; for (int k = 0; k < n_; ++k) { const float s = ((float) k + 0.5f) / n_; float v = 0, g = 1; for (int n = 0; n < 4; ++n) { v += g * past[c].ago (((float) n + s) * T); g *= fb; if (g < 0.02f) break; } v *= 1 - 0.55f * damp * s; auto& b = scene[seg[c][k]]; b.shown = v > 0.015f; b.glow = col[c] * (2.4f * v); sum += v; state.push_back (v); } float out = 0, g = 1; for (int n = 0; n < 4; ++n) { out += g * past[c].ago (((float) n + 1) * T); g *= fb; } scene[eye[c]].glow = col[c] * (0.10f + 3 * out); scene.lamps[(size_t) c].bright = 0.10f * sum / 8; state.push_back (out); }
             scene[arm].x = scene[bulb].x = put ({ 0, 0.20f, 0.92f }) * turnZ (0.75f - 1.5f * l.at ("fb")) * turnX (-0.25f); scene[pad].x = scene[clip].x = put ({ -0.34f - 0.20f * damp, 0.27f, -0.02f }); state.push_back (l.at ("fb")); state.push_back (damp);
         }
