@@ -4578,6 +4578,7 @@ private:
        #include "RobotSepia.inc"
        #include "RobotPompilius.inc"
        #include "RobotEledone.inc"
+       #include "RobotMachines.inc"
     }
     te::EditItemID shotMidiClip;
 
