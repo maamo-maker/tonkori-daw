@@ -1,0 +1,36 @@
+diff --git a/modules/tracktion_engine/model/tracks/tracktion_TrackOutput.cpp b/modules/tracktion_engine/model/tracks/tracktion_TrackOutput.cpp
+index 7dd0869..f1e4c91 100644
+--- a/modules/tracktion_engine/model/tracks/tracktion_TrackOutput.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_TrackOutput.cpp
+@@ -35,13 +35,21 @@ void TrackOutput::initialise()
+         setOutputToDefaultDevice (false);
+ }
+ 
++static juce::String getOutputNameForTrack (AudioTrack& track)
++{
++    return juce::String ("track") + " " + juce::String (track.getAudioTrackNumber());
++}
++
+ void TrackOutput::flushStateToValueTree()
+ {
+     if (! destTrackID.isValid())
+         return;
+ 
++    // Tonkori: the other track's number, which changes when a track is put in or taken out above it, brought up to date at
++    // every save and autosave. That is a snapshot, not something the user did: written through the undo history it became the
++    // newest undo step, so the next Undo took back the number and left the edit
+     if (auto at = findAudioTrackForID (owner.edit, destTrackID))
+-        setOutputToTrack (at);
++        outputDevice.setValue (getOutputNameForTrack (*at), nullptr);
+ }
+ 
+ void TrackOutput::updateOutput()
+@@ -250,7 +258,7 @@ bool TrackOutput::canPlayMidi() const
+ 
+ void TrackOutput::setOutputToTrack (AudioTrack* track)
+ {
+-    outputDevice = track != nullptr ? juce::String ("track") + " " + juce::String (track->getAudioTrackNumber())
++    outputDevice = track != nullptr ? getOutputNameForTrack (*track)
+                                     : juce::String();
+ }
+ 

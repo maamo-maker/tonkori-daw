@@ -92,7 +92,9 @@
            int notes = 0; bool muted = false; for (auto* t : all) for (auto* c : t->getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c)) if (t->getName().startsWith ("Nomos")) { notes += m->getSequence().getNumNotes(); muted = t->isMuted (false); }
            return notes > 0 && muted ? juce::String() : juce::String (notes) + " notes, " + (muted ? "muted" : "not muted");
        }, 900);
-    S ("Nomos: Edit > Undo takes the new track away", [this] { invoke (Cmd::undo); },
+    // (an autosave comes in between, as one does every minute: now and then it came at just that moment, and its bringing a routed
+    // track's number up to date was what Undo took back. Engine patch 0049)
+    S ("Nomos: Edit > Undo takes the new track away", [this] { mc.autosaveNow (true); invoke (Cmd::undo); },
        [this, tracksWere] { return tracks().size() == *tracksWere ? juce::String() : juce::String (tracks().size()) + " tracks, for " + juce::String (*tracksWere) + "; still to undo: " + edit()->getUndoManager().getUndoDescriptions().joinIntoString (", ").substring (0, 200) + "; undone: " + edit()->getUndoManager().getRedoDescriptions().joinIntoString (", ").substring (0, 100); }, 900);
     for (auto* scheme : { "Ink", "Paper" })
         for (int which = 0; which < 2; ++which)

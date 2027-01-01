@@ -361,6 +361,38 @@ namespace aitest
                 curve.clear (nullptr);
                 vol->volParam->updateFromAutomationSources (te::TimePosition());
             }
+
+            // a track that plays to another: the engine stores the other's number, which is a different one as soon as a track is put in
+            // above it, and a save or an autosave brings it up to date. That became the newest undo step (the build Mac, 31 Dec: Nomos'
+            // new track stayed after an Undo), and, after an Undo, took away the Redo
+            {
+                edit->ensureNumberOfAudioTracks (4);
+                auto all = te::getAudioTracks (*edit);
+                auto* from = all[0]; auto* to = all[3];
+                from->getOutput().setOutputToTrack (to);
+                edit->flushState();
+                auto& um = edit->getUndoManager();
+                um.clearUndoHistory();
+                um.beginNewTransaction ("New Track");
+                auto added = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, from), nullptr);
+                const int with = te::getAudioTracks (*edit).size();
+                um.beginNewTransaction();                                       // (the engine does, 350 ms later)
+                edit->flushState();
+                const auto stored = from->state.getChildWithName (te::IDs::OUTPUTDEVICES).getChildWithName (te::IDs::DEVICE)[te::IDs::name].toString();
+                const auto would5 = um.getUndoDescription();
+                um.undo();
+                const int without = te::getAudioTracks (*edit).size();
+                const bool routed = from->getOutput().getDestinationTrack() == to;
+                edit->flushState();                                             // an autosave after the Undo
+                const bool redo = um.canRedo();
+                const auto storedAfter = from->state.getChildWithName (te::IDs::OUTPUTDEVICES).getChildWithName (te::IDs::DEVICE)[te::IDs::name].toString();
+                um.redo();
+                check (added != nullptr && would5 == "New Track" && without == with - 1 && routed && stored == "track " + juce::String (with) && storedAfter == "track " + juce::String (without),
+                       "Undo after an autosave takes away the track put in above one that plays to another, not that one's new number (would undo \"" + would5 + "\"; " + juce::String (without) + " tracks of " + juce::String (with)
+                           + "; stored: " + stored + ", then " + storedAfter + ")");
+                check (redo && te::getAudioTracks (*edit).size() == with && from->getOutput().getDestinationTrack() == to, "  and an autosave after the Undo leaves the Redo");
+                from->getOutput().setOutputToDefaultDevice (false);
+            }
         }
 
         // the mix's figures: a file with known content
