@@ -25,8 +25,8 @@ namespace tonkori::memory
         return f;
     }
 
-    /** What the app holds now. A self-test that asks what a job does at a limit says it itself: what is really held falls in its
-        own time as the system takes back what was freed, and a check that waits for that fails on a busy day. */
+    /** What the app holds now. A self-test that asks what a job does at a limit gives another: what the self-test itself holds
+        by then is not the same from run to run. */
     inline std::function<juce::int64()>& held()
     {
         static std::function<juce::int64()> f = [] { return (juce::int64) perf::memoryBytes(); };

@@ -396,30 +396,31 @@ namespace stemslongtest
         o.section = 0;
         o.purity = 0.6;
 
-        // the plan's number of chunks is a promise the memory may not keep: when there is no room for another, one runs at a time
+        // the plan's number of chunks is a promise the memory may not keep: when there is no room for another, one runs at a time.
+        // (How much is held is said, as how much the Mac has is. It was measured once, and by then the self-test itself could hold
+        // more than 1.8 GB. That is a large session to the guard, which lets one take a quarter of the Mac's memory more: room for
+        // four, and rightly. So on a build Mac it failed now and then, last on 1 Jan 2027. That case is asked for by itself now)
         {
             const auto wasTotal = tonkori::memory::total();
             const auto wasHeld = tonkori::memory::held();
+            constexpr juce::int64 mb = 1024 * 1024;
             st::SeparateOptions four;
             four.threads = 4;
-            int most[2] {};
             bool ran = true;
-            for (const bool tight : { false, true })
+            const auto atOnce = [&] (juce::int64 held, juce::int64 all)
             {
-                // (how much is held is said, not measured: what the jobs before freed goes back to the system in its own time, and
-                // when it went in the middle of this one there was room for four chunks after all, 1 Jan 2027)
-                const juce::int64 held = (juce::int64) 2048 * 1024 * 1024;
-                tonkori::memory::held() = [] { return (juce::int64) 2048 * 1024 * 1024; };
-                const auto all = tight ? (held + (juce::int64) 512 * 1024 * 1024) * 100 / 75 : held + (juce::int64) 64 * 1024 * 1024 * 1024;
+                tonkori::memory::held() = [held] { return held; };
                 tonkori::memory::total() = [all] { return all; };
                 auto seen = std::make_shared<Counting::Seen>();
                 const auto s = st::separateClip (m.clip (100.0), four, {}, folder, {}, [seen] (const st::ModelFile&, juce::String&) { return std::make_shared<Counting> (4, seen); });
                 ran = ran && s.error.isEmpty() && s.files.size() == 5;
-                most[tight ? 1 : 0] = seen->most;
-            }
+                return (int) seen->most;
+            };
+            const int roomy = atOnce (600 * mb, 64 * 1024 * mb), tight = atOnce (600 * mb, (600 + 512) * mb * 100 / 75), large = atOnce (2048 * mb, (2048 + 512) * mb * 100 / 75);
             tonkori::memory::total() = wasTotal;
             tonkori::memory::held() = wasHeld;
-            check (ran && most[0] == 4 && most[1] == 1, "Four chunks at a time with room for them (" + juce::String (most[0]) + "), and one at a time without (" + juce::String (most[1]) + "): the job slows down, it is not stopped");
+            check (ran && roomy == 4 && tight == 1, "Four chunks at a time with room for them (" + juce::String (roomy) + "), and one at a time without (" + juce::String (tight) + "): the job slows down, it is not stopped");
+            check (ran && large == 4, "and a large session may take a quarter of the Mac's memory more than it holds, so there four go on at once (" + juce::String (large) + ")");
         }
 
         // a disk with no room: files here may grow to 8 MB (the kernel's limit), as if the disk were full
