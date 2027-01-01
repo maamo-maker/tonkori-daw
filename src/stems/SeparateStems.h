@@ -199,11 +199,11 @@ namespace tonkori::stems
         const auto atStart = memory::held()();
         const auto limit = allMemory > 0 ? memory::limitFor (allMemory, atStart) : 0;
         // (a chunk that has only just begun holds nothing yet. Each that runs is reckoned at what it will take, or two begun in
-        // the same moment both found the room there was for one)
+        // the same moment both found the room there was for one. The model is there before the first of them, as in the plan)
         const auto room = [limit, atStart] (int running)
         {
             constexpr auto one = bytesPerWorker / 10 * 8;
-            return limit <= 0 || juce::jmax (memory::held()(), atStart + running * one) + one < limit / 100 * 95;
+            return limit <= 0 || juce::jmax (memory::held()(), atStart + bytesPerModel + running * one) + one < limit / 100 * 95;
         };
 
         try

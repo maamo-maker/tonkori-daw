@@ -181,21 +181,6 @@ namespace stemslongtest
         int count, layers, pause;
     };
 
-    /** What the process holds once what was freed has gone back to the system: read until it no longer falls (10 s at the most). */
-    inline juce::int64 settledBytes()
-    {
-        tonkori::memory::handBack();
-        auto least = (juce::int64) tonkori::perf::memoryBytes();
-        for (int k = 0, still = 0; k < 100 && still < 10; ++k)
-        {
-            juce::Thread::sleep (100);
-            const auto now = (juce::int64) tonkori::perf::memoryBytes();
-            still = now < least - 4 * 1024 * 1024 ? 0 : still + 1;
-            least = juce::jmin (least, now);
-        }
-        return least;
-    }
-
     /** A stand-in that notes how many of it run at once. */
     struct Counting : public StandIn
     {
@@ -411,30 +396,35 @@ namespace stemslongtest
         o.section = 0;
         o.purity = 0.6;
 
-        // the plan's number of chunks is a promise the memory may not keep: when there is no room for another, one runs at a time
+        // the plan's number of chunks is a promise the memory may not keep: when there is no room for another, one runs at a time.
+        // (How much is held is said, as how much the Mac has is. It was measured once, and by then the self-test itself could hold
+        // more than 1.8 GB. That is a large session to the guard, which lets one take a quarter of the Mac's memory more: room for
+        // four, and rightly. So on a build Mac it failed now and then, last on 1 Jan 2027. That case is asked for by itself now)
         {
             const auto wasTotal = tonkori::memory::total();
             const auto wasHeld = tonkori::memory::held();
+            constexpr juce::int64 mb = 1024 * 1024;
             st::SeparateOptions four;
             four.threads = 4;
-            int most[2] {};
             bool ran = true;
-            for (const bool tight : { false, true })
+            const auto atOnce = [&] (juce::int64 held, juce::int64 all)
             {
-                // what the app holds is given too: a gigabyte, and what each chunk under way is reckoned at. (Measured, it fell in the
-                // middle of the job by what an earlier one had freed, now and then, and there was room after all: main's run 591, 1 Jan)
-                constexpr juce::int64 gigabyte = 1024 * 1024 * 1024;
-                auto seen = std::make_shared<Counting::Seen>();
-                tonkori::memory::held() = [seen] { return gigabyte + seen->now * st::bytesPerWorker; };
-                const auto all = tight ? (gigabyte + st::bytesPerWorker) * 100 / 75 : 64 * gigabyte;
+                tonkori::memory::held() = [held] { return held; };
                 tonkori::memory::total() = [all] { return all; };
+                auto seen = std::make_shared<Counting::Seen>();
                 const auto s = st::separateClip (m.clip (100.0), four, {}, folder, {}, [seen] (const st::ModelFile&, juce::String&) { return std::make_shared<Counting> (4, seen); });
                 ran = ran && s.error.isEmpty() && s.files.size() == 5;
-                most[tight ? 1 : 0] = seen->most;
-            }
+                return (int) seen->most;
+            };
+            const int roomy = atOnce (600 * mb, 64 * 1024 * mb), tight = atOnce (600 * mb, (600 + 512) * mb * 100 / 75), large = atOnce (10240 * mb, 16384 * mb);
+            // room for the model and three chunks, and nothing more held yet by those that have only just begun: not four, all begun in the same moment
+            const int three = atOnce (600 * mb, (600 + 340 + 3 * 640 + 160) * mb * 100 / 75 * 100 / 95);
             tonkori::memory::total() = wasTotal;
             tonkori::memory::held() = wasHeld;
-            check (ran && most[0] == 4 && most[1] == 1, "Four chunks at a time with room for them (" + juce::String (most[0]) + "), and one at a time without (" + juce::String (most[1]) + "): the job slows down, it is not stopped");
+            check (ran && roomy == 4 && tight == 1, "Four chunks at a time with room for them (" + juce::String (roomy) + "), and one at a time without (" + juce::String (tight) + "): the job slows down, it is not stopped");
+            // (10 GB held on a 16 GB Mac: the usual three quarters leave room for one beside it, the quarter more for four)
+            check (ran && large == 4, "and a large session may take a quarter of the Mac's memory more than it holds, so there four go on at once (" + juce::String (large) + ")");
+            check (ran && three == 3, "A chunk that has only just begun is reckoned at what it will take: where three have room, three go on at once (" + juce::String (three) + ")");
         }
 
         // a disk with no room: files here may grow to 8 MB (the kernel's limit), as if the disk were full

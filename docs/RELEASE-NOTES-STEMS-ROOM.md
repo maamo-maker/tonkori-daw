@@ -1,13 +1,15 @@
-# Separate Stems: two chunks no longer begin where there is room for one
+# Separate Stems: no more chunks at once than there is room for
 
-Main's run 591 of 1 January failed one check of the stems: with room for one chunk at a time, four ran. The check measured what the app really held, and that fell in the middle of the job by what an earlier one had freed. With the figures given instead of measured, it still failed here, now and then: two ran. That one was Tonkori's.
+Found beside the check that failed in main's run 591 on 1 January. The check itself is repaired in pull request #142, and this stands on it.
 
 ## Fixed
 
 | Item | What it was | How it is known |
 |---|---|---|
-| More chunks at once than the memory has room for | Before a chunk begins beside others, Tonkori looks at what it holds. A chunk that has only just begun holds nothing yet, so two that asked in the same moment both found the room there was for one. Each that runs is now reckoned at what it will take. The guard that stops a job before the Mac runs short was there all along, and is unchanged | Self-test group 241, with the memory given: before, two at a time where one fits; now one, and four where four fit |
-| The check itself | It hung on when the system takes back freed memory | What the app holds is given to it, as what the Mac has already was |
+| More chunks at once than the memory has room for | Before a chunk begins beside others, Tonkori looks at what it holds. A chunk that has only just begun holds nothing yet, so chunks that asked in the same moment all found the room there was for one. Each that runs is now reckoned at what it will take, and the model they share with them, as the job's plan does | Self-test group 241: with room for three, three go on at once. Before, four did |
+| "A large session may take a quarter of the Mac's memory more" (group 241, new in #142) | It asked with 2 GB held whatever ran, where only one chunk truly fits. It asks with 10 GB held on a 16 GB Mac now, where the rule makes room for four and without it there would be room for one | The same group |
+
+The guard that stops a job before the Mac runs short was there all along, and is unchanged.
 
 ## Built
 
