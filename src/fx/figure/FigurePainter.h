@@ -222,7 +222,7 @@ namespace tonkori::fx::figure
         static constexpr std::uint32_t none = 0xffffffffu;
         struct Face { std::uint32_t a, b, c; const Body* body; };
         struct Many { std::vector<Vtx> v; std::vector<V3> r; std::vector<Face> t; std::vector<Camera::Spot> s; std::vector<std::uint8_t> away; void clear() { v.clear(); r.clear(); t.clear(); } };
-        struct At { V3 p, n, rest, pu, pv, toEye; float u = 0, v = 0; bool sloped = false; };
+        struct At { V3 p, n, rest, pu, pv, toEye; float u = 0, v = 0, turn = 0; bool sloped = false; };      // turn: how far its surface turns from one point of the picture to the next
         struct Shaded { V3 rest, key, albedo; std::array<float, 3> lamp {}; };
 
         /** What a lamp sees. */
@@ -304,6 +304,8 @@ namespace tonkori::fx::figure
             float l0 = clamp01 (((c.x - b.x) * (qy - b.y) - (c.y - b.y) * (qx - b.x)) * inv), l1 = std::min (1.0f - l0, clamp01 (((a.x - c.x) * (qy - c.y) - (a.y - c.y) * (qx - c.x)) * inv)), l2 = 1.0f - l0 - l1; l0 *= a.iw; l1 *= b.iw; l2 *= c.iw; const float r = 1.0f / std::max (1.0e-9f, l0 + l1 + l2); l0 *= r; l1 *= r; l2 *= r;
             const auto &va = m.v[t.a], &vb = m.v[t.b], &vc = m.v[t.c]; At q; q.p = va.p * l0 + vb.p * l1 + vc.p * l2; q.n = unit (va.n * l0 + vb.n * l1 + vc.n * l2); q.rest = m.r[t.a] * l0 + m.r[t.b] * l1 + m.r[t.c] * l2; q.u = va.u * l0 + vb.u * l1 + vc.u * l2; q.v = va.v * l0 + vb.v * l1 + vc.v * l2; q.toEye = unit (cam.eye - q.p); if (dot (q.n, q.toEye) < 0 && t.body->stuff.clear <= 0) { const V3 f = cross (vb.p - va.p, vc.p - va.p); if (dot (unit (f), q.toEye) * dot (f, q.n) < 0) q.n = -q.n; }
             const float du1 = vb.u - va.u, dv1 = vb.v - va.v, du2 = vc.u - va.u, dv2 = vc.v - va.v, det = du1 * dv2 - du2 * dv1; if (std::abs (det) > 1.0e-12f) { const V3 e1 = vb.p - va.p, e2 = vc.p - va.p; const float k = 1.0f / det; q.pu = (e1 * dv2 - e2 * dv1) * k; q.pv = (e2 * du1 - e1 * du2) * k; q.sloped = true; }
+            // (what is drawn once, and not over forty passes, has to know this: on a thread of mercury three points wide a sharp gleam would break up into dashes)
+            if (t.body->moves || t.body->stuff.clear > 0) { const float ax = -(c.y - b.y) * inv, ay = (c.x - b.x) * inv, bx = -(a.y - c.y) * inv, by = (a.x - c.x) * inv; const V3 along = va.n * ax + vb.n * bx - vc.n * (ax + bx), down = va.n * ay + vb.n * by - vc.n * (ay + by); q.turn = std::min (1.0f, std::sqrt (dot (along, along) + dot (down, down))); }
             return q;
         }
 
@@ -333,8 +335,8 @@ namespace tonkori::fx::figure
 
         Shaded shade (At& q, const Body& b, float keyLit, V3 toKey, V3 toSky, float skyLit, float xi, int taps) const noexcept
         {
-            Shaded r; auto s = b.stuff; if (b.moves && (s.grain == Grain::turned || s.grain == Grain::brushed)) { s.depth *= 0.35f; s.count *= 0.5f; } V3 base = s.base, across; float rough = s.rough, spread = 0; const V3 n0 = q.n; finish (s, q, base, rough, across, spread); const V3 n = q.n;
-            const float nl = std::max (0.0f, dot (n, toKey)), nv = std::max (0.02f, dot (n, q.toEye)); const V3 dull = base * (1.0f - s.metal);
+            Shaded r; auto s = b.stuff; if (b.moves && (s.grain == Grain::turned || s.grain == Grain::brushed)) { s.depth *= 0.35f; s.count *= 0.5f; } V3 base = s.base, across; float rough = s.rough, spread = 0; const V3 n0 = q.n; finish (s, q, base, rough, across, spread); if (q.turn > 0.02f) rough = std::min (1.0f, std::sqrt (rough * rough + q.turn * q.turn)); const V3 n = q.n;
+            const float nl = std::max (0.0f, dot (n, toKey)), nv = std::max (std::max (0.02f, 0.5f * q.turn), dot (n, q.toEye)); const V3 dull = base * (1.0f - s.metal);
             r.albedo = dull + base * (0.35f * s.metal); r.key = dull * studio.keyColour * (nl * keyLit); const float ns = std::max (0.0f, dot (n, toSky)); r.rest = dull * studio.sky (toSky) * (4.0f * ns * skyLit) + b.glow;
             // what it mirrors
             const float open = 0.38f + 0.62f * skyLit, f5 = std::pow (1.0f - nv, 5.0f); V3 f0 = mix (V3 { 0.04f, 0.04f, 0.04f }, base, s.metal); const float g = std::max (1.0f - rough, 0.15f); const V3 f = f0 + (V3 { std::max (g, f0.x), std::max (g, f0.y), std::max (g, f0.z) } - f0) * (f5 * (s.metal > 0.5f ? 0.8f : 0.6f));
@@ -421,7 +423,7 @@ namespace tonkori::fx::figure
                     }
                     const float bend = (side == 1 ? 0.055f : 0.0f) * (float) h * edge * edge; const int bx = std::min (b.x1 - 1, std::max (b.x0, (int) ((float) x + 0.5f - dot (nn, cam.right) * bend))), by = std::min (b.y1 - 1, std::max (b.y0, (int) ((float) y + 0.5f + dot (nn, cam.upward) * bend)));
                     V3 base = s.base, across; float rough = s.rough, spread = 0; if (s.grain == Grain::scale) { V3 b0 = base; finish (s, q, base, rough, across, spread); if (base.x != b0.x && side == 1) { auto& f = frame[(size_t) (y * w + x)]; if (keep) panes[(size_t) side].push_back ({ (std::uint32_t) (y * w + x), (std::uint32_t) (y * w + x), {}, base, 0.25f * (float) n, 0 }); else f = mix (f, base, 0.25f * (float) n); continue; } }
-                    const float f5 = std::pow (1.0f - nv, 5.0f), f = (0.04f + 0.80f * f5) * (side == 0 ? 0.55f : 1.0f); const V3 d = nn * (2 * nv) - q.toEye; float lamp = 0; const V3 m = room.at (d, rough, lamp); const float thick = 1.0f + 1.6f * edge * edge * edge; const V3 tint { std::pow (s.base.x, thick), std::pow (s.base.y, thick), std::pow (s.base.z, thick) };
+                    rough = std::min (1.0f, std::sqrt (rough * rough + q.turn * q.turn)); const float f5 = std::pow (1.0f - std::min (1.0f, std::sqrt (nv * nv + 0.25f * q.turn * q.turn)), 5.0f), f = (0.04f + 0.80f * f5) * (side == 0 ? 0.55f : 1.0f); const V3 d = nn * (2 * nv) - q.toEye; float lamp = 0; const V3 m = room.at (d, rough, lamp); const float thick = 1.0f + 1.6f * edge * edge * edge; const V3 tint { std::pow (s.base.x, thick), std::pow (s.base.y, thick), std::pow (s.base.z, thick) };
                     const V3 lets = tint * (s.clear * (1.0f - f)); V3 adds = m * f + studio.keyColour * (lamp * 0.58f * f) + g.glow + s.base * ((1.0f - s.clear) * 0.25f); if (keep) { panes[(size_t) side].push_back ({ (std::uint32_t) (y * w + x), (std::uint32_t) (by * w + bx), lets, adds, 0.25f * (float) n, (std::uint8_t) (side == 1 && n >= 2 ? g.part : 0) }); continue; } V3 c = behind[(size_t) (by * w + bx)] * lets + adds; for (size_t j = 0; j < scene->lamps.size() && j < 3; ++j) { const V3 to = scene->lamps[j].at - q.p; const float k = length (to) / std::max (0.01f, scene->lamps[j].reach); c = c + scene->lamps[j].colour * (scene->lamps[j].bright * (0.02f + 0.10f * f5) / (1 + 6 * k * k)); }
                     c = { std::min (c.x, 7.0f), std::min (c.y, 7.0f), std::min (c.z, 7.0f) }; auto& t = frame[(size_t) (y * w + x)]; t = mix (t, c, 0.25f * (float) n); if (side == 1 && n >= 2 && g.part != 0) parts[(size_t) (y * w + x)] = (std::uint8_t) g.part;
                 }
