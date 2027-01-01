@@ -324,12 +324,24 @@ namespace everyplugintest
         }
     }
 
+    /** The same picture, to the bit. */
+    inline bool same (const juce::Image& a, const juce::Image& b)
+    {
+        if (a.getBounds() != b.getBounds()) return false;
+        const juce::Image::BitmapData x (a, juce::Image::BitmapData::readOnly), y (b, juce::Image::BitmapData::readOnly);
+        for (int r = 0; r < x.height; ++r) if (std::memcmp (x.getLinePointer (r), y.getLinePointer (r), (size_t) (x.width * x.pixelStride)) != 0) return false;
+        return true;
+    }
+
     /** Drawn by this machine's own painter, a window is what a plain painter in memory makes of it: the largest difference of any
         patch of 24 points, in brightness. On a Mac the Spectral Editor's picture was see-through, and nowhere else. */
     inline double unlikeItself (juce::Component& c)
     {
-        juce::Image plain (juce::Image::ARGB, c.getWidth(), c.getHeight(), true, juce::SoftwareImageType()); { juce::Graphics g (plain); c.paintEntireComponent (g, false); }
-        const auto own = c.createComponentSnapshot (c.getLocalBounds(), false, 1.0f); double worst = 0.0; constexpr int patch = 24;
+        // (some windows draw their picture on a thread of their own, and a new one, the first even, can come between the two: then they
+        // are two moments, not two painters. The plain one is made again after the other, and all of it again until it is the same)
+        auto plainly = [&c] { juce::Image i (juce::Image::ARGB, c.getWidth(), c.getHeight(), true, juce::SoftwareImageType()); { juce::Graphics g (i); c.paintEntireComponent (g, false); } return i; };
+        juce::Image plain, own; double worst = 0.0; constexpr int patch = 24;
+        for (int k = 0; k < 20; ++k) { plain = plainly(); own = c.createComponentSnapshot (c.getLocalBounds(), false, 1.0f); if (same (plain, plainly())) break; juce::Thread::sleep (40); }
         for (int y = 0; y + patch <= c.getHeight(); y += patch) for (int x = 0; x + patch <= c.getWidth(); x += patch)
         {
             double a = 0.0, b = 0.0; for (int j = 0; j < patch; j += 2) for (int i = 0; i < patch; i += 2) { a += plain.getPixelAt (x + i, y + j).getBrightness(); b += own.getPixelAt (x + i, y + j).getBrightness(); }
@@ -338,8 +350,23 @@ namespace everyplugintest
         return worst;
     }
 
+    /** The check above, on windows that are made to be wrong, and right. */
+    inline void painterCheckTests()
+    {
+        struct Page : juce::Component
+        {
+            std::function<bool (int)> light; int painted = 0;
+            void paint (juce::Graphics& g) override { g.fillAll (light (painted++) ? juce::Colours::white : juce::Colours::black); }
+        };
+        auto of = [] (std::function<bool (int)> light) { Page p; p.light = std::move (light); p.setSize (96, 96); return unlikeItself (p); };
+        const double late = of ([] (int k) { return k > 0; }), two = of ([] (int k) { return k > 2; }), painter = of ([] (int k) { return k % 2 == 1; });
+        check (late < 0.01 && two < 0.01, "A window whose picture comes between the two paintings that are compared is not taken for one painted wrong (" + juce::String (late, 2) + ", " + juce::String (two, 2) + ")");
+        check (painter > 0.9, "  and one that this machine's own painter does paint otherwise still is (" + juce::String (painter, 2) + ")");
+    }
+
     inline void wordTests()
     {
+        painterCheckTests();
         const auto was = tonkori::ui::colours::schemeName; juce::StringArray cut, faint, covered, crossed, unlike; int words = 0, pages = 0; double most = 0.0; bool slept = true;
         for (auto* scheme : { "Paper", "Ink" })
         {

@@ -165,10 +165,8 @@ jobs:
           # Tonkori LLM (group 214): the helper built above and its test model; either missing, it is a failure
           export TONKORI_LLM_MODEL="$HOME/tonkori-llm/Qwen3.5-0.8B-Q4_K_M.gguf" TONKORI_REQUIRE_LLM=1
           T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
-          # drop the engine's device chatter, never a test's own line (those start with spaces or "[")
-          "$T" 2>&1 | grep -vE "^(MIDI|Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up)" | tee selftest.txt
-          echo "== failed checks:"; grep -E "^  FAIL" selftest.txt || echo "(none)"
-          grep -q "ALL PASS" selftest.txt
+          # every group, a few of them in a second process beside the first: this Mac has three cores and most of it uses one
+          bash scripts/self-test-all.sh "$T" selftest.txt
 
       - name: Validate Tonkori Notes (Apple auval, pluginval)
         run: |

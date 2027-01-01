@@ -903,6 +903,23 @@ int main (int argc, char* argv[])
 
         // TONKORI_ONLY=27,28: run only those groups (quick iteration); the full run does everything.
         const auto only = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("TONKORI_ONLY", {}), ",", {});
+        // TONKORI_LEAVE=118,241: a full run that leaves these groups to a second self-test beside it (scripts/self-test-all.sh: the
+        // build Mac has three cores, and most of this uses one). Only groups that measure no speed, and no other group's leftovers,
+        // can be left; the script looks that each of them did run over there.
+        const auto leave = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("TONKORI_LEAVE", {}), ",", {});
+        const juce::StringArray canBeLeft { "118", "241", "250", "251", "255" };
+        for (auto& n : leave) if (! canBeLeft.contains (n)) check (false, "TONKORI_LEAVE names group " + n + ", which is not one that can be left to another process");
+        auto here = [&only, &leave] (bool all, const char* n) { return (all && ! leave.contains (n)) || only.contains (n); };
+        // the self-test beside has its home, settings and temporary files to itself (the script puts this file in that home)
+        if (const auto mark = juce::SystemStats::getEnvironmentVariable ("TONKORI_HOME_MARK", {}); mark.isNotEmpty())
+            check (juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile (mark).existsAsFile(), "The self-test beside another has a home of its own (" + juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName() + ")");
+        // speed is measured with nobody beside: TONKORI_BESIDE is a file that is there while the other one works
+        auto alone = []
+        {
+            const auto busy = juce::SystemStats::getEnvironmentVariable ("TONKORI_BESIDE", {}); if (busy.isEmpty()) return;
+            const auto t0 = juce::Time::getMillisecondCounter(); while (juce::File (busy).existsAsFile() && juce::Time::getMillisecondCounter() - t0 < 45u * 60u * 1000u) juce::Thread::sleep (200);
+            std::cout << "        alone on this machine, after a wait of " << (juce::Time::getMillisecondCounter() - t0) / 1000 << " s for the self-test beside" << std::endl;
+        };
         auto llmHelperGroup = [&]
         {
             std::cout << "[214] Tonkori LLM, the helper and the transport: a private socket file and no network port, still loading, a crash, a silence, Stop, tool calls; the engine itself" << std::endl;
@@ -1442,7 +1459,7 @@ int main (int argc, char* argv[])
                 std::cout << "[117] Lane C presets: every EQ curve, strip level, match, mid-side, width and spot delay its description states" << std::endl;
                 presetseqtest::tests (dir);
             }
-            if (all || only.contains ("118"))
+            if (here (all, "118"))
             {
                 std::cout << "[118] Rooms family presets: Reverb, Space, Parhelion and Binaural measured as described; nothing clips on the reference loops" << std::endl;
                 presetspacetest::tests (engine, dir);
@@ -1704,6 +1721,7 @@ int main (int argc, char* argv[])
             if (all || only.contains ("202"))
             {
                 std::cout << "[202] Speed: a release more than 15 % slower than the kept baseline fails (render and open the stress session, each the quickest of seven rounds, against a reference)" << std::endl;
+                alone();
                 speedtest::tests (engine, dir);
                 speedquiet::leavesTheMessageThreadFree ("202", engine);
             }
@@ -1831,19 +1849,19 @@ int main (int argc, char* argv[])
                 spectralpicturetest::tests (engine, dir);
                 spectralpicturetest::colourTests (engine, dir);
             }
-            if (all || only.contains ("250"))
+            if (here (all, "250"))
             {
                 std::cout << "[250] Every plug-in's window: nothing covered, nothing too small, every control connected" << std::endl;
                 everyplugintest::windowTests();
                 everyplugintest::wordTests();
             }
-            if (all || only.contains ("251"))
+            if (here (all, "251"))
             {
                 std::cout << "[251] Every plug-in: Bypass passes the sound through, and every control changes something" << std::endl;
                 everyplugintest::bypassTests();
                 everyplugintest::deadControlTests();
             }
-            if (all || only.contains ("255"))
+            if (here (all, "255"))
             {
                 std::cout << "[255] Frequency colours: in every plug-in's spectrum and history, the goniometers, the meter bridge" << std::endl;
                 frequencycolourtest::tests (engine, dir);
@@ -2001,7 +2019,7 @@ int main (int argc, char* argv[])
         llmHelperGroup();
         wholeFilesGroup();                   // it measures memory: while there is little of it held
         stretchLongGroup();                  // and so does this one
-        stemsLongGroup();                    // and so does this one, which runs the real stem models where they are: for the same reason
+        if (! leave.contains ("241")) stemsLongGroup();                    // and so does this one, which runs the real stem models where they are: for the same reason
 
         std::cout << "[1] Null tests (render through track + master at unity)" << std::endl;
         nullTest (engine, dir, 96000.0, 32);
