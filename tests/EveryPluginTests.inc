@@ -353,8 +353,24 @@ namespace everyplugintest
         return off;
     }
 
+    /** The comparison itself: a picture that comes from a thread between two paintings is no fault, and a painter that gets it wrong is. */
+    inline void unlikeItselfTests()
+    {
+        struct Window : public juce::Component
+        {
+            Window (std::function<bool (int)> f) : dark (std::move (f)) { setSize (96, 96); }
+            void paint (juce::Graphics& g) override { g.fillAll (dark (painted++) ? juce::Colours::black : juce::Colours::white); }
+            std::function<bool (int)> dark; int painted = 0;
+        };
+        Window late ([] (int n) { return n > 0; }), wrong ([] (int n) { return n % 3 == 1; });          // (wrong: each round's second painting, which is the machine's own)
+        const double a = unlikeItself (late), b = unlikeItself (wrong);
+        check (a < 0.02 && late.painted == 5, "A window whose picture arrives between two paintings is compared again once it stands still (" + juce::String (a, 2) + ", after " + juce::String (late.painted) + " paintings)");
+        check (b > 0.9 && wrong.painted == 3, "and one that this machine's own painter gets wrong is told at once (" + juce::String (b, 2) + ", after " + juce::String (wrong.painted) + ")");
+    }
+
     inline void wordTests()
     {
+        unlikeItselfTests();
         const auto was = tonkori::ui::colours::schemeName; juce::StringArray cut, faint, covered, crossed, unlike; int words = 0, pages = 0; double most = 0.0; bool slept = true;
         for (auto* scheme : { "Paper", "Ink" })
         {
