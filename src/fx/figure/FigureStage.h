@@ -170,8 +170,8 @@ namespace tonkori::fx::figure
         }
         void give (const Painter& p, float scale)
         {
-            auto s = std::make_shared<Shown>(); s->image = juce::Image (juce::Image::RGB, p.w, p.h, false, juce::SoftwareImageType()); s->scale = scale; s->w = p.w / 2; s->h = p.h / 2; s->part.resize ((size_t) (s->w * s->h));
-            { juce::Image::BitmapData d (s->image, juce::Image::BitmapData::writeOnly); for (int y = 0; y < p.h; ++y) { const auto* from = &p.out[(size_t) (y * p.w)]; auto* to = d.getLinePointer (y); for (int x = 0; x < p.w; ++x, to += d.pixelStride) reinterpret_cast<juce::PixelRGB*> (to)->setARGB (255, (juce::uint8) (from[x] >> 16), (juce::uint8) (from[x] >> 8), (juce::uint8) from[x]); } }
+            auto s = std::make_shared<Shown>(); s->image = juce::Image (juce::Image::ARGB, p.w, p.h, false, juce::SoftwareImageType()); s->scale = scale; s->w = p.w / 2; s->h = p.h / 2; s->part.resize ((size_t) (s->w * s->h));
+            { juce::Image::BitmapData d (s->image, juce::Image::BitmapData::writeOnly); for (int y = 0; y < p.h; ++y) { const auto* from = &p.out[(size_t) (y * p.w)]; auto* to = d.getLinePointer (y); for (int x = 0; x < p.w; ++x, to += d.pixelStride) reinterpret_cast<juce::PixelARGB*> (to)->setARGB (255, (juce::uint8) (from[x] >> 16), (juce::uint8) (from[x] >> 8), (juce::uint8) from[x]); } }
             for (int y = 0; y < s->h; ++y) for (int x = 0; x < s->w; ++x) s->part[(size_t) (y * s->w + x)] = p.parts[(size_t) (y * 2 * p.w + x * 2)];
             { const std::lock_guard<std::mutex> l (lock); next = s; } triggerAsyncUpdate();
         }
