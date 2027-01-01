@@ -96,6 +96,7 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxSepia.cpp
     src/fx/FxPompilius.cpp
     src/fx/FxEledone.cpp
+    src/fx/FxBenthos.cpp
     src/fx/FxMesonych.cpp
     src/fx/FxMatch.cpp
     src/fx/FxKelvin.cpp

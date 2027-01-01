@@ -9,6 +9,7 @@ namespace tonkori::fx::pallium { struct State; }
 namespace tonkori::fx::sepia { struct State; }
 namespace tonkori::fx::pompilius { struct State; }
 namespace tonkori::fx::eledone { struct State; }
+namespace tonkori::fx::benthos { struct State; }
 namespace tonkori::fx::mesonych { struct State; }
 
 namespace tonkori::fx
@@ -77,6 +78,9 @@ namespace tonkori::fx
     /** What Eledone is doing now, and a touch on one of its arms (false: not an Eledone). For the self-test. */
     bool eledoneStateForTest (Processor&, eledone::State&);
     bool eledonePokeForTest (Processor&, int arm);
+    std::unique_ptr<Processor> makeBenthos();        Info benthosInfo();     // Rumbling in the Benthos: a piece of sea bed that answers, each of its burrows when the wave gets there
+    /** What the colony has done so far (false: not that plug-in). For the self-test. */
+    bool benthosStateForTest (Processor&, benthos::State&);
     std::unique_ptr<Processor> makeDeEsser();        Info deEsserInfo();
     std::unique_ptr<Processor> makeDynamicEq();      Info dynamicEqInfo();
 

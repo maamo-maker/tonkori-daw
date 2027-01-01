@@ -22,7 +22,7 @@ namespace tonkori::fx::figure
     struct P2 { float x = 0, y = 0; };
 
     //==============================================================================
-    enum class Grain : std::uint8_t { none, turned, brushed, cast, stone, wood, scale, leather, wound, printed };
+    enum class Grain : std::uint8_t { none, turned, brushed, cast, stone, wood, scale, leather, wound, printed, rings };
     struct Stuff
     {
         V3 base { 0.5f, 0.5f, 0.5f };
