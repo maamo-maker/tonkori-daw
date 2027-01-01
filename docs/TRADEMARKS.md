@@ -32,6 +32,7 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | NOMOS | Nomos | note.nomos | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | YENISEI | Yenisei | inst.yenisei | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | YENISEI, with the plain word Mouth | Yenisei Mouth | fx.yenisei | 9 | With YENISEI |
+| CHELYS | Chelys | inst.chelys | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | SQUILLA | Squilla | fx.squilla | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | MILNESIUM | Milnesium | fx.milnesium | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | PALLIUM | Pallium | fx.pallium | 9 | To be searched in the Trademarks Database, then filed at first sale |
@@ -96,6 +97,15 @@ Checked on 30 Dec 2026, before the pull request, on the plug-in market only.
 A Greek nomos was both a law and a melody. The Yenisei is the river that rises in Tuva. Neither says what the product does.
 Yenisei Mouth is the mark with a plain word, for the effect that shares its mouth. The tongues' own names (Hamlet, Alton, Fort
 Worth and the rest) are places, names inside the plug-in as presets are, and are not filed.
+
+## Chelys' name
+
+Checked on 1 Jan 2027, before the pull request, on the plug-in market only.
+- **The plug-in market** (two web searches): no audio product called Chelys.
+- **Canadian Trademarks Database**: not searched yet. It is a form that could not be reached from where this was built. Search
+  the name there (classes 9, 15, 41 and 42) before it is sold or filed.
+
+*Chelys* is the Greek for the tortoise, and for the lyre made from its shell. It does not say what the product does.
 
 ## Squilla's name
 

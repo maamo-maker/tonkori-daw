@@ -117,6 +117,9 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxNomos.cpp
     src/fx/NomosPanel.cpp
     src/fx/FxYenisei.cpp
+    src/fx/FxChelys.cpp
+    src/fx/ChelysPanel.cpp
+    src/fx/chelys/ChelysLibrary.cpp
     src/ai/AiPlatform.cpp
     src/llm/Awake.cpp
     src/llm/DriveUnder.cpp
@@ -206,6 +209,11 @@ set_target_properties(TonkoriHrtf PROPERTIES POSITION_INDEPENDENT_CODE ON)
 file(GLOB TONKORI_PRESET_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/*.json ${CMAKE_CURRENT_SOURCE_DIR}/resources/chains/*.json)
 juce_add_binary_data(TonkoriPresets NAMESPACE TonkoriPresets HEADER_NAME TonkoriPresets.h SOURCES ${TONKORI_PRESET_FILES})
 set_target_properties(TonkoriPresets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Chelys: a small set of each string instrument's recordings, and their pictures (docs/CHELYS.md)
+file(GLOB TONKORI_CHELYS_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/chelys/*.chelys ${CMAKE_CURRENT_SOURCE_DIR}/resources/chelys/*.jpg ${CMAKE_CURRENT_SOURCE_DIR}/resources/chelys/*.png)
+juce_add_binary_data(TonkoriChelys NAMESPACE TonkoriChelys HEADER_NAME TonkoriChelys.h SOURCES ${TONKORI_CHELYS_FILES})
+set_target_properties(TonkoriChelys PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Tonkori LLM (docs/PLAN-TONKORI-LLM.md): the list of models and their licence. The engine is not here: it is a program
 # of its own (src/llm/helper, built by scripts/build-llm-helper.sh), because its tensor library and the speech library's
@@ -351,6 +359,7 @@ function(tonkori_configure target)
         tonkori_mysofa
         TonkoriHrtf
         TonkoriPresets
+        TonkoriChelys
         TonkoriLlmFiles
         whisper
         z)

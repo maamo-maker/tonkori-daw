@@ -1,6 +1,6 @@
 # Instruments
 
-Seven instruments and one that plays them. Each is a physical idea made to sound. All but Mesonych are Miniatures too: the [same face](#fx-miniatures--what-they-share), the same lid, the same serial. Mesonych has a window of its own.
+Eight instruments and one that plays them. Each is a physical idea made to sound. All but Mesonych and Chelys are Miniatures too: the [same face](#fx-miniatures--what-they-share), the same lid, the same serial. Mesonych and Chelys have windows of their own.
 
 Put one on a track with {{Track > New Instrument Track...}}, or from the **+** of a MIDI track's insert slots. An instrument you pick takes the place of the one that is there. Effects go after it, and Ephemeris goes before it.
 
@@ -13,6 +13,7 @@ Put one on a track with {{Track > New Instrument Track...}}, or from the **+** o
 | Cantoria | Up to six singers who share a chord |
 | Volery | A flock of small tones |
 | Mesonych | A colossal squid that is a sub bass |
+| Chelys | The strings: violin, viola, cello and contrabass, one player or up to ten |
 | Ephemeris | Planets that play an instrument |
 
 ## Quintile
@@ -262,6 +263,116 @@ touch | Touch | How much a soft key is softer and darker
 - It has no latency.
 
 <div data-fxpresets="inst.mesonych"></div>
+
+## Chelys
+
+<div data-fx="inst.chelys"></div>
+
+A violin, a viola, a cello and a contrabass, one player or up to ten. *Chelys* is the Greek for the tortoise, and for the lyre made from its shell.
+
+**How it works.** It is made of recordings, and does not play them back. From 1,193 recorded notes it knows how strong each harmonic is at every pitch on every string, soft and loud, how a bow moves and how the hair sounds on the string. A note is made from that as you play it. So a bow goes on for as long as you hold the key, a swell changes the colour and not only the level, and a slur is one bow with the finger coming down. Short notes, plucked notes and knocks are the recordings themselves.
+
+**The instrument, and its recordings.** Four buttons at the top choose it. The app holds a small set of each, which plays at once. **Get the full violin** (or viola, cello, contrabass) fetches all of its recordings: 47, 56, 67 and 65 MB. They are checked before they are kept, and what is open takes them up as it plays. With the small set the strokes of the bow come round again sooner; the pitch, the colour and the body are the same. With **Unplugged** on nothing is fetched, and the small set plays.
+
+**Playing it.**
+
+- **Two keys that overlap are one bow.** Let go before the next, and the bow lifts.
+- **The modulation wheel is the bow's weight and speed.** Until you move it, how hard you strike sets how loud the note is. The list under **Play** chooses one or the other for good.
+- **Chords** go on neighbouring strings, and three and four notes are rolled as a bow rolls them. At most four notes sound at once, one to a string.
+- **The sustain pedal** holds what sounds.
+
+| To change | Move |
+|---|---|
+| Dynamics | The modulation wheel, or controller 2 |
+| Slides | Controller 5 |
+| Expression | Controller 11 |
+| Vibrato | Controller 21 |
+| Where the bow is | Controller 74 |
+| The way it is played | Controller 32, a program change, or a key outside the instrument's range |
+
+**Fifteen ways to play.** The row under the picture: Legato, Long, Marcato, Flautando, Sul ponticello, Tremolo, Trill, Harmonics, Staccato, Spiccato, Pizzicato, Snap pizzicato, Col legno, Harmonic slide and Body taps. The small letters under each name are its key. Those keys lie under the violin, the viola and the cello, and over the contrabass. They make no sound.
+
+### The instrument is the window
+
+Press on the fingerboard, and that string plays there. Drag along it to slide. Drag the bow towards the bridge or the board to move **Bow place**, and double-click it to put it back. What the picture shows is what the sound does: the string that plays, where the finger is, the way the bow goes.
+
+### The room
+
+**Reverb** is on or off. Off, you hear the instrument alone, and can put a room of your own after it. On, it is in one of four places, and four pairs of microphones hear it: **Near**, **Tree**, **Wide** and **Far**, each with its own level. The places were worked out and not recorded.
+
+| Room | It dies away in about |
+|---|---|
+| Scoring stage | 2.1 s |
+| Chamber hall | 1.5 s |
+| Wood studio | 0.4 s |
+| Stone chapel | 3.7 s |
+
+### Controls
+
+```fx inst.chelys
+instrument | The four buttons | Violin, viola, cello or contrabass
+art | The fifteen ways to play | The row under the picture
+dyn | Dynamics | How loud and how bright, from ppp to fff
+expr | Expression | The level alone, without a change of colour
+vib | Vibrato | How far the finger sways
+pos | Bow place | Towards the bridge it is thin and hard, towards the board it is soft
+dynFrom | Under Play, the list | What sets the dynamics: your touch until the wheel moves, the wheel, or your touch
+vibRate | Speed | How fast the vibrato is, next to what is usual
+vibDelay | Onset | How long a note waits for its vibrato
+slides | Slides | How readily a softly slurred note is slid to
+slur | Slur | How fast the finger comes down in a slur
+inton | Drift | How far from the note a finger lands before it is heard and put right
+trillRate | Trill | How fast a trill is
+string | Any string | The string to play on, where it has the note
+trillInt | Whole step | The note a trill goes to
+open | No open strings | A finger rather than an open string, where there is one
+vibAuto | Swells | The vibrato is wider when a note is louder and higher up
+players | Players | A soloist, or up to ten, each with an instrument and a sense of time of their own
+loose | Loose | How far apart they come in
+width | Width | How wide they sit
+close | Near | The pair a metre from the instrument
+tree | Tree | The pair over the conductor
+wide | Wide | The pair far to each side
+far | Far | The pair at the back of the room
+reverb | Reverb | The room, on or off
+room | The list beside Reverb | Which room
+phrase | Phrase | How much a note swells as it begins, and eases
+bite | Bite | The scratch of a bow that catches the string
+attack | Attack | How fast a note speaks
+press | Weight | How heavily the bow lies: more of the upper harmonics
+noise | Noise | The hair on the string
+bowLen | Length | How long a bow lasts before it must turn
+ring | Ring | How long a string rings once the bow has left it
+chord | Roll | How slowly three and four notes together are rolled
+trem | Tremolo | How fast a tremolo is
+tight | Tight | How much of a staccato's beginning is passed over, to be on time
+bowing | Bow as needed | When the bow turns between slurred notes
+tone | Tone | Darker, or brighter
+size | Size | A smaller body, or a larger one
+symp | Answer | How much the open strings answer the one that is played
+human | Human | How much a stroke varies from the last
+tune | Tuning | What A is, in hertz
+transp | Transpose | In semitones
+wolf | Wolf | The note the body fights
+mute | Mute | A mute on the bridge
+velCurve | Touch | Whether a light touch is already loud, or only a heavy one
+bendRange | Bend | How far the pitch wheel goes
+keys | Switches | Whether keys outside the range choose the way it is played
+mpe | MPE | For a keyboard whose every finger bends on its own
+```
+
+### How to use it
+
+- **A line that sings:** overlap the keys, and draw the swell with the modulation wheel. Presets *Singing Violin* and *Cello Cantabile*.
+- **A section:** Players at 6 or more, Loose at 50 %. Presets *First Violins*, *Viola Section*, *Cello Section* and *Contrabass Section*. For divided parts, one Chelys for each.
+- **Your own reverb:** Reverb off, and one room on a send for all the strings. Preset *Dry for Your Own Room*.
+- **Short notes on the beat:** Tight at 100 %. Preset *Short Strokes on the Beat*.
+- **Under a scene:** presets *Tension at the Bridge* and *High Glass Harmonics*.
+- It has no latency. Ten players in a room are a good deal more work than one: freeze the track if the session is heavy.
+
+The recordings are TinySOL's (Creative Commons Attribution 4.0), with short notes from three libraries given to everyone (CC0). Whose they are is in {{Help > Licences...}}.
+
+<div data-fxpresets="inst.chelys"></div>
 
 ## Ephemeris
 

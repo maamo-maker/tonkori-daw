@@ -1,0 +1,737 @@
+{
+  "plugin": "inst.chelys",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Cello on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist, legato. Play softly for slides, hard for a new bow; move Dynamics or the wheel to shape the line.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 2
+      }
+    },
+    {
+      "name": "Violin on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist, legato, on a scoring stage. Overlap the notes to slur them.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 0
+      }
+    },
+    {
+      "name": "Viola on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist, legato: between the two, darker than a violin and nearer than a cello.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 1
+      }
+    },
+    {
+      "name": "Contrabass on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist with the bow, low and slow to speak. Shorter bows than the other three.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 3
+      }
+    },
+    {
+      "name": "Dry for Your Own Room",
+      "category": "Starting Points",
+      "description": "The instrument alone: reverb off, for a room or a send of your own.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "dry",
+        "close"
+      ],
+      "values": {
+        "instrument": 2,
+        "reverb": 0
+      }
+    },
+    {
+      "name": "Singing Violin",
+      "category": "Strings & Orchestral",
+      "description": "A wide, early vibrato and long phrases. Slides answer a soft touch.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "warm"
+      ],
+      "values": {
+        "instrument": 0,
+        "vib": 145,
+        "phrase": 80,
+        "slides": 75,
+        "slur": -20,
+        "vibDelay": 75,
+        "close": -5,
+        "tree": -1,
+        "wide": -7,
+        "far": -9
+      }
+    },
+    {
+      "name": "Cello Cantabile",
+      "category": "Strings & Orchestral",
+      "description": "As a slow movement is sung: wide vibrato, slides between the far notes.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "warm",
+        "romantic"
+      ],
+      "values": {
+        "instrument": 2,
+        "vib": 138,
+        "phrase": 80,
+        "slides": 70,
+        "slur": -20,
+        "vibDelay": 67,
+        "close": -5,
+        "tree": -1,
+        "wide": -7,
+        "far": -9
+      }
+    },
+    {
+      "name": "Viola at Dusk",
+      "category": "Strings & Orchestral",
+      "description": "Dark and close, the bow towards the board, the open strings answering.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "dark",
+        "soft"
+      ],
+      "values": {
+        "instrument": 1,
+        "tone": -35,
+        "pos": -35,
+        "dyn": 42,
+        "symp": 75,
+        "vib": 85,
+        "room": 1,
+        "close": -2,
+        "tree": -3,
+        "wide": -10,
+        "far": -13
+      }
+    },
+    {
+      "name": "Suite in a Small Hall",
+      "category": "Strings & Orchestral",
+      "description": "For unaccompanied Bach: little vibrato, open strings let ring, a bow that bites.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "baroque",
+        "bach"
+      ],
+      "values": {
+        "instrument": 2,
+        "vib": 52,
+        "vibDelay": 165,
+        "slides": 0,
+        "open": 0,
+        "bite": 120,
+        "phrase": 35,
+        "tone": -7,
+        "room": 1,
+        "close": -3,
+        "tree": -2,
+        "wide": -9,
+        "far": -12
+      }
+    },
+    {
+      "name": "Partita in the Chapel",
+      "category": "Strings & Orchestral",
+      "description": "A violin by itself under a stone roof. Chords are rolled from the lowest note.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "baroque",
+        "bach"
+      ],
+      "values": {
+        "instrument": 0,
+        "art": 1,
+        "vib": 40,
+        "open": 0,
+        "chord": 130,
+        "phrase": 40,
+        "room": 3,
+        "close": -4,
+        "tree": -3,
+        "wide": -9,
+        "far": -12
+      }
+    },
+    {
+      "name": "Without Vibrato",
+      "category": "Strings & Orchestral",
+      "description": "A still left hand and a steady pitch: early music, or a drone under something else.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "plain",
+        "early"
+      ],
+      "values": {
+        "instrument": 0,
+        "vib": 0,
+        "inton": 25,
+        "phrase": 25,
+        "room": 1
+      }
+    },
+    {
+      "name": "Muted at Night",
+      "category": "Strings & Orchestral",
+      "description": "A mute on the bridge and a soft bow, far off in a chapel.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "mute",
+        "soft"
+      ],
+      "values": {
+        "instrument": 2,
+        "mute": 1,
+        "vib": 86,
+        "dyn": 42,
+        "symp": 70,
+        "phrase": 70,
+        "room": 3,
+        "close": -8,
+        "tree": -3,
+        "wide": -6,
+        "far": -8
+      }
+    },
+    {
+      "name": "Near and Breathy",
+      "category": "Strings & Orchestral",
+      "description": "So close that the hair on the string is heard. Noise sets how much of it.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "close",
+        "intimate"
+      ],
+      "values": {
+        "instrument": 2,
+        "noise": 170,
+        "pos": -45,
+        "dyn": 30,
+        "vib": 72,
+        "tone": 15,
+        "room": 2,
+        "close": 0,
+        "tree": -10,
+        "wide": -18,
+        "far": -20
+      }
+    },
+    {
+      "name": "Folk Fiddle",
+      "category": "Strings & Orchestral",
+      "description": "Quick bows, open strings, next to no vibrato, in a wooden room.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "folk",
+        "fiddle"
+      ],
+      "values": {
+        "instrument": 0,
+        "vib": 22,
+        "open": 0,
+        "bite": 160,
+        "attack": 45,
+        "bowing": 2,
+        "slides": 35,
+        "trillRate": 8.2,
+        "phrase": 20,
+        "tone": 12,
+        "room": 2,
+        "close": -1,
+        "tree": -6,
+        "wide": -14,
+        "far": -18
+      }
+    },
+    {
+      "name": "Tension at the Bridge",
+      "category": "Post & Dialogue",
+      "description": "Glassy and restless, almost on the bridge. Good under a held shot.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "ponticello",
+        "suspense"
+      ],
+      "values": {
+        "instrument": 2,
+        "art": 4,
+        "press": 35,
+        "noise": 130,
+        "vib": 19,
+        "symp": 70,
+        "close": -2,
+        "tree": -4,
+        "wide": -10,
+        "far": -12
+      }
+    },
+    {
+      "name": "High Glass Harmonics",
+      "category": "Post & Dialogue",
+      "description": "Whistling harmonics in a stone chapel: play high and hold.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "harmonics",
+        "air",
+        "high"
+      ],
+      "values": {
+        "instrument": 0,
+        "art": 7,
+        "dyn": 45,
+        "noise": 140,
+        "room": 3,
+        "close": -10,
+        "tree": -3,
+        "wide": -4,
+        "far": -5
+      }
+    },
+    {
+      "name": "The Wolf on F Sharp",
+      "category": "Creative",
+      "description": "A cello with a wolf: the note the body fights with, left in. Hold the F sharp.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "wolf",
+        "odd"
+      ],
+      "values": {
+        "instrument": 2,
+        "wolf": 100,
+        "string": 3,
+        "vib": 30,
+        "dyn": 75,
+        "close": -1,
+        "tree": -4,
+        "wide": -12,
+        "far": -16
+      }
+    },
+    {
+      "name": "Trembling Cellos",
+      "category": "Strings & Orchestral",
+      "description": "Six cellos in tremolo. Dynamics takes them from a shiver to a storm.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "tremolo",
+        "section"
+      ],
+      "values": {
+        "instrument": 2,
+        "art": 5,
+        "players": 6,
+        "loose": 70,
+        "width": 80,
+        "trem": 13.5,
+        "dyn": 55,
+        "close": -9,
+        "tree": -2,
+        "wide": -5,
+        "far": -9
+      }
+    },
+    {
+      "name": "Trills in Half Steps",
+      "category": "Strings & Orchestral",
+      "description": "A trill to the half step above, gathering speed.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "trill",
+        "solo"
+      ],
+      "values": {
+        "instrument": 0,
+        "art": 6,
+        "trillInt": 0,
+        "trillRate": 7.4,
+        "vib": 50
+      }
+    },
+    {
+      "name": "Bounced Bow",
+      "category": "Strings & Orchestral",
+      "description": "Spiccato: short, light and even. Touch sets how hard it lands.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "spiccato",
+        "short"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 9,
+        "players": 4,
+        "loose": 35,
+        "width": 70,
+        "room": 1,
+        "close": -5,
+        "tree": -2,
+        "wide": -8,
+        "far": -12
+      }
+    },
+    {
+      "name": "Short Strokes on the Beat",
+      "category": "Strings & Orchestral",
+      "description": "Recorded staccato, its beginnings trimmed so that it sits on the grid.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "staccato",
+        "short",
+        "tight"
+      ],
+      "values": {
+        "instrument": 2,
+        "art": 8,
+        "tight": 100,
+        "room": 2,
+        "close": -2,
+        "tree": -3,
+        "wide": -10,
+        "far": -14
+      }
+    },
+    {
+      "name": "Hammered Basses",
+      "category": "Strings & Orchestral",
+      "description": "Four contrabasses marcato, the bow biting into the string.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "marcato",
+        "section",
+        "low"
+      ],
+      "values": {
+        "instrument": 3,
+        "art": 2,
+        "players": 4,
+        "bite": 170,
+        "loose": 40,
+        "width": 45,
+        "close": -6,
+        "tree": -1,
+        "wide": -8,
+        "far": -11
+      }
+    },
+    {
+      "name": "Plucked and Close",
+      "category": "Strings & Orchestral",
+      "description": "Pizzicato a metre away, the open strings ringing with it.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "pizzicato",
+        "plucked"
+      ],
+      "values": {
+        "instrument": 2,
+        "art": 10,
+        "symp": 85,
+        "tone": 10,
+        "room": 2,
+        "close": 0,
+        "tree": -6,
+        "wide": -14,
+        "far": -18
+      }
+    },
+    {
+      "name": "Snapped on the Board",
+      "category": "Strings & Orchestral",
+      "description": "The string pulled until it slaps the fingerboard.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "bartok",
+        "pizzicato",
+        "snap"
+      ],
+      "values": {
+        "instrument": 3,
+        "art": 11,
+        "room": 2,
+        "close": 0,
+        "tree": -5,
+        "wide": -12,
+        "far": -16
+      }
+    },
+    {
+      "name": "With the Wood",
+      "category": "Creative",
+      "description": "Col legno: the stick and not the hair, tapped on the string.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "legno",
+        "tap"
+      ],
+      "values": {
+        "instrument": 2,
+        "art": 12,
+        "symp": 100,
+        "human": 150,
+        "room": 1
+      }
+    },
+    {
+      "name": "Knocks on the Body",
+      "category": "Creative",
+      "description": "Fingers and knuckles on the wood: each key a different place.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "percussion",
+        "tap"
+      ],
+      "values": {
+        "instrument": 2,
+        "art": 14,
+        "symp": 100,
+        "room": 2,
+        "close": 0,
+        "tree": -6,
+        "wide": -12,
+        "far": -15
+      }
+    },
+    {
+      "name": "Gulls on the Strings",
+      "category": "Creative",
+      "description": "Harmonic slides down the string, the gulls of a score for strings.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "slide",
+        "gliss",
+        "effect"
+      ],
+      "values": {
+        "instrument": 2,
+        "art": 13,
+        "room": 3,
+        "close": -6,
+        "tree": -3,
+        "wide": -5,
+        "far": -7
+      }
+    },
+    {
+      "name": "Walking Bass Pizzicato",
+      "category": "Bass",
+      "description": "A contrabass plucked, dry and close: put it under a rhythm section.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "jazz",
+        "pizzicato",
+        "bass"
+      ],
+      "values": {
+        "instrument": 3,
+        "art": 10,
+        "reverb": 0,
+        "tone": 12,
+        "human": 130
+      }
+    },
+    {
+      "name": "First Violins",
+      "category": "Strings & Orchestral",
+      "description": "Ten violins, seated as a section. The tree hears them best.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "ten"
+      ],
+      "values": {
+        "instrument": 0,
+        "players": 10,
+        "loose": 60,
+        "width": 90,
+        "slides": 25,
+        "tone": -10,
+        "close": -12,
+        "tree": -2,
+        "wide": -4,
+        "far": -8
+      }
+    },
+    {
+      "name": "Viola Section",
+      "category": "Strings & Orchestral",
+      "description": "Eight violas: the inner voices, warm and a little behind.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "eight"
+      ],
+      "values": {
+        "instrument": 1,
+        "players": 8,
+        "loose": 65,
+        "width": 80,
+        "slides": 25,
+        "tone": -8,
+        "close": -12,
+        "tree": -2,
+        "wide": -5,
+        "far": -8
+      }
+    },
+    {
+      "name": "Cello Section",
+      "category": "Strings & Orchestral",
+      "description": "Eight cellos, as they sound from the conductor's place.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "eight"
+      ],
+      "values": {
+        "instrument": 2,
+        "players": 8,
+        "loose": 60,
+        "width": 90,
+        "tone": -10,
+        "slides": 25,
+        "close": -12,
+        "tree": -2,
+        "wide": -4,
+        "far": -8
+      }
+    },
+    {
+      "name": "Contrabass Section",
+      "category": "Strings & Orchestral",
+      "description": "Five basses, the floor under everything else. Long and even.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "low"
+      ],
+      "values": {
+        "instrument": 3,
+        "art": 1,
+        "players": 5,
+        "loose": 55,
+        "width": 60,
+        "slides": 15,
+        "phrase": 30,
+        "close": -10,
+        "tree": -1,
+        "wide": -6,
+        "far": -9
+      }
+    },
+    {
+      "name": "Flautando Choir",
+      "category": "Strings & Orchestral",
+      "description": "Six cellos with hardly any weight on the bow, in a chapel.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "soft",
+        "air"
+      ],
+      "values": {
+        "instrument": 2,
+        "art": 3,
+        "players": 6,
+        "loose": 80,
+        "width": 100,
+        "pos": -80,
+        "dyn": 35,
+        "noise": 125,
+        "phrase": 70,
+        "room": 3,
+        "close": -16,
+        "tree": -4,
+        "wide": -4,
+        "far": -6
+      }
+    },
+    {
+      "name": "Three in the Studio",
+      "category": "Strings & Orchestral",
+      "description": "Three violins around one microphone: a pop session, tight and dry.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "session",
+        "pop",
+        "small"
+      ],
+      "values": {
+        "instrument": 0,
+        "players": 3,
+        "loose": 35,
+        "width": 45,
+        "vib": 85,
+        "room": 2,
+        "close": -1,
+        "tree": -4,
+        "wide": -12,
+        "far": -18
+      }
+    },
+    {
+      "name": "Hushed Section",
+      "category": "Strings & Orchestral",
+      "description": "Ten violins with mutes, barely there. The wheel opens them.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHELYS.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "mute",
+        "soft"
+      ],
+      "values": {
+        "instrument": 0,
+        "players": 10,
+        "mute": 1,
+        "dyn": 22,
+        "loose": 75,
+        "width": 95,
+        "noise": 120,
+        "room": 1,
+        "close": -14,
+        "tree": -3,
+        "wide": -3,
+        "far": -6
+      }
+    }
+  ]
+}
