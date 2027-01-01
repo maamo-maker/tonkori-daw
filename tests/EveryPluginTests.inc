@@ -340,7 +340,7 @@ namespace everyplugintest
 
     inline void wordTests()
     {
-        const auto was = tonkori::ui::colours::schemeName; juce::StringArray cut, faint, covered, crossed, unlike; int words = 0, pages = 0; double most = 0.0;
+        const auto was = tonkori::ui::colours::schemeName; juce::StringArray cut, faint, covered, crossed, unlike; int words = 0, pages = 0; double most = 0.0; bool slept = true;
         for (auto* scheme : { "Paper", "Ink" })
         {
             if (auto* q = tonkori::ui::findPalette (scheme)) tonkori::ui::applyPalette (*q);
@@ -361,8 +361,16 @@ namespace everyplugintest
                 if (lid != nullptr) { lid->triggerClick(); juce::MessageManager::getInstance()->runDispatchLoopUntil (120); page (" under the lid"); }
                 p->editorBeingDeleted (ed.get()); ed = nullptr;
             }
+            // and Milnesium asleep, through a whole breath of it: what rises from it comes and goes, and whether the page above caught it
+            // at that, and when, was chance (the build Mac, 31 Dec: a "z" nearly gone, at 1.1:1)
+            {
+                milnesiumwindowtest::Window w; milnesiumtest::setP (*w.p, "dry", 100.0f); milnesiumtest::setP (*w.p, "water", 5.0f);
+                w.hear (milnesiumtest::notes (0.6), true); w.steps (60); w.stage->waitForPicture (30000); slept = slept && w.stage->poseNow().shut > 0.99f;
+                for (int k = 0; k < 24; ++k) { w.steps (4, 0.05); readWords (*w.ed, juce::String ("Milnesium asleep") + (juce::String (scheme) == "Ink" ? " (Ink)" : ""), cut, faint, covered, crossed, words); }
+            }
             juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
         }
+        check (slept, "Milnesium is asleep where its words are read through a breath of it");
         if (auto* q = tonkori::ui::findPalette (was)) tonkori::ui::applyPalette (*q);
         check (unlike.isEmpty(), "Every plug-in's window, drawn by this machine's own painter, is what a plain painter makes of it (" + juce::String (pages) + " pages in Paper and in Ink, " + juce::String (most, 3) + " at the most)" + list (unlike, 4000));
         check (cut.isEmpty(), "Every plug-in's window: no word is cut at an edge (" + juce::String (words) + " words, in Paper and in Ink)" + list (cut, 9000));

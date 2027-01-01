@@ -880,7 +880,10 @@ namespace tonkori::fx::milnesium3d
                 const juce::Point<float> at (mouth.x - 18.0f - 46.0f * t + 7.0f * std::sin (6.0f * t + (float) k), mouth.y - 14.0f - 128.0f * t);
                 g.setColour (juce::Colour (0xffc9f1ff).withAlpha (0.20f * a)); g.fillEllipse (juce::Rectangle<float> (r * 2, r * 2).withCentre (at));
                 g.setColour ((col::lightTheme ? juce::Colour (0xff4c7686) : juce::Colour (0xffdff8ff)).withAlpha (0.75f * a)); g.drawEllipse (juce::Rectangle<float> (r * 2, r * 2).withCentre (at), 1.1f);
-                g.setFont (font (r * 1.25f, true)); g.drawText ("z", juce::Rectangle<float> (r * 2, r * 2).withCentre (at), juce::Justification::centred);
+                // (a z in strokes: part of the picture, which comes and goes with its bubble. A word has to be readable whenever it is there)
+                const float z = 0.30f * r; juce::Path zed;
+                zed.startNewSubPath (at.x - z, at.y - z); zed.lineTo (at.x + z, at.y - z); zed.lineTo (at.x - z, at.y + z); zed.lineTo (at.x + z, at.y + z);
+                g.strokePath (zed, juce::PathStrokeType (0.17f * r, juce::PathStrokeType::mitered, juce::PathStrokeType::square));
             }
         }
 

@@ -19,9 +19,7 @@ struct SyncController::EditTransport : Chase::Transport
         if (auto* ctx = t.getCurrentPlaybackContext())
         {
             double p = ctx->getAudibleTimelineTime().inSeconds();
-            const double since = owner.now() - owner.lastCallbackAt.load (std::memory_order_relaxed);
-            if (t.isPlaying() && since >= 0.0 && since < 0.1) p += since;
-            return p;
+            return t.isPlaying() ? p + owner.sinceLastBlock() : p;
         }
         return t.getPosition().inSeconds();
     }
@@ -211,6 +209,7 @@ void SyncController::handleLtc (const float* samples, int n, double sampleRate, 
 void SyncController::audioDeviceAboutToStart (juce::AudioIODevice* d)
 {
     deviceRate = d->getCurrentSampleRate();
+    card.aboutToStart();
     inputLatency = d->getInputLatencyInSamples() / juce::jmax (1.0, deviceRate);
     blockRate = deviceRate;
     ltcDecoder.prepare (deviceRate);
@@ -220,15 +219,25 @@ void SyncController::audioDeviceIOCallbackWithContext (const float* const* ins, 
                                                        int n, const juce::AudioIODeviceCallbackContext&)
 {
     for (int c = 0; c < numOuts; ++c) if (outs[c] != nullptr) juce::FloatVectorOperations::clear (outs[c], n);
-    lastCallbackAt.store (now(), std::memory_order_relaxed);
+    const double wall = now();
+    lastCallbackAt.store (wall, std::memory_order_relaxed);
+    const double ended = card.block (wall, n / juce::jmax (1.0, deviceRate));
     if (! ltcOn.load (std::memory_order_relaxed)) return;
     const int ch = ltcChannel.load (std::memory_order_relaxed);
     if (ch < 0 || ch >= numIns || ins[ch] == nullptr) return;
-    // this block was captured over the last n samples, plus the input latency
-    handleLtc (ins[ch], n, deviceRate, now() - n / deviceRate - inputLatency);
+    // this block was captured over the last n samples, plus the input latency (by the card's time: see CardClock)
+    handleLtc (ins[ch], n, deviceRate, ended - n / deviceRate - inputLatency);
 }
 
 //==============================================================================
+double SyncController::sinceLastBlock() const
+{
+    // chasing LTC, both are read as of the card's last block (see tick)
+    if (settings.chase == Source::ltc) return 0.0;
+    const double since = now() - lastCallbackAt.load (std::memory_order_relaxed);
+    return since >= 0.0 && since < longestQuiet ? since : 0.0;
+}
+
 void SyncController::tick (double t)
 {
     // the session's timecode can change at any time (Inspector, Session Info, an AAF import)
@@ -271,7 +280,20 @@ void SyncController::tick (double t)
 
     if (settings.chase != Source::off && transport != nullptr)
     {
-        chase.update (*transport, t);
+        // LTC and the transport both step with the card's blocks, so they are compared as of the end of its last one, by its
+        // own time. That is also where a jump lands: a command takes effect with the next block, which begins there, however
+        // long the audio thread is in coming to run it. (Aimed at where the timecode was by the wall clock, a jump landed
+        // as far off as the thread was late, and was made again, and again.) MTC comes by the wall clock
+        bool judge = true;
+        double at = t;
+        if (settings.chase == Source::ltc)
+        {
+            const double quiet = t - lastCallbackAt.load (std::memory_order_relaxed);
+            const bool stopped = quiet > chase.settings.freewheelSeconds;      // then time goes on without it, and the chase stops
+            judge = stopped || quiet < longestQuiet;                            // a card that is only slow in coming: nothing has moved, neither the timecode nor the transport
+            at = stopped ? card.at (t) : card.end();
+        }
+        if (judge) chase.update (*transport, at);
         status.state = chase.state;
         status.incomingRunning = chase.incomingRunning;
         status.errorMs = chase.error * 1000.0;
