@@ -104,7 +104,10 @@ namespace tonkori::fx
                     }
                     history.add ((float) (smooth * mix));
                 }
+                turningNow.store ((float) smooth, std::memory_order_relaxed);
             }
+            float gainNowDb() const override { return turningNow.load (std::memory_order_relaxed); }
+            std::atomic<float> turningNow { 0.0f };
 
             std::unique_ptr<juce::Component> createPanel() override
             {
@@ -216,6 +219,7 @@ namespace tonkori::fx
                     reductionNow.store ((float) smooth, std::memory_order_relaxed);
                 }
             }
+            float gainNowDb() const override { return reductionNow.load (std::memory_order_relaxed); }
 
             std::unique_ptr<juce::Component> createPanel() override
             {
@@ -337,6 +341,7 @@ namespace tonkori::fx
                 return (c.b0 + c.b1 * z1 + c.b2 * z2) / (1.0 + c.a1 * z1 + c.a2 * z2);
             }
 
+            double curveNowDb (double hz) const override { return responseDb (hz); }
             /** The whole response (dB) at a frequency, with each band's moving part where it is now. */
             double responseDb (double hz) const
             {

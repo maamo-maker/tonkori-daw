@@ -212,7 +212,7 @@ namespace tonkori::fx
         free = free_ ? expected : 0.0;
         if (midi != nullptr) { midi->clear(); midi->addEvents (out, 0, n, 0); }
 
-        shownPpq.store (runs ? expected : (rolling ? ppq : 0.0)); shownBar.store (bar); shownTempo.store (tempo); shownRunning.store (runs);
+        shownPpq.store (runs ? expected : (rolling ? ppq : 0.0)); shownBar.store (bar); shownTempo.store (tempo); shownRunning.store (runs); { const double q = juce::jmax (0.25, settings.cycleLength()), w = (runs ? expected : 0.0) / q; tell (0, runs ? 1 : 0); tell (1, w - std::floor (w)); }
         shownChapter.store ((std::int64_t) std::floor ((runs ? expected : ppq) / settings.chapterLength() + 1.0e-9));
     }
 

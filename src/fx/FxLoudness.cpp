@@ -184,7 +184,7 @@ namespace tonkori::fx
                     }
                 };
                 take (s1, n1); take (s2, n2);
-                fifo.finishedRead (n1 + n2);
+                fifo.finishedRead (n1 + n2); const auto st = current(); const double s = stats.shortTerm(); tell (0, std::isfinite (s) ? juce::jmin (-0.01, s) : -70.0); tell (1, st.target); tell (2, st.maxTp); tell (3, st.tolerance);
             }
         };
 

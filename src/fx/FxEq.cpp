@@ -32,6 +32,7 @@ namespace tonkori::fx
             }
 
             void prepare (double r, int, int ch) override { engine.prepare (r, ch); }
+            double curveNowDb (double hz) const override { return engine.responseNow (hz, rateNow()); }
             void resetState() override { engine.reset(); }
             bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit
             void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }

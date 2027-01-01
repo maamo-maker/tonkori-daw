@@ -167,6 +167,7 @@ namespace tonkori::fx
                 lastIn = (float) dsp::gainToDb (inPk);
             }
 
+            float gainNowDb() const override { return meters.nowDb.load(); }
             std::unique_ptr<juce::Component> createPanel() override;
 
             std::map<juce::String, std::atomic<float>*> p;
@@ -340,6 +341,7 @@ namespace tonkori::fx
             }
             void resetLoudness() { resetAsked = true; }
 
+            float gainNowDb() const override { return meters.nowDb.load(); }
             std::unique_ptr<juce::Component> createPanel() override;
 
             static constexpr double truePeakMarginDb = 0.1;
@@ -523,6 +525,7 @@ namespace tonkori::fx
                 const double depth = tape ? p.at ("flutter")->load() * 0.01 : 0.0;
                 const double wowStep = juce::MathConstants<double>::twoPi * 0.55 / sampleRate, flutStep = juce::MathConstants<double>::twoPi * 6.3 / sampleRate;
 
+                tell (0, cur * 1000.0 / sampleRate);
                 for (int i = 0; i < n; ++i)
                 {
                     cur += (target - cur) * glide;

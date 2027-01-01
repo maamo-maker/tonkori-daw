@@ -178,7 +178,7 @@ namespace tonkori::fx
                 }
                 gate = effect ? 1.0 : (heldCount > 0 ? 1.0 : 0.0);
                 clock += seconds; ppq += ye::segment * perSample; fresh = false;
-                seenF0.store (f0); seenFocus.store (focusHz);
+                seenF0.store (f0); seenFocus.store (focusHz); tell (0, f0); tell (1, focusHz); tell (3, seenHarmonic.load());
             }
 
             void render (juce::AudioBuffer<double>& io)

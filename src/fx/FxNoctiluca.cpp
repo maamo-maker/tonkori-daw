@@ -110,6 +110,8 @@ namespace tonkori::fx
                 const int at = written.load();
                 return { shown[0].load(), shown[1].load(), shown[2].load(), shown[3].load(), shown[4].load(), peaks[(size_t) at].load() };
             }
+            /** Which are held, by a hand or by a note. */
+            void tellFigure (std::array<float, 32>& to) const override { to.fill (0.0f); for (int k = 0; k < nc::padCount && k < 32; ++k) to[(size_t) k] = (float) handActivity (k); }
             double handHeardAfter (int index) const override { return index == nc::toss ? shown[2].load() : 0.0; }    // Throw: its echo, a Rate later
             double handActivity (int index) const override
             {

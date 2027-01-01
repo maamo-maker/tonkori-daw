@@ -35,6 +35,7 @@ namespace tonkori::fx
             }
             void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>* key) override { render (io, key); }
 
+            float gainNowDb() const override { return meters.nowDb.load(); }
             DynMeters meters;
 
         protected:
@@ -472,6 +473,7 @@ namespace tonkori::fx
                 return s;
             }
 
+            double curveNowDb (double hz) const override { return responseDb (design (values(), sampleRate), hz, sampleRate); }
             static double responseDb (const Set& s, double hz, double rate)
             {
                 double m = 1.0;
@@ -549,7 +551,7 @@ namespace tonkori::fx
                     { "High cut", { { "attenFreq", "#" }, { "highAtten", "Atten" } } },
                     { "Stage", { { "color", "Color" } } } });
                 panel->setKnobSize (88, 100);
-                panel->setDisplay (std::make_unique<ResponseView> ([this] (double hz) { return responseDb (design (values(), sampleRate), hz, sampleRate); }, 20.0f),
+                panel->setDisplay (std::make_unique<ResponseView> ([this] (double hz) { return curveNowDb (hz); }, 20.0f),
                                    SectionPanel::Display::top, 150);
                 return panel;
             }
@@ -593,6 +595,7 @@ namespace tonkori::fx
                 return s;
             }
 
+            double curveNowDb (double hz) const override { return responseDb (design (values(), sampleRate), hz, sampleRate); }
             static double responseDb (const Set& s, double hz, double rate)
             {
                 double m = 1.0;

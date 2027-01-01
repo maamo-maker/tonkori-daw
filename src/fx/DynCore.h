@@ -13,7 +13,7 @@ namespace tonkori::fx
     /** Live values published by the audio thread for the displays. */
     struct DynMeters
     {
-        std::atomic<float> inDb { -120 }, outDb { -120 }, grDb { 0 }, gr2Db { 0 }, keyDb { -120 }, autoGainDb { 0 };
+        std::atomic<float> inDb { -120 }, outDb { -120 }, grDb { 0 }, gr2Db { 0 }, keyDb { -120 }, autoGainDb { 0 }, nowDb { 0 };
 
         void publish (float in, float out, float gr, float gr2, float key)
         {
@@ -23,6 +23,7 @@ namespace tonkori::fx
             if (gr < grDb.load()) grDb = gr;
             if (gr2 < gr2Db.load()) gr2Db = gr2;
             keyDb = key;
+            nowDb = gr + gr2;                       // (as it is, not held: the window's figure)
         }
 
         struct Snapshot { float in, out, gr, gr2, key, autoGain; };

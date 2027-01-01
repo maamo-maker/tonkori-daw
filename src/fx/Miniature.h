@@ -91,6 +91,8 @@ namespace tonkori::fx
         virtual bool handsOnStage() const { return false; }
         /** The numbers the picture is drawn from (the tests compare them with what the sound does). */
         virtual std::vector<double> stageNumbers() const = 0;
+        /** Its figure is told the same. */
+        void tellFigure (std::array<float, 32>& to) const override { const auto v = stageNumbers(); for (size_t k = 0; k < to.size(); ++k) to[k] = k < v.size() ? (float) v[k] : 0.0f; }
         /** How long after a hand is held its effect is first heard: 0 for most; an echo's, a delay later. */
         virtual double handHeardAfter (int index) const { juce::ignoreUnused (index); return 0.0; }
         /** How engaged each hand is now, 0 to 1, as the DSP last saw it. */

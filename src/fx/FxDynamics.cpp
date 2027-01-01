@@ -267,6 +267,7 @@ namespace tonkori::fx
                                 (float) minGr, (float) minDs, maxKey);
             }
 
+            float gainNowDb() const override { return meters.nowDb.load(); }
             std::unique_ptr<juce::Component> createPanel() override;
 
             std::map<juce::String, std::atomic<float>*> p;

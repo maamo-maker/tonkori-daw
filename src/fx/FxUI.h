@@ -412,6 +412,10 @@ namespace tonkori::fx::ui
     };
 
     //==============================================================================
+    /** The figure of a processor's window: the machine that does with its parts what the processor does with the sound, its parts
+        the controls (src/fx/figure, FxFigures.cpp). None for one whose window is a picture already. */
+    std::unique_ptr<juce::Component> figureFor (Processor&);
+
     class Editor : public juce::AudioProcessorEditor, private juce::Timer
     {
     public:
@@ -497,6 +501,8 @@ namespace tonkori::fx::ui
 
             panel = p.createPanel();
             addAndMakeVisible (*panel);
+            figure = figureFor (p);
+            if (figure != nullptr) addChildComponent (*figure);
 
             scale = (float) juce::jlimit (1.0, 2.0, (double) getProps().getDoubleValue ("tkFxScale", 1.0));
             applyScale();
@@ -584,7 +590,8 @@ namespace tonkori::fx::ui
             if (channelsBelow) { layoutAt (channels, r2.removeFromRight (72)); r2.removeFromRight (10); }
             layoutAt (subtitle, r2.withTrimmedLeft (nameIndent));
 
-            layoutAt (*panel, juce::Rectangle<int> (0, headerHeight, W, proc.info.height));
+            if (figure != nullptr) layoutAt (*figure, juce::Rectangle<int> (0, headerHeight, W, juce::jmax (1, figureHeight())));
+            layoutAt (*panel, juce::Rectangle<int> (0, headerHeight + figureHeight(), W, proc.info.height));
         }
 
     private:
@@ -617,7 +624,7 @@ namespace tonkori::fx::ui
         juce::OwnedArray<juce::TextButton> slots;
         juce::TextButton presets, reset, channels, scaleButton;
         juce::TextButton prevPreset { "<" }, nextPreset { ">" };
-        std::unique_ptr<juce::Component> panel;
+        std::unique_ptr<juce::Component> panel, figure;
         float scale = 1.0f;
 
         static juce::PropertiesFile& getProps()
@@ -640,7 +647,8 @@ namespace tonkori::fx::ui
         void applyScale()
         {
             scaleButton.setButtonText (juce::String (juce::roundToInt (scale * 100)) + "%");
-            setSize (juce::roundToInt (proc.info.width * scale), juce::roundToInt ((proc.info.height + headerHeight) * scale));
+            if (figure != nullptr) figure->setVisible (figureHeight() > 0);
+            setSize (juce::roundToInt (proc.info.width * scale), juce::roundToInt ((proc.info.height + figureHeight() + headerHeight) * scale));
             resized();
         }
 
@@ -685,8 +693,24 @@ namespace tonkori::fx::ui
                     getProps().setValue ("tkFxScale", (double) s);
                     applyScale();
                 });
+            if (figure != nullptr)
+            {
+                m.addSeparator();
+                m.addItem (roomForFigure() ? "Show the Figure" : "Show the Figure (no room for it on this screen at this size)", true, figuresShown(), [this] { getProps().setValue ("tkFxFigures", ! figuresShown()); applyScale(); });
+            }
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (scaleButton));
         }
+
+        /** The machine above the controls (src/fx/figure), for every window alike: shown or not, as it was last chosen. */
+        static bool figuresShown() { return getProps().getBoolValue ("tkFxFigures", true); }
+    public:
+        static int figureHeightFor (int width) { return juce::roundToInt (width * 0.315f) + 24; }
+        /** Whether the window with its figure still goes on a screen this high (in points): if not, the controls come first. */
+        static bool figureFits (int width, int panelHeight, float scale, int screenHeight) { return (float) (panelHeight + figureHeightFor (width) + headerHeight) * scale + 60.0f <= (float) screenHeight; }
+        static int& screenHeightForTests() { static int asked = 0; return asked; }          // (a self-test says how high its screen is: the build machines' are low. 0: the screen there is)
+    private:
+        bool roomForFigure() const { if (const int asked = screenHeightForTests(); asked > 0) return figureFits (proc.info.width, proc.info.height, scale, asked); const auto* d = isShowing() ? juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()) : juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); return d == nullptr || figureFits (proc.info.width, proc.info.height, scale, juce::roundToInt (d->userBounds.getHeight())); }
+        int figureHeight() const { return figure != nullptr && figuresShown() && roomForFigure() ? figureHeightFor (proc.info.width) : 0; }
 
         void showChannelMenu()
         {
