@@ -68,8 +68,9 @@ namespace launchermoretest
         }
         /** The largest difference, in samples from `from` for `length`, from a signal; samples in no played block are counted apart. */
         struct Off { double worst = 0.0; double where = 0.0; int missing = 0, wrong = 0; juce::StringArray runs; };
-        /** (Wrong is over -70 dB: where the clip goes over from the beginning of the recording to the whole of it, some 40 samples are
-            off by -76. `round`: how long the clip is, in seconds. A start and the place where it comes round are smoothed by the engine for up
+        /** (Wrong is over -100 dB. It was -70: where the clip goes over from the beginning of the recording to the whole of it, some 90
+            samples were off, by up to -69.5 as the sound happened to be there, and now and then that was over. The resampler began
+            there with nothing before it; engine patch 0050. `round`: how long the clip is, in seconds. A start and the place where it comes round are smoothed by the engine for up
             to 2.5 ms either side: those are not judged.) */
         Off against (double from, double length, double round, const std::function<float (juce::int64)>& want)
         {
@@ -84,7 +85,7 @@ namespace launchermoretest
                 if (a + i >= (juce::int64) out.size() || played[(size_t) (a + i)] == 0) { ++o.missing; continue; }
                 if (i % turn < seam || i % turn >= turn - seam) continue;
                 const double d = std::abs ((double) out[(size_t) (a + i)] - want (i));
-                if (d > 3.0e-4) { ++o.wrong; if (began >= 0 && i - last > 48) end(); if (began < 0) began = i; last = i; most = std::max (most, d); }
+                if (d > 1.0e-5) { ++o.wrong; if (began >= 0 && i - last > 48) end(); if (began < 0) began = i; last = i; most = std::max (most, d); }
                 if (d > o.worst) { o.worst = d; o.where = (double) (a + i) / rate; }
             }
             end();

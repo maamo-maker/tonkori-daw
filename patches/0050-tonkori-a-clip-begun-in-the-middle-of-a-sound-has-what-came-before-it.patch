@@ -1,0 +1,77 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+index 500fbd6..c9128b1 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+@@ -477,6 +477,7 @@ public:
+         source->setPosition (TimePosition::fromSamples (t, destSampleRate));
+ 
+         src_reset (src_state);
++        startsCold = true;
+     }
+ 
+     void setPosition (TimePosition t) override
+@@ -555,6 +556,54 @@ public:
+     double speedRatio = 1.0, readPosition = 0.0;
+     float gains[2] = { 1.0f, 1.0f };
+     bool failedToRead = false;
++    bool startsCold = false;
++
++    /** Tonkori (patch 0050): the converter's filter looks at some 145 samples either side of the one it makes. Begun in the middle
++        of a sound, as a new reader is that takes over from another or a start that isn't the file's, it had none before the first,
++        and the first 90 or so it made were off, by up to a 1500th of the level there. It is now begun that much earlier, and what
++        it makes until it is where it should be is thrown away. */
++    void warmUp (double ratio)
++    {
++        // as many frames as the filter is long, and of those numbers the one that takes the nearest to a whole number of the
++        // file's samples (at 44.1 kHz in a 48 kHz session: 160, for 147). No more of the file than is sure to be cached
++        constexpr int mostOfFile = 256;
++        const int most  = static_cast<int> (mostOfFile / ratio);
++        const int least = std::min (most, static_cast<int> (std::ceil (145.0 * std::max (1.0, ratio) / ratio)));
++        int frames = least;
++        double nearest = 1.0;
++
++        for (int n = least; n <= most && nearest > 1.0e-9; ++n)
++            if (const auto off = std::abs (n * ratio - std::round (n * ratio)); off < nearest - 1.0e-12)
++            {
++                nearest = off;
++                frames = n;
++            }
++
++        const auto start = toSamples (TimePosition::fromSamples (getReadPosition(), destSampleRate), sourceSampleRate);
++        const auto earlier = start - static_cast<SampleCount> (std::llround (frames * ratio));
++
++        if (earlier < 0 || frames <= 0)
++            return;                         // the file's own beginning: there is nothing before it
++
++        source->setPosition (earlier);
++
++        for (int left = frames; left > 0;)
++        {
++            const auto num = std::min (left, static_cast<int> (chunkSize));
++            const auto numRead = src_callback_read (src_state, 1.0 / ratio, static_cast<long> (num),
++                                                    interleavedOutputScratchBuffer.getView().data.data);
++
++            if (failedToRead || numRead != num)
++            {
++                // (not in the cache yet: from where it should be, then, as before)
++                source->setPosition (start);
++                src_reset (src_state);
++                return;
++            }
++
++            left -= num;
++        }
++    }
+ 
+     SampleCount getReadPosition() const
+     {
+@@ -595,6 +644,9 @@ public:
+         const auto ratio = sampleRatio * speedRatio;
+         assert (ratio > 0.0);
+ 
++        if (std::exchange (startsCold, false))
++            warmUp (ratio);
++
+         const auto numRead = src_callback_read (src_state, 1.0 / ratio,
+                                                 static_cast<long> (numFramesToDo),
+                                                 interleavedOutputScratchBuffer.getView().data.data);

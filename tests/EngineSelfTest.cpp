@@ -712,6 +712,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "SharedProjectTests.inc"         // shared projects: stems, each in its maker's name (group 234)
 #include "StretchTimeTests.inc"           // stretched and launched audio is on time (group 233)
 #include "EditingClickTests.inc"         // no click while editing: edits, jumps, stops, late audio (group 236)
+#include "RecordUnderLoadTests.inc"        // a take is whole however busy the Mac was while it was made (group 283)
 #include "SplitChannelsTests.inc"       // a movie's channels as they are, named, on tracks of their own (group 240)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
 #include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
@@ -1663,6 +1664,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[236] No click while editing: the clip being heard edited, the playhead moved, Stop, late audio" << std::endl;
                 editingclicktest::tests (engine, dir);
+            }
+            if (all || only.contains ("283"))
+            {
+                std::cout << "[283] Recording while the Mac is busy: every sample that came in is in the take" << std::endl;
+                recordunderload::tests (dir);
             }
             if (all || only.contains ("222"))
             {
