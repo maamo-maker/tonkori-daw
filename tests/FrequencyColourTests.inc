@@ -36,6 +36,13 @@ namespace frequencycolourtest
         }
         return r;
     }
+    inline bool same (const juce::Image& a, const juce::Image& b)
+    {
+        if (a.getBounds() != b.getBounds()) return false;
+        const juce::Image::BitmapData x (a, juce::Image::BitmapData::readOnly), y (b, juce::Image::BitmapData::readOnly);
+        for (int r = 0; r < x.height; ++r) if (std::memcmp (x.getLinePointer (r), y.getLinePointer (r), (size_t) (x.width * x.pixelStride)) != 0) return false;
+        return true;
+    }
     /** From low to high: never back by more than a little, from the bottom of the palette to its top. */
     inline juce::String rises (const Columns& c, double from = 1.2, double to = 5.0)
     {
@@ -71,7 +78,11 @@ namespace frequencycolourtest
                     const auto until = juce::Time::getMillisecondCounter() + 30000;
                     for (int k = 0; k < 8 || (history != nullptr && history->moments() < 40 && juce::Time::getMillisecondCounter() < until); ++k) { everyplugintest::play (*p, 0.2); juce::MessageManager::getInstance()->runDispatchLoopUntil (wait); }
                     // the same moment, with and without
-                    const auto on = shot (*ed, true), off = shot (*ed, false); std::vector<juce::Component*> all; every (*ed, [&] (juce::Component& c) { if (c.isShowing() && ! c.getBounds().isEmpty()) all.push_back (&c); });
+                    juce::Image on, off;
+                    // (some windows draw their picture on a thread of their own, and a new one can come between the two: then the window has moved,
+                    // not changed colour. The first is taken again after the second, and all of it again until they are the same)
+                    for (int k = 0; k < 20; ++k) { on = shot (*ed, true); off = shot (*ed, false); if (same (on, shot (*ed, true))) break; juce::Thread::sleep (40); }
+                    std::vector<juce::Component*> all; every (*ed, [&] (juce::Component& c) { if (c.isShowing() && ! c.getBounds().isEmpty()) all.push_back (&c); });
                     auto place = [&] (juce::Component* c) { return ed->getLocalArea (c, c->getLocalBounds()); };
                     std::vector<std::pair<juce::Component*, Columns>> parts;
                     for (auto* c : all) if (auto k = columns (on, off, place (c)); k.changed > 20) { bool inner = false; for (auto* o : all) if (o != c && c->isParentOf (o) && place (o).contains (k.where)) inner = true; if (! inner) parts.push_back ({ c, k }); }
