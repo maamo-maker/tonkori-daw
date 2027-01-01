@@ -16,19 +16,20 @@ Nothing in the app changes. The build Mac does its tests sooner, every one of th
 
 ## Fixed
 
-Two checks that leaned on chance. Nothing in the app was wrong.
+A check that leaned on chance. Nothing in the app was wrong.
 
 | Check | What it was | Now |
 |---|---|---|
-| Every window, painted twice, is the same (group 250) | Milnesium's picture is made on a thread of its own. When it arrived between the two paintings they differed (main's run of 1 January, once in twelve runs) | Two paintings are compared only when the window stood still between them. A test of the comparison itself: a late picture is no fault, and a painter that gets it wrong is told at once |
 | One stem chunk at a time when memory is short (group 241) | The memory held was read before what the job before had freed was back with the system. When it went, there was room for more after all | It is read once it no longer falls |
+
+It also holds the commits of pull request 139 (two checks of the plug-ins' windows that could fail by chance), so that its run is not stopped by them and either can be merged first.
 
 ## How it was tested
 
 - The script, with a stand-in for the self-test, in seven cases: all well, a check that fails beside, a group that never ran, a group that says nothing, a crash beside, a crash of the first, a check that fails in the first. Only the first case passes.
 - On a build Mac, the first run (585): the tests took 86 minutes instead of 111, and the second process had ended three and a half minutes before speed was measured. Groups 118, 250, 251 and 255 passed beside; group 241 had the one failure above.
-- Groups 241 (up to and past that check) and 250 on the Linux bench, each in a fresh process with a home of its own: pass.
-- On a build Mac with both fixes: this pull request's own run.
+- Group 241 on the Linux bench in a fresh process, up to and past that check: pass.
+- On a build Mac with all of it: this pull request's own run.
 
 ## Deferred
 
