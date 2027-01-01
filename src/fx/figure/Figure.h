@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FigurePainter.h"
+#include <string>
 
 /*  What a figure is: a scene, what it does with the sound (move), and which of its parts are which controls. Standard C++
     only. The machines themselves are in Figures*.h, one family to a file; FigureStage.h puts one in a window. */
@@ -42,6 +43,21 @@ namespace tonkori::fx::figure
         Scene scene; const char* says = "";
         /** What it was last drawn with: when nothing of it has changed, nothing is drawn. */
         std::vector<float> state;
+        /** Words that stand at a place in the picture: a number on a part, a time on a ring. Put there by move(). */
+        struct Word { V3 at; std::string text; bool strong = false; float bright = 1.0f; };
+        std::vector<Word> written;
+        /** How long it rests after a picture, by what that took; and how many points of its picture to one of the window, at the most. */
+        float rests = 1.9f, sharpest = 1.75f;
+
+        // For parts that lie on a plane, and so can be put where the pointer is. These are asked on the window's thread, not move()'s: they may look at the controls (through where), and at nothing that move() writes.
+        /** Where the line from the eye meets a part's plane, in the values of its two controls. False: it is not such a part. */
+        virtual bool meets (int part, const Live& where, V3 eye, V3 toward, float& value, float& across) const { (void) part; (void) where; (void) eye; (void) toward; (void) value; (void) across; return false; }
+        /** Draws it to a place near by that means something. */
+        virtual void settle (int part, const Live& where, float& value, float& across) const { (void) part; (void) where; (void) value; (void) across; }
+        /** What is written by the pointer while it is held. Nothing: its control's own value. */
+        virtual std::string tells (int part, const Live& where) const { (void) part; (void) where; return {}; }
+        /** It was clicked, and not moved. */
+        virtual void tapped (int part) { (void) part; }
 
     protected:
         /** Follows a value as a thing with weight does: quick to rise or slow, as told. */

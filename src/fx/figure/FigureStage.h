@@ -63,9 +63,16 @@ namespace tonkori::fx::figure
                 }
             }
             { auto line = getLocalBounds().removeFromBottom (words); g.setColour (col::panel); g.fillRect (line); g.setColour (col::line); g.drawHorizontalLine (line.getY(), 0.0f, (float) getWidth()); g.setColour (col::textDim); g.setFont (font (11.5f)); g.drawFittedText (says, line.reduced (12, 1), juce::Justification::centredLeft, 1, 0.8f); }
+            if (s != nullptr) for (auto& q : s->words)
+            {
+                const auto f = font (q.strong ? 12.0f : 10.5f, q.strong); g.setFont (f); const float wide_ = juce::GlyphArrangement::getStringWidth (f, q.text) + 4.0f; const auto box = juce::Rectangle<float> (wide_, 14.0f).withCentre ({ q.x, q.y });
+                // (a seam of the window's own ground round each letter: it is read over whatever lies behind it)
+                g.setColour (col::bg.withAlpha (0.55f)); for (auto d : { juce::Point<float> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } }) g.drawText (q.text, box + d, juce::Justification::centred, false);
+                g.setColour (col::text.withMultipliedAlpha ((q.strong ? 1.0f : 0.80f) * q.bright)); g.drawText (q.text, box, juce::Justification::centred, false);
+            }
             if (const auto* h = handleOf (lit)) if (auto* p = proc.apvts.getParameter (h->param))
             {
-                const auto said = juce::String (h->name) + "   " + p->getCurrentValueAsText(); const auto f = font (12.0f, true); const float wide = juce::GlyphArrangement::getStringWidth (f, said) + 20.0f; auto box = juce::Rectangle<float> (wide, 22.0f).withPosition (pointer.x + 14.0f, pointer.y - 30.0f); box = box.constrainedWithin (getLocalBounds().toFloat().reduced (4.0f));
+                Live where; asks (where, proc); const juce::String own (fig->tells (h->part, where)); const auto said = juce::String (h->name) + "   " + (own.isNotEmpty() ? own : p->getCurrentValueAsText()); const auto f = font (12.0f, true); const float wide = juce::GlyphArrangement::getStringWidth (f, said) + 20.0f; auto box = juce::Rectangle<float> (wide, 22.0f).withPosition (pointer.x + 14.0f, pointer.y - 30.0f); box = box.constrainedWithin (getLocalBounds().toFloat().reduced (4.0f));
                 g.setColour (col::panel.withAlpha (0.94f)); g.fillRoundedRectangle (box, 5.0f); g.setColour (col::lineStrong); g.drawRoundedRectangle (box.reduced (0.5f), 5.0f, 1.0f); g.setColour (col::text); g.setFont (f); g.drawText (said, box, juce::Justification::centred, false);
             }
             g.setColour (col::line); g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
@@ -78,18 +85,26 @@ namespace tonkori::fx::figure
         {
             pointer = e.position; held = nullptr; light (partAt (pointer)); lastY = e.position.y; from = { yaw.load(), pitch.load() };
             if (const auto* h = handleOf (lit); h != nullptr && h->sense == 0.0f) { if (auto* p = proc.apvts.getParameter (h->param)) { pressed = p; p->beginChangeGesture(); p->setValueNotifyingHost (1.0f); repaint(); } }
-            else if (h != nullptr) if (auto* p = proc.apvts.getParameter (h->param)) { held = p; sense = h->sense; value = p->getValue(); p->beginChangeGesture(); both = h->across != nullptr && std::strcmp (h->across, h->param) == 0; side = h->across != nullptr && ! both ? proc.apvts.getParameter (h->across) : nullptr; if (side != nullptr) { sideValue = side->getValue(); side->beginChangeGesture(); } lastX = e.position.x; }
+            else if (h != nullptr) if (auto* p = proc.apvts.getParameter (h->param)) { held = p; sense = h->sense; value = p->getValue(); p->beginChangeGesture(); both = h->across != nullptr && std::strcmp (h->across, h->param) == 0; side = h->across != nullptr && ! both ? proc.apvts.getParameter (h->across) : nullptr; if (side != nullptr) { sideValue = side->getValue(); side->beginChangeGesture(); } lastX = e.position.x;
+                // (a part that lies on a plane goes where the pointer is, by where in it it was taken)
+                flat = false; moved = false; Live where; asks (where, proc); V3 eye, toward; lineAt (e.position, eye, toward); float u = 0, v2 = 0; if (side != nullptr && fig->meets (lit, where, eye, toward, u, v2)) { flat = true; offU = held->convertFrom0to1 (value) - u; offV = side->convertFrom0to1 (sideValue) - v2; } }
         }
         void mouseDrag (const juce::MouseEvent& e) override
         {
             pointer = e.position; if (pressed != nullptr) { repaint(); return; }
+            if (held != nullptr && flat)
+            {
+                if (! moved && e.getDistanceFromDragStart() < 4) return; moved = true; Live where; asks (where, proc); V3 eye, toward; lineAt (e.position, eye, toward); float u = 0, v2 = 0; const int part = lit;
+                if (fig->meets (part, where, eye, toward, u, v2)) { u += offU; v2 += offV; auto within = [] (const juce::RangedAudioParameter& q, float x) { const auto& n = q.getNormalisableRange(); return juce::jlimit (n.start, n.end, x); }; u = within (*held, u); v2 = within (*side, v2); if (! (e.mods.isCommandDown() || e.mods.isCtrlDown())) { fig->settle (part, where, u, v2); u = within (*held, u); v2 = within (*side, v2); } held->setValueNotifyingHost (held->convertTo0to1 (u)); side->setValueNotifyingHost (side->convertTo0to1 (v2)); }
+                repaint(); return;
+            }
             if (held != nullptr) { const bool fine = e.mods.isCommandDown() || e.mods.isCtrlDown(); value = juce::jlimit (0.0f, 1.0f, value + sense * ((lastY - e.position.y) / (fine ? 1400.0f : 210.0f) + (both ? (e.position.x - lastX) / (fine ? 5000.0f : (float) getWidth() * 0.82f) : 0.0f))); lastY = e.position.y; if (both) lastX = e.position.x; held->setValueNotifyingHost (value); if (side != nullptr) { sideValue = juce::jlimit (0.0f, 1.0f, sideValue + (e.position.x - lastX) / (fine ? 5000.0f : (float) getWidth() * 0.82f)); lastX = e.position.x; side->setValueNotifyingHost (sideValue); } repaint(); return; }
             yaw = juce::jlimit (-0.95f, 0.95f, from.x - (float) e.getDistanceFromDragStartX() * 0.006f); pitch = juce::jlimit (-0.12f, 0.75f, from.y + (float) e.getDistanceFromDragStartY() * 0.005f); notify();
         }
-        void mouseUp (const juce::MouseEvent&) override { if (pressed != nullptr) { pressed->setValueNotifyingHost (0.0f); pressed->endChangeGesture(); pressed = nullptr; repaint(); } if (held != nullptr) held->endChangeGesture(); if (held != nullptr && side != nullptr) side->endChangeGesture(); held = side = nullptr; }
+        void mouseUp (const juce::MouseEvent&) override { if (pressed != nullptr) { pressed->setValueNotifyingHost (0.0f); pressed->endChangeGesture(); pressed = nullptr; repaint(); } if (held != nullptr) held->endChangeGesture(); if (held != nullptr && side != nullptr) side->endChangeGesture(); if (held != nullptr && flat && ! moved) fig->tapped (lit); held = side = nullptr; flat = false; }
         void mouseDoubleClick (const juce::MouseEvent& e) override
         {
-            if (const auto* h = handleOf (partAt (e.position))) { if (auto* p = h->sense == 0.0f ? nullptr : proc.apvts.getParameter (h->param)) { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); } }
+            if (const auto* h = handleOf (partAt (e.position))) { if (auto* p = h->sense == 0.0f ? nullptr : proc.apvts.getParameter (h->param)) { p->beginChangeGesture(); p->setValueNotifyingHost (p->getDefaultValue()); p->endChangeGesture(); if (h->across != nullptr && std::strcmp (h->across, h->param) != 0) if (auto* q = proc.apvts.getParameter (h->across)) { q->beginChangeGesture(); q->setValueNotifyingHost (q->getDefaultValue()); q->endChangeGesture(); } } }
             else { yaw = 0.0f; pitch = 0.0f; notify(); }
         }
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
@@ -99,12 +114,15 @@ namespace tonkori::fx::figure
         juce::MouseCursor getMouseCursor() override { const auto* h = handleOf (lit); return h == nullptr ? juce::MouseCursor::NormalCursor : (h->sense == 0.0f ? juce::MouseCursor::PointingHandCursor : (h->across != nullptr ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor)); }
 
     private:
-        struct Shown { juce::Image image; std::vector<std::uint8_t> part; int w = 0, h = 0; float scale = 1; };        // (parts at half its size)
+        struct Word { float x, y, bright; bool strong; juce::String text; };
+        struct Shown { juce::Image image; std::vector<std::uint8_t> part; int w = 0, h = 0; float scale = 1; std::vector<Word> words; };        // (parts at half its size)
         Processor& proc; std::unique_ptr<Figure> fig; std::vector<Figure::Handle> handles; juce::String says;
         mutable std::mutex lock; std::shared_ptr<const Shown> shown, next;
         std::atomic<bool> stop { false }, seen { false }, allDone { false }; std::atomic<int> frames { 0 }, wide { 0 }, high { 0 }; std::atomic<float> pixel { 2.0f }, yaw { 0 }, pitch { 0 };
-        int lit = 0; juce::Point<float> pointer, from; juce::RangedAudioParameter *held = nullptr, *side = nullptr, *pressed = nullptr; float value = 0, lastY = 0, sense = 1, sideValue = 0, lastX = 0; bool both = false;      // both: one control that goes with the hand sideways as well as up
+        int lit = 0; juce::Point<float> pointer, from; juce::RangedAudioParameter *held = nullptr, *side = nullptr, *pressed = nullptr; float value = 0, lastY = 0, sense = 1, sideValue = 0, lastX = 0, offU = 0, offV = 0; bool flat = false, moved = false, both = false;      // both: one control that goes with the hand sideways as well as up
 
+        /** The line from the eye through a point of the window. */
+        void lineAt (juce::Point<float> at, V3& eye, V3& toward) const { auto v = fig->scene.view; v.yaw += yaw.load(); v.pitch += pitch.load(); const Camera c (v, getWidth(), juce::jmax (1, getHeight() - words)); eye = c.eye; toward = unit (c.forward * c.scale + c.right * (at.x - c.midX) + c.upward * (c.midY - at.y)); }
         const Figure::Handle* handleOf (int part) const { if (part != 0) for (auto& h : handles) if (h.part == part) return &h; return nullptr; }
         int partAt (juce::Point<float> p) const
         {
@@ -155,7 +173,7 @@ namespace tonkori::fx::figure
             while (! threadShouldExit())
             {
                 if (! seen.load()) { wait (-1); last = juce::Time::getMillisecondCounterHiRes(); continue; }
-                const double t0 = juce::Time::getMillisecondCounterHiRes(); const float want = juce::jlimit (1.0f, 1.75f, pixel.load()); const auto l = lookNow(); const int ww = juce::roundToInt ((float) wide.load() * want), hh = juce::roundToInt ((float) high.load() * want); const float y1 = yaw.load(), p1 = pitch.load();
+                const double t0 = juce::Time::getMillisecondCounterHiRes(); const float want = juce::jlimit (1.0f, fig->sharpest, pixel.load()); const auto l = lookNow(); const int ww = juce::roundToInt ((float) wide.load() * want), hh = juce::roundToInt ((float) high.load() * want); const float y1 = yaw.load(), p1 = pitch.load();
                 live.dt = (float) juce::jlimit (0.001, 0.1, (t0 - last) / 1000.0); live.seconds += live.dt; last = t0; if (auto* k = proc.watch (true)) ear.hear (*k, juce::jmax (8000.0, proc.rateNow()), live); live.turn = proc.gainNowDb(); live.running = ear.still <= 6; if (! live.running) live.turn = 0; proc.tellFigure (live.of); live.pale = l.light; fig->move (live);
                 if (ww != w || hh != h || ! (l == look) || y1 != y0 || p1 != p0 || fig->scene.version != version || first)
                 {
@@ -165,7 +183,7 @@ namespace tonkori::fx::figure
                 const bool more = ! painter.finished(); if (more) painter.pass(); if (threadShouldExit()) return; rested = changed ? 0 : rested + 1; const bool settle = rough && rested > 3;
                 if (changed || more || settle) { painter.compose (! changed); rough = changed; give (painter, scale); ++frames; }
                 if (painter.finished() && ! more) allDone = true;
-                const double cost = juce::Time::getMillisecondCounterHiRes() - t0; wait (more ? 2 : juce::jmax (4, juce::roundToInt (juce::jmax (1000.0 / 24.0 - cost, cost * 1.9))));
+                const double cost = juce::Time::getMillisecondCounterHiRes() - t0; wait (more ? 2 : juce::jmax (4, juce::roundToInt (juce::jmax (1000.0 / 24.0 - cost, cost * fig->rests))));
             }
         }
         void give (const Painter& p, float scale)
@@ -173,6 +191,7 @@ namespace tonkori::fx::figure
             auto s = std::make_shared<Shown>(); s->image = juce::Image (juce::Image::ARGB, p.w, p.h, false, juce::SoftwareImageType()); s->scale = scale; s->w = p.w / 2; s->h = p.h / 2; s->part.resize ((size_t) (s->w * s->h));
             { juce::Image::BitmapData d (s->image, juce::Image::BitmapData::writeOnly); for (int y = 0; y < p.h; ++y) { const auto* from = &p.out[(size_t) (y * p.w)]; auto* to = d.getLinePointer (y); for (int x = 0; x < p.w; ++x, to += d.pixelStride) reinterpret_cast<juce::PixelARGB*> (to)->setARGB (255, (juce::uint8) (from[x] >> 16), (juce::uint8) (from[x] >> 8), (juce::uint8) from[x]); } }
             for (int y = 0; y < s->h; ++y) for (int x = 0; x < s->w; ++x) s->part[(size_t) (y * s->w + x)] = p.parts[(size_t) (y * 2 * p.w + x * 2)];
+            const auto& c = p.camera(); for (auto& q : fig->written) { const V3 d = q.at - c.eye; const float away = dot (d, c.forward); if (away > 0.1f) s->words.push_back ({ (c.midX + c.scale * dot (d, c.right) / away) / scale, (c.midY - c.scale * dot (d, c.upward) / away) / scale, q.bright, q.strong, juce::String::fromUTF8 (q.text.c_str()) }); }
             { const std::lock_guard<std::mutex> l (lock); next = s; } triggerAsyncUpdate();
         }
     };

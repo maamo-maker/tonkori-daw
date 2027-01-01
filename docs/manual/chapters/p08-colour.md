@@ -1,6 +1,6 @@
 # Microphones and colour
 
-Seven plug-ins that change what a sound is made of. Lapidary changes the microphone. Triple Point changes the temperature. Then come five animals: Milnesium stops a sound and brings it back, Pallium turns it inside out, Sepia hides it, Pompilius gives it a room to live in, and Eledone shares it out among eight arms.
+Eight plug-ins that change what a sound is made of. Lapidary changes the microphone. Triple Point changes the temperature. Then come five animals: Milnesium stops a sound and brings it back, Pallium turns it inside out, Sepia hides it, Pompilius gives it a room to live in, and Eledone shares it out among eight arms. The last is no animal but where they live: Rumbling in the Benthos, a piece of sea bed that answers.
 
 ## Lapidary
 
@@ -538,3 +538,130 @@ a8del | Arm 8 Delay | How late it lets its share be heard, 0 to 1,000 ms
 - It adds no delay of its own, so you can play through it live. Only an arm whose Pitch is moved reads a little behind, by 12 to 75 ms, the most in the low bands.
 
 <div data-fxpresets="fx.eledone"></div>
+
+## Rumbling in the Benthos
+
+<div data-fx="fx.benthos"></div>
+
+A piece of sea bed, twelve metres by nine, and who lives in it. The benthos is everything that lives on and in the bottom of the sea. Off California, mantis shrimps sit there in burrows and rumble, in low groups of two to four, loudest at dawn and dusk. This plug-in is that place. Your sound strikes the ground. The ground carries the wave, slowly, to nine burrows, and in each somebody feels it and answers.
+
+**Where a burrow lies is when you hear it.** That is the one idea. The gold rings in the ground are times: everything on one ring is heard together. In the song's time a ring is a note of your choice, so you place a rhythm by placing burrows on a map. The line under the picture shows the pattern they make.
+
+**How it works.**
+
+- **Itself, Ground and Rumbles** are the three things you hear: the sound as it came in, its own wave through the ground, and the answers. With Ground and Rumbles off, what leaves is exactly what came in.
+- **Soil** is what the ground is made of. Mud carries at 18 metres a second, sand at about 80, rock at 400. Low sounds run ahead of high ones, so a click that has gone through soft ground comes out as a sweep.
+- **A ring is** sets the distance from one ring to the next: a note, from 1/32 to 1/4, or **The ground's own**, where the soil decides and the rings stand 50 ms apart.
+- **The ears** are two hydrophones. **Apart** is the width. **Height** lifts them into the water or lowers them into the mud. Away from the border between the two, everything grows duller. A little way down in the mud, left and right change places, as they do in such a wave.
+- **One below**: under this pitch both ears hear the same, so the low end stays in the middle.
+
+**How they answer.**
+
+- **Eager**: how often one that feels the ground move answers it.
+- **Chorus**: their answers go through the ground too, and reach the others. This is how many of those answer in turn. Each round is smaller than the last, so it always comes to an end.
+- **Turns**: one that wants to speak waits while a neighbour does. In the song's time it waits by rings.
+- **Give way**: they make room where your sound already holds their note, as a kick or a bass does.
+- **Unasked**: they rumble by themselves.
+- **Hour**: a day in their life. They are loud from half past six to half past eight and from five to half past seven in the evening, silent at noon, and few at night. Automate it.
+- **Colony**: another ninety-eight families, each with its own voices and manners.
+
+**Their voice.** **Pitch** is the note of a burrow whose own **Voice** is at 0. **Falls** is how far a rumble sinks on its way. **Length**, **Rumbles** and **Between** are the length of the first, how many make a group, and the time from one to the next. The first of a group is longer than the rest and 5.1 dB louder, as was measured in the animal. **Tube** is how much the burrow itself sounds, and **Rattle** how hard they shake its walls.
+
+### The sea bed is the window
+
+The ground is drawn as what its wave is: a skin between the water and the mud, of glass, so that you see who lives under it. The burrows hang from it as their casts. That is how they are really seen: resin is poured in, and the mud washed away. The deeper a burrow, the lower its voice. When one rumbles, its cast lights up and the wave runs out over the skin at the speed you hear.
+
+| Take hold of | and drag |
+|---|---|
+| A burrow | anywhere. In the song's time it goes from ring to ring; hold [[Cmd]] and it goes freely |
+| The falling weight | to where your sound strikes the ground |
+| A stem of the ears | to where you listen |
+| A hydrophone on its stem | up into the water, or down into the mud |
+| The lamp on the brass track | round the day |
+
+**Click a burrow to knock there.** It answers. Nothing is set by a click. Double-click a part to put it back. Drag the ground beside the parts to turn it all.
+
+Under the picture each burrow has a switch with its number (somebody at home, or nobody), its **Voice** in semitones, and in plain words when it is heard and on which note.
+
+Move the weight or the ears, and the way to every burrow changes, so they leave their rings. **To the rings**, at the end of the line, puts each on the one nearest to it.
+
+### Controls
+
+```fx fx.benthos
+own | The sound itself | What came in, -60 (off) to 6 dB
+ground | The ground | Its wave through the ground, -60 (off) to 12 dB
+voices | The rumbles | The answers, -60 (off) to 12 dB
+shake | Strikes | How hard your sound strikes the ground, -24 to 24 dB
+soil | Soil | From mud at 18 m/s to rock at 400 m/s
+time | A ring is | The ground's own speed, or a note from 1/32 to 1/4
+height | Height of the ears | From 1.5 m down in the mud to 1.5 m up in the water
+apart | Ears apart | 0 to 4 m
+mono | One ear below | Under this pitch both ears hear the same, off or up to 200 Hz
+eager | Eager | How often one that feels a hit answers it
+chorus | Chorus | How many of the others answer an answer
+turns | Take turns | How often one waits while a neighbour speaks
+give | Give way | How far they go down where your sound holds their note
+unasked | Unasked | How often they rumble by themselves
+hour | Hour | The time of day, 0:00 to 24:00
+colony | Colony | Which family lives here, 1 to 99
+pitch | Pitch | The note of a voice at 0 semitones, 20 to 200 Hz
+fall | Falls | How far a rumble sinks on its way, 0 to 24 semitones
+length | Length | Of the first rumble of a group, 30 ms to 2 s
+gap | Between | From the end of one rumble to the next, 10 ms to 1 s
+gaps | From one to the next | A time of its own, or a note from 1/32 to 1/4
+count | Rumbles | How many to a group: 2 to 4 by nature, or 1 to 8
+tube | Tube | How much the burrow itself sounds
+rattle | Rattle | How hard they shake its walls
+sx | Where it strikes, across | From 6 m left to 6 m right of the middle
+sy | Where it strikes, back | From 4.5 m nearer to 4.5 m further than the middle
+ex | The ears, across | From 6 m left to 6 m right of the middle
+ey | The ears, back | From 4.5 m nearer to 4.5 m further than the middle
+b1x | Burrow 1, across | From 6 m left to 6 m right of the middle
+b1y | Burrow 1, back | From 4.5 m nearer to 4.5 m further than the middle
+b1v | Burrow 1, voice | Its own pitch, 12 semitones under Pitch to 36 over it
+b1on | Burrow 1, somebody at home | On or off
+b2x | Burrow 2, across | From 6 m left to 6 m right of the middle
+b2y | Burrow 2, back | From 4.5 m nearer to 4.5 m further than the middle
+b2v | Burrow 2, voice | Its own pitch, 12 semitones under Pitch to 36 over it
+b2on | Burrow 2, somebody at home | On or off
+b3x | Burrow 3, across | From 6 m left to 6 m right of the middle
+b3y | Burrow 3, back | From 4.5 m nearer to 4.5 m further than the middle
+b3v | Burrow 3, voice | Its own pitch, 12 semitones under Pitch to 36 over it
+b3on | Burrow 3, somebody at home | On or off
+b4x | Burrow 4, across | From 6 m left to 6 m right of the middle
+b4y | Burrow 4, back | From 4.5 m nearer to 4.5 m further than the middle
+b4v | Burrow 4, voice | Its own pitch, 12 semitones under Pitch to 36 over it
+b4on | Burrow 4, somebody at home | On or off
+b5x | Burrow 5, across | From 6 m left to 6 m right of the middle
+b5y | Burrow 5, back | From 4.5 m nearer to 4.5 m further than the middle
+b5v | Burrow 5, voice | Its own pitch, 12 semitones under Pitch to 36 over it
+b5on | Burrow 5, somebody at home | On or off
+b6x | Burrow 6, across | From 6 m left to 6 m right of the middle
+b6y | Burrow 6, back | From 4.5 m nearer to 4.5 m further than the middle
+b6v | Burrow 6, voice | Its own pitch, 12 semitones under Pitch to 36 over it
+b6on | Burrow 6, somebody at home | On or off
+b7x | Burrow 7, across | From 6 m left to 6 m right of the middle
+b7y | Burrow 7, back | From 4.5 m nearer to 4.5 m further than the middle
+b7v | Burrow 7, voice | Its own pitch, 12 semitones under Pitch to 36 over it
+b7on | Burrow 7, somebody at home | On or off
+b8x | Burrow 8, across | From 6 m left to 6 m right of the middle
+b8y | Burrow 8, back | From 4.5 m nearer to 4.5 m further than the middle
+b8v | Burrow 8, voice | Its own pitch, 12 semitones under Pitch to 36 over it
+b8on | Burrow 8, somebody at home | On or off
+b9x | Burrow 9, across | From 6 m left to 6 m right of the middle
+b9y | Burrow 9, back | From 4.5 m nearer to 4.5 m further than the middle
+b9v | Burrow 9, voice | Its own pitch, 12 semitones under Pitch to 36 over it
+b9on | Burrow 9, somebody at home | On or off
+```
+
+### How to use it
+
+- **A groove from one kick:** put it on the kick, and drag burrows from ring to ring while it plays. Preset *Kick and Its Neighbours*.
+- **Triplets under a straight loop:** set the ring to 1/8 T. Preset *Three Against Four*.
+- **A bass line:** give each burrow a voice of the chord, a fifth, an octave, a tenth. The note is written beside it.
+- **Width for a bass that stays solid:** rumbles off, Ground up, ears far apart. Preset *Bass Through the Ground*.
+- **Sound for picture:** footsteps heard from under the floor. Preset *Steps on the Ceiling*. A place that is not empty: *Something Lives Here*.
+- **A build:** automate **Hour** from noon to dusk, or **Chorus** from 0 to 100 %.
+- It adds no delay to the sound itself, so you can play through it live.
+
+<div data-fxpresets="fx.benthos"></div>
