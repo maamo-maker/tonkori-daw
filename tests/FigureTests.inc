@@ -79,10 +79,11 @@ namespace figuretest
     /** In the window: the hand, and the thread it is drawn on. */
     static void windows()
     {
-        fg::FigureStage::resting() = false; auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; tonkori::ui::LookAndFeel laf; juce::LookAndFeel::setDefaultLookAndFeel (&laf);
+        fg::FigureStage::resting() = false; fx::ui::Editor::screenHeightForTests() = 1600;      // (said, and not the bench's own: on a low one the machine is left out, which is looked at at the end)
+        auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; tonkori::ui::LookAndFeel laf; juce::LookAndFeel::setDefaultLookAndFeel (&laf);
         for (auto* id : { "dyn.compressor", "eq.parametric", "dyn.deesser", "fx.springtide" })
         {
-            auto p = everyplugintest::make (id); p->prepareToPlay (rate, block); std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditorIfNeeded()); ed->setTopLeftPosition (20, 20); ed->addToDesktop (0); ed->setVisible (true); auto* s = dynamic_cast<fg::FigureStage*> (ed->findChildWithID ("fx.figure")); check (s != nullptr && s->isShowing(), juce::String ("Figures: the window of ") + id + " shows its machine"); if (s == nullptr) continue;
+            auto p = everyplugintest::make (id); p->prepareToPlay (rate, block); std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditorIfNeeded()); ed->setTopLeftPosition (20, 20); ed->addToDesktop (0); ed->setVisible (true); auto* s = dynamic_cast<fg::FigureStage*> (ed->findChildWithID ("fx.figure")); check (s != nullptr && s->isShowing(), juce::String ("Figures: the window of ") + id + " shows its machine"); if (s == nullptr || ! s->isShowing()) continue;
             const auto until = juce::Time::getMillisecondCounter() + 90000; while (! s->finished() && juce::Time::getMillisecondCounter() < until) pump (40); pump (60); check (s->finished() && s->framesDrawn() > 0, juce::String ("Figures: ") + id + "'s is drawn to its end (" + juce::String (s->framesDrawn()) + " pictures)");
             const auto drawn = s->framesDrawn(); pump (500); check (s->framesDrawn() - drawn <= 1, "Figures: and then, in silence, not again (" + juce::String (s->framesDrawn() - drawn) + ")");
             int taken = 0; juce::StringArray wrong; for (auto& h : s->handlesNow())
@@ -98,7 +99,11 @@ namespace figuretest
         }
         // the controls come first on a low screen
         check (fx::ui::Editor::figureFits (880, 700, 1.0f, 1200) && ! fx::ui::Editor::figureFits (880, 700, 1.0f, 900) && ! fx::ui::Editor::figureFits (880, 700, 2.0f, 1200), "Figures: where the window with its machine would not go on the screen, the machine is left out");
-        fg::FigureStage::resting() = true; juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+        {
+            int wide = 0; auto opened = [&wide] (int screen) { fx::ui::Editor::screenHeightForTests() = screen; auto p = everyplugintest::make ("dyn.compressor"); wide = p->info.width; std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditorIfNeeded()); ed->addToDesktop (0); ed->setVisible (true); auto* s = ed->findChildWithID ("fx.figure"); return std::pair { ed->getHeight(), s != nullptr && s->isShowing() }; };
+            const auto high = opened (1600), low = opened (720); check (high.second && ! low.second && high.first - low.first == fx::ui::Editor::figureHeightFor (wide), "Figures: on a low screen the window opens without its machine, as high as its controls (" + juce::String (high.first) + " and " + juce::String (low.first) + " points)");
+        }
+        fx::ui::Editor::screenHeightForTests() = 0; fg::FigureStage::resting() = true; juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     }
     static void tests() { machines(); readings(); windows(); }
 }

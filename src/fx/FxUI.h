@@ -703,12 +703,13 @@ namespace tonkori::fx::ui
 
         /** The machine above the controls (src/fx/figure), for every window alike: shown or not, as it was last chosen. */
         static bool figuresShown() { return getProps().getBoolValue ("tkFxFigures", true); }
-        static int figureHeightFor (int width) { return juce::roundToInt (width * 0.315f) + 24; }
     public:
+        static int figureHeightFor (int width) { return juce::roundToInt (width * 0.315f) + 24; }
         /** Whether the window with its figure still goes on a screen this high (in points): if not, the controls come first. */
         static bool figureFits (int width, int panelHeight, float scale, int screenHeight) { return (float) (panelHeight + figureHeightFor (width) + headerHeight) * scale + 60.0f <= (float) screenHeight; }
+        static int& screenHeightForTests() { static int asked = 0; return asked; }          // (a self-test says how high its screen is: the build machines' are low. 0: the screen there is)
     private:
-        bool roomForFigure() const { const auto* d = isShowing() ? juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()) : juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); return d == nullptr || figureFits (proc.info.width, proc.info.height, scale, d->userArea.getHeight()); }
+        bool roomForFigure() const { if (const int asked = screenHeightForTests(); asked > 0) return figureFits (proc.info.width, proc.info.height, scale, asked); const auto* d = isShowing() ? juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()) : juce::Desktop::getInstance().getDisplays().getPrimaryDisplay(); return d == nullptr || figureFits (proc.info.width, proc.info.height, scale, juce::roundToInt (d->userBounds.getHeight())); }
         int figureHeight() const { return figure != nullptr && figuresShown() && roomForFigure() ? figureHeightFor (proc.info.width) : 0; }
 
         void showChannelMenu()
