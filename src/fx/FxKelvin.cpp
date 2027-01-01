@@ -197,7 +197,7 @@ namespace tonkori::fx
                 const auto* r = ch > 1 ? io.getReadPointer (1) : l;
                 for (int i = 0; i < n; ++i) { scope[(size_t) sp].store (0.5 * (l[i] + r[i]), std::memory_order_relaxed); sp = (sp + 1) & (scopeSize - 1); }
                 scopePos.store (sp, std::memory_order_release);
-                shownK.store (engine.kelvinNow(), std::memory_order_relaxed); tell (0, engine.kelvinNow());
+                shownK.store (engine.kelvinNow(), std::memory_order_relaxed); tell (0, engine.kelvinNow() + 1.0);      // (one more, so that absolute zero is not "nothing said yet")
                 shownGain.store (engine.autoGainDb(), std::memory_order_relaxed);
                 tail.store (engine.tailSeconds(), std::memory_order_relaxed);
             }
