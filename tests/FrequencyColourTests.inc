@@ -71,7 +71,11 @@ namespace frequencycolourtest
                     const auto until = juce::Time::getMillisecondCounter() + 30000;
                     for (int k = 0; k < 8 || (history != nullptr && history->moments() < 40 && juce::Time::getMillisecondCounter() < until); ++k) { everyplugintest::play (*p, 0.2); juce::MessageManager::getInstance()->runDispatchLoopUntil (wait); }
                     // the same moment, with and without
-                    const auto on = shot (*ed, true), off = shot (*ed, false); std::vector<juce::Component*> all; every (*ed, [&] (juce::Component& c) { if (c.isShowing() && ! c.getBounds().isEmpty()) all.push_back (&c); });
+                    juce::Image on, off;
+                    // (some windows draw their picture on a thread of their own, and a new one can come between the two: then the window has moved,
+                    // not changed colour. The first is taken again after the second, and all of it again until they are the same)
+                    for (int k = 0; k < 20; ++k) { on = shot (*ed, true); off = shot (*ed, false); if (everyplugintest::same (on, shot (*ed, true))) break; juce::Thread::sleep (40); }
+                    std::vector<juce::Component*> all; every (*ed, [&] (juce::Component& c) { if (c.isShowing() && ! c.getBounds().isEmpty()) all.push_back (&c); });
                     auto place = [&] (juce::Component* c) { return ed->getLocalArea (c, c->getLocalBounds()); };
                     std::vector<std::pair<juce::Component*, Columns>> parts;
                     for (auto* c : all) if (auto k = columns (on, off, place (c)); k.changed > 20) { bool inner = false; for (auto* o : all) if (o != c && c->isParentOf (o) && place (o).contains (k.where)) inner = true; if (! inner) parts.push_back ({ c, k }); }
