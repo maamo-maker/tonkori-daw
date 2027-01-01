@@ -24,6 +24,10 @@ namespace tonkori::chelys
             for (auto& w : wood) w.line.prepare (s.rate);
             const int block = Bodies::blockFor (s.rate);
             plate.prepare (block, 1, Bodies::longest (s.rate)); sides.prepare (block, 2, (int) (1024.0 * std::max (1.0, s.rate / 48000.0)));
+            // Ten players who all work out their next hop at one sample are ten times the work in one of a host's blocks: each has a
+            // moment of their own, as far from the others' as a golden step makes them, and so has each filter of each body.
+            auto moment = [&] (double from) { const double x = which * 0.6180339887498949 + from; return (int) ((x - std::floor (x)) * s.hop); };
+            first = which == 0; turn = moment (0.0); plate.startAt (moment (0.5)); sides.startAt (moment (0.25));
             for (auto* v : { &bridge, &noise, &body }) v->assign ((size_t) s.hop, 0.0);
             for (auto& v : out) v.assign ((size_t) s.hop, 0.0);
             rest();
@@ -35,7 +39,7 @@ namespace tonkori::chelys
             for (auto& r : recorded) r = {};
             for (auto& w : wood) { w.age = 9.0; w.struckFor = w.force = 0.0; w.line.rest(); }
             plate.clear(); sides.clear();
-            waitingCount = heldCount = 0; clock = 0; bowAt = 0.02; hand = 3.0; loud = heldLoud = struckLoud = 1.0; lastOff = lastOn = -(std::int64_t) (9.0 * shared->rate); phrase = 0.0; direction = last = 1;
+            waitingCount = heldCount = 0; clock = 0; reached = until = shared->hop; bowAt = 0.02; hand = 3.0; loud = heldLoud = struckLoud = 1.0; lastOff = lastOn = -(std::int64_t) (9.0 * shared->rate); phrase = 0.0; direction = last = 1;
             lastShort = -1; recent.fill (-1); recentAt = woodAt = 0;
         }
         void bodies (const Bodies::One& o, bool smoothly) noexcept { plate.set ({ &o.plate, nullptr }, smoothly); sides.set ({ &o.left, &o.right }, smoothly); }
@@ -58,9 +62,10 @@ namespace tonkori::chelys
         /** A note that is played a little later: each of several players comes in when they do. */
         void later (double seconds, int key, double velocity, bool on, int art) noexcept
         {
-            double when = (double) clock + seconds * shared->rate;
+            double when = (double) here() + seconds * shared->rate;
             // (let go of no sooner than it was begun: a very short note would hang)
             if (! on) for (int i = 0; i < waitingCount; ++i) if (waiting[(size_t) i].what == Waiting::on && waiting[(size_t) i].key == key) when = std::max (when, waiting[(size_t) i].when + 0.02 * shared->rate);
+            for (int i = 0; i < waitingCount; ++i) if (waiting[(size_t) i].what != Waiting::roll) when = std::max (when, waiting[(size_t) i].when);      // (nobody plays what comes later sooner)
             wait ({ when, on ? Waiting::on : Waiting::off, key, art, velocity });
         }
         void noteOn (int key, double velocity, int art, bool rolled = false) noexcept;
@@ -80,13 +85,42 @@ namespace tonkori::chelys
         }
 
         //==============================================================================
-        void beginHop() noexcept;
+        /** The next hop begins. The first player's do as the ensemble's own; the others' each at their own moment. */
+        void begin() noexcept
+        {
+            beginHop(); reached = 0; until = shared->hop;
+            if (first) return;
+            // a note has moved it: back to this player's own moment, by a hop or two that are shorter
+            const int hop = shared->hop, left = (int) (((turn - here()) % hop + hop) % hop);
+            if (left != 0) until = left < hop / 4 ? (left + hop) / 2 : left;
+        }
+        /** Ends the hop where it stands, so that what comes next begins at this sample. */
+        void cut() noexcept
+        {
+            if (reached == shared->hop) return;
+            for (auto& s : string) s.cutHop (reached);
+            clock -= shared->hop - reached; reached = until = shared->hop;
+        }
         /** n samples of the strings: what reaches the bridge, and the noise. */
-        void write (int at, int n) noexcept
+        void write (int n) noexcept
         {
             std::fill (bridge.begin(), bridge.begin() + n, 0.0); std::fill (noise.begin(), noise.begin() + n, 0.0);
-            for (auto& s : string) s.write (at, n, bridge.data(), noise.data());
-            for (auto& r : recorded) if (r.on) r.write (noise.data(), n, shared->rate);
+            for (int done = 0; done < n;)
+            {
+                if (! first && reached < shared->hop && reached >= shared->hop / 4 && due() <= here()) cut();        // (to within 0.7 ms, so that notes close together are one)
+                if (reached == shared->hop) begin();
+                int m = std::min (n - done, until - reached);
+                if (! first) if (const int next = (int) std::max<std::int64_t> (std::min<std::int64_t> (due() - here(), m), shared->hop / 4 - reached); next < m) m = std::max (1, next);
+                piece (m, bridge.data() + done, noise.data() + done); reached += m; done += m;
+                if (reached == shared->hop) { if (! first) endHop(); }
+                else if (reached == until) cut();
+            }
+        }
+        void endHop() noexcept { for (auto& s : string) s.endHop(); }
+        void piece (int n, double* toBridge, double* toNoise) noexcept
+        {
+            for (auto& s : string) s.write (reached, n, toBridge, toNoise);
+            for (auto& r : recorded) if (r.on) r.write (toNoise, n, shared->rate);
             for (auto& w : wood)
             {
                 if (w.age >= 2.5) continue;
@@ -94,7 +128,7 @@ namespace tonkori::chelys
                 for (int i = 0; i < n; ++i)
                 {
                     w.struckFor += 1.0 / shared->rate;
-                    bridge[(size_t) i] += w.line.tick (w.struckFor < 0.004 ? (w.hiss.unit() - 0.5) * w.force * (1.0 - w.struckFor / 0.004) : 0.0) * 0.5;
+                    toBridge[i] += w.line.tick (w.struckFor < 0.004 ? (w.hiss.unit() - 0.5) * w.force * (1.0 - w.struckFor / 0.004) : 0.0) * 0.5;
                 }
             }
         }
@@ -107,8 +141,6 @@ namespace tonkori::chelys
             for (int i = 0; i < n; ++i) body[(size_t) i] += noise[(size_t) i];
             sides.run (body.data(), two, n);
         }
-        void endHop() noexcept { for (auto& s : string) s.endHop(); }
-        void cutHop (int at) noexcept { for (auto& s : string) s.cutHop (at); clock -= shared->hop - at; }
 
         std::vector<double> bridge, noise, body; std::array<std::vector<double>, 2> out;
         std::array<double, 2> gain {}, gainTo {};       // to the left and the right
@@ -122,7 +154,17 @@ namespace tonkori::chelys
         Filter plate, sides;
         std::array<Waiting, 128> waiting; int waitingCount = 0;
         std::array<int, 32> held {}; std::array<double, 32> heldHard {}; int heldCount = 0;
-        std::int64_t clock = 0, lastOff = 0, lastOn = 0;                    // in samples, so that a host's blocks add up to the same moment whatever their size
+        std::int64_t clock = 0, lastOff = 0, lastOn = 0;                    // in samples, so that a host's blocks add up to the same moment whatever their size. It stands at the end of the hop
+        int reached = 128, until = 128, turn = 0; bool first = true;        // where in the hop, where it is to end, and when in the ensemble's time this player's hops begin
+
+        std::int64_t here() const noexcept { return clock - (shared->hop - reached); }
+        /** The sample at which the next thing that waits is to happen. */
+        std::int64_t due() const noexcept
+        {
+            double when = 9.0e15; for (int i = 0; i < waitingCount; ++i) when = std::min (when, waiting[(size_t) i].when);
+            return (std::int64_t) std::ceil (when);
+        }
+        void beginHop() noexcept;
         double heldLoud = 1.0, struckLoud = 1.0, phrase = 0.0;
         int lastShort = -1; std::array<int, 6> recent {}; int recentAt = 0;
 
@@ -311,10 +353,10 @@ namespace tonkori::chelys
 
     inline void Musician::beginHop() noexcept
     {
-        const auto& set = *shared; const double dt = shared->hop / shared->rate; clock += shared->hop;
+        const auto& set = *shared; const double dt = shared->hop / shared->rate; const double upTo = (double) (first ? clock + shared->hop : clock); clock += shared->hop;
         for (int i = 0; i < waitingCount;)
         {
-            if (waiting[(size_t) i].when > (double) clock) { ++i; continue; }
+            if (waiting[(size_t) i].when > upTo) { ++i; continue; }
             const auto w = waiting[(size_t) i]; dropWaiting (i);
             if (w.what == Waiting::off) noteOff (w.key); else noteOn (w.key, w.velocity, w.art, w.what == Waiting::roll);
         }
@@ -393,23 +435,26 @@ namespace tonkori::chelys
                 if (! on) { for (auto& m : musicians) m->noteOff (key); return; }        // (a key may be held long after its sound has died)
                 awake = true; for (auto& m : musicians) m->wake();
             }
-            cut(); const int n = count(); const double loose = shared[looseness];
+            const int n = count(); cut (n == 1); const double loose = shared[looseness];      // (several each end their own hop, at the sample they come in)
+            // what comes at one moment, a chord or a change from one to the next, is one movement of each player's arm
+            if (! sameMoment) for (size_t i = 1; i < waits.size(); ++i) waits[i] = std::abs (chance.normal()) * 0.016 * loose * 1.5 + chance.unit() * 0.008 * loose;
+            sameMoment = true;
             for (int i = 0; i < n; ++i)
             {
-                auto& m = *musicians[(size_t) i];
-                const double wait = i == 0 || n == 1 ? 0.0 : std::abs (chance.normal()) * 0.016 * loose * 1.5 + chance.unit() * 0.008 * loose;
+                auto& m = *musicians[(size_t) i]; const double wait = n == 1 ? 0.0 : waits[(size_t) i];
                 const double hard = n == 1 ? velocity : clamp (velocity + chance.normal() * 0.035 * loose, 0.02, 1.0);
                 if (n > 1) m.later (wait, key, hard, on, art); else if (on) m.noteOn (key, hard, art); else m.noteOff (key);
             }
             quiet = 0;
         }
-        void bendNote (int key, double semitones) noexcept { cut(); for (auto& m : musicians) m->bendNote (key, semitones); }
+        void bendNote (int key, double semitones) noexcept { cut (false); for (auto& m : musicians) m->bendNote (key, semitones); }
         void stop() noexcept { if (! ready()) return; cut(); for (auto& m : musicians) m->stop(); }
 
         /** Adds the instrument, n samples of it. */
         void render (double* l, double* r, int n) noexcept
         {
             if (! ready()) return;
+            if (n > 0) sameMoment = false;
             if (! awake)
             {
                 for (auto& m : musicians) m->sleep (n);
@@ -420,7 +465,7 @@ namespace tonkori::chelys
                 if (at == shared.hop) { begin(); at = 0; }
                 const int m = std::min (n, shared.hop - at); write (l, r, m); l += m; r += m; n -= m; at += m;
                 if (at != shared.hop) continue;
-                for (auto* p : playing) if (p != nullptr) p->endHop();
+                musicians[0]->endHop();          // (not sooner: what its strings do in this hop is what the open ones listen to)
                 if (quiet > (int) (shared.rate * 0.5)) { fallAsleep(); for (auto& p : musicians) p->sleep (n); return; }
             }
         }
@@ -438,7 +483,7 @@ namespace tonkori::chelys
         std::vector<std::unique_ptr<Musician>> musicians; std::array<Musician*, mostPlayers> playing {};
         Chance chance;
         std::array<FreeString, strings> open; std::array<std::array<Second, 3>, 2> mutes; std::array<std::array<Second, 2>, 2> tones;
-        int at = 128, quiet = 0; bool awake = false;
+        int at = 128, quiet = 0; bool awake = false, sameMoment = false; std::array<double, mostPlayers> waits {};      // (how long after the first each of the others comes in)
         double outGain = 1.0, muted = 0.0, expressed = 1.0, answering = 0.0, answeringTo = 0.0, toneNow = 99.0, smoothing = 0.002, peak = 0.0;
 
         int count() const noexcept { return std::clamp ((int) shared[players], 1, mostPlayers); }
@@ -456,10 +501,10 @@ namespace tonkori::chelys
             }
         }
         /** Ends the hop where it stands, so that what comes next begins at this sample. */
-        void cut() noexcept
+        void cut (bool everyone = true) noexcept
         {
-            if (at == shared.hop || ! awake) return;
-            for (auto* m : playing) if (m != nullptr) m->cutHop (at);
+            if (! awake) return;
+            for (size_t i = 0; i < playing.size(); ++i) if (playing[i] != nullptr && (i == 0 || everyone)) playing[i]->cut();
             at = shared.hop;
         }
         void begin() noexcept
@@ -468,9 +513,10 @@ namespace tonkori::chelys
             for (int i = 0; i < mostPlayers; ++i)
             {
                 auto& m = *musicians[(size_t) i]; const bool has = i < n || m.sounding();
-                if (! has && playing[(size_t) i] != nullptr) m.restFilters();
+                if (! has && playing[(size_t) i] != nullptr) { m.cut(); m.restFilters(); }
                 playing[(size_t) i] = has ? &m : nullptr;
-                if (has) { m.beginHop(); any = any || m.sounding(); } else m.sleep (shared.hop);
+                if (i == 0) m.begin();
+                any = any || (has && m.sounding());
             }
             seats (false);
             // nothing sounds, and what rings has rung away: to sleep, to the last bit
@@ -493,8 +539,8 @@ namespace tonkori::chelys
             double* out[2] { l, r }; double wet[2][512]; for (auto& w : wet) std::fill (w, w + n, 0.0);
             for (size_t i = 0; i < playing.size(); ++i)
             {
-                if (playing[i] == nullptr) continue;
-                auto& m = *playing[i]; m.write (at, n);
+                if (playing[i] == nullptr) { musicians[i]->sleep (n); continue; }
+                auto& m = *playing[i]; m.write (n);
                 if (i == 0)
                 {
                     // the open strings answer the one that is played, each at its own notes; one under the bow or a finger does not
@@ -524,7 +570,7 @@ namespace tonkori::chelys
         }
         void fallAsleep() noexcept
         {
-            for (auto& m : musicians) m->restFilters();
+            for (auto& m : musicians) { m->cut(); m->restFilters(); }
             for (auto& s : open) s.rest();
             for (auto& ch : mutes) for (auto& f : ch) f.rest();
             for (auto& ch : tones) for (auto& f : ch) f.rest();

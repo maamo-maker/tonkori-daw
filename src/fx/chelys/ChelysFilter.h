@@ -122,6 +122,8 @@ namespace tonkori::chelys
         }
         /** Whether the filters before the ones set last are still wanted. */
         bool changing() const noexcept { return next[0] != nullptr; }
+        /** Where in its block it begins, from the next clear() on: several filters then do their work at several moments. The sound is the same. */
+        void startAt (int sample) noexcept { first = std::clamp (sample, 0, B - 1); }
         void clear() noexcept
         {
             if (used)
@@ -130,7 +132,7 @@ namespace tonkori::chelys
                 std::fill (x.begin(), x.end(), 0.0);
                 for (auto& t : tail) std::fill (t.begin(), t.end(), 0.0);
             }
-            used = false; pos = newest = known = 0; crossing = false;
+            used = false; pos = first; newest = known = 0; crossing = false;
             for (auto* t : { &next, &after }) if ((*t)[0] != nullptr) { now = *t; *t = {}; }
         }
         /** Adds to out[0 .. outs - 1]. */
@@ -166,7 +168,7 @@ namespace tonkori::chelys
         }
 
     private:
-        int B = 128, outs = 1, room = 1, pos = 0, newest = 0, known = 0;
+        int B = 128, outs = 1, room = 1, pos = 0, first = 0, newest = 0, known = 0;
         bool used = false, crossing = false;
         std::array<const Taps*, most> now {}, next {}, after {};
         std::array<double*, most> shift {};

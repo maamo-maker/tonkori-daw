@@ -127,6 +127,12 @@ namespace chelystest
             auto how = [&] (int block, int players) { auto p = make (ch::cello); set (*p, "art", ch::legato); set (*p, "players", (float) players); return run (*p, 120000, tune, block); };
             const auto a = how (480, 1), b = how (64, 1), c = how (1000, 1), d = how (37, 4), e = how (512, 4);
             check (peak (a, 0, 120000) > 0.05 && apart (a, b) < 1.0e-9 && apart (a, c) < 1.0e-9 && apart (d, e) < 1.0e-9, "Chelys: blocks of 64, 480 and 1,000 samples give the same sound (to " + one (db (std::max (apart (a, b), apart (a, c)))) + " dBFS), and so do 37 and 512 with four players (" + one (db (apart (d, e))) + ")");
+            // and at 96 kHz, busier: a hundred and twenty notes over every articulation, one player and ten, each of whom has a moment of their own to work out what comes next
+            std::vector<Event> busy; juce::Random r (286); for (int k = 0, at = 50; k < 120; ++k) { const int key = 38 + r.nextInt (34); if (k % 6 == 0) busy.push_back ({ at, M::controllerEvent (1, 32, 1 + r.nextInt (15)) }); busy.push_back (on (at, key, 20 + r.nextInt (100))); busy.push_back (off (at + 300 + r.nextInt (16000), key)); at += r.nextInt (3000); }
+            std::stable_sort (busy.begin(), busy.end(), [] (const Event& x, const Event& y) { return x.at < y.at; });
+            auto fast = [&] (int block, int players) { auto p = fx::create ("inst.chelys"); set (*p, "instrument", ch::cello); set (*p, "players", (float) players); return run (*p, 240000, busy, block, {}, true, 96000.0); };
+            const double one1 = apart (fast (64, 1), fast (480, 1)), ten = apart (fast (64, 10), fast (1000, 10));
+            check (one1 < 1.0e-9 && ten < 1.0e-9, "Chelys: at 96 kHz too, in a hundred and twenty notes of every kind: one player to " + one (db (one1)) + " dBFS, ten to " + one (db (ten)));
         }
 
         // ===== 64-bit throughout, and as loud and as bright as it is played
@@ -220,6 +226,17 @@ namespace chelystest
             // what one costs as it opens, in its room, and a section of ten
             auto cost = [&] (int players, int reverb) { auto q = fx::create ("inst.chelys"); set (*q, "players", (float) players); set (*q, "reverb", (float) reverb); q->setPlayConfigDetails (2, 2, rate, 512); q->prepareToPlay (rate, 512); const double t0 = juce::Time::getMillisecondCounterHiRes(); run (*q, 48000 * 4, { on (0, 50), on (40000, 53), off (41000, 50), on (90000, 57), off (91000, 53) }, 512, {}, false); return (juce::Time::getMillisecondCounterHiRes() - t0) / 40.0; };
             const double a = cost (1, 0), c = cost (1, 1), d = cost (10, 1); std::cout << "        of one core: a soloist " << one (a) << " %, in a room " << one (c) << " %, ten in a room " << one (d) << " %" << std::endl;
+            // a host's small block, and the most there is to do in it: ten cellos, chords of four. Told and not judged: how long a block takes is this machine's too
+            {
+                auto q = make (ch::cello); set (*q, "players", 10); q->setPlayConfigDetails (2, 2, rate, 64); q->prepareToPlay (rate, 64); juce::AudioBuffer<double> x (2, 64); juce::MidiBuffer m; std::vector<double> t; double all = 0.0;
+                for (int k = 0; k < 7500; ++k)
+                {
+                    m.clear(); x.clear(); if (k % 375 == 0) for (int j = 0; j < 4; ++j) { const int now = 45 + 7 * j + (k / 375) % 3, was = 45 + 7 * j + (k / 375 + 2) % 3; if (k > 0) m.addEvent (M::noteOff (1, was), 0); m.addEvent (M::noteOn (1, now, (juce::uint8) 90), 0); }
+                    const double t1 = juce::Time::getMillisecondCounterHiRes(); q->processBlock (x, m); t.push_back (juce::Time::getMillisecondCounterHiRes() - t1); all += t.back();
+                }
+                std::sort (t.begin(), t.end()); const double has = 64000.0 / rate; const auto late = t.end() - std::upper_bound (t.begin(), t.end(), has);
+                std::cout << "        ten cellos in chords of four, in a room, 64 samples at a time: " << one (100.0 * all / (has * 7500.0)) << " % on average, 999 in 1,000 under " << one (100.0 * t[7492] / has) << " %, " << (int) late << " of 7,500 late" << std::endl;
+            }
         }
 
         // ===== the full recordings: fetched through the gate, checked, taken up by what is open, refused when wrong, let go of

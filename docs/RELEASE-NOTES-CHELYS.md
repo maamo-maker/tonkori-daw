@@ -29,6 +29,7 @@ Nothing outside Chelys was changed in what it does.
 - **The viola's short notes** are the cello's, an octave up and matched to the viola's tone. Recorded ones would be better.
 - **Sul ponticello, flautando, harmonics and the mute** are shaped from ordinary bowing and not recorded.
 - **Pictures of the window in the manual**: they are taken by the app itself on the Mac, with the next edition.
+- **Large sections at 192 kHz**: four players take about half of one core there, so ten are for Freeze.
 - **The woodwinds and the symphonic ensembles**: next, by the same way.
 - **Trademark**: two web searches found no audio product called Chelys. The Canadian Trademarks Database is still to be searched before it is sold.
 
@@ -40,8 +41,9 @@ Nothing outside Chelys was changed in what it does.
 
 `docs/CHELYS.md` says how it is made, how near to the recordings it is, and how to make the files again.
 
-## How it was checked before the Mac
+## How it was checked
 
-On Linux, all passed: group 286 (22 checks), and the groups that look at every plug-in or at what this branch touches: 11, 69, 115, 128, 143, 193, 199, 207, 208, 216, 224, 250, 251, 255 and 284. `check-mac-traps.sh` found nothing. The whole self-test and the robots are in the pull request's own report.
-
-What group 286 measures: sixteen notes on the four instruments within 0.1 cents; a note at sample 1,237 is silent before it and sounds from there, in all fifteen ways to play; buffers of 64, 480 and 1,000 samples give the same sound to -269 dBFS; half a minute of random settings, notes and rooms stays finite and allocates nothing while it plays; 400 damaged files are refused or played without a read past their end.
+- **Group 286**, 23 checks: sixteen notes on the four instruments within 0.1 cents; a note at sample 1,237 is silent before it and sounds from there, in all fifteen ways to play; buffers of 64, 480 and 1,000 samples give the same sound to -250 dBFS or better, at 48 and 96 kHz, for one player and for ten; half a minute of random settings, notes and rooms stays finite and allocates nothing while it plays; 400 damaged files are refused or played without a read past their end.
+- **On the build Mac**, the first version of this branch with `main` of 1 January: the whole self-test, 5,124 checks, all passed. Of one core there a soloist takes 2 %, in a room 12 %, ten players in a room 28 %.
+- **What that run found**: the average was fine and the longest block was not. All ten players worked out what comes next at the same sample, so ten cellos in chords at a 64-sample buffer were late about once in 90 blocks. Each player now has a moment of their own, and comes in with one movement for a whole chord: on the same machine, which is not a quiet one, 0 to 4 blocks of 7,500 are late instead of about 85. A soloist sounds as before to 1e-13.
+- **On Linux**: the File menu robot 148 of 148, the menus robot 1,702 of 1,702, the MIDI robot 296 of 298 (the other two need the stem models, which were not there). `check-mac-traps.sh` found nothing. The engine alone was also run under the address and undefined-behaviour sanitizers, without a word from them.

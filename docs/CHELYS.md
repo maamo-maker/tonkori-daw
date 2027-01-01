@@ -24,7 +24,7 @@ The credit to TinySOL's authors has to stay wherever the recordings go: it is he
 5. **Short notes** are the recordings.
 6. **The room** (`ChelysRoom.h`). Four places that were never built: image sources up to the point where reflections are too many to tell apart, then a field that dies away octave by octave as the walls take it. Four pairs of microphones. No recording of any hall is used.
 
-All of it is 64-bit, adds no delay, and starts a note at its own sample. The host's block size changes nothing.
+All of it is 64-bit, adds no delay, and starts a note at its own sample. The host's block size changes nothing. In a section the first player comes in at the note's own sample and the others when they do, each with one movement for a whole chord; and each works out what comes next at a moment of their own, so that ten players are not ten times the work in one of a small buffer's blocks.
 
 ## How near it is
 
