@@ -20,9 +20,12 @@ on:
 permissions:
   contents: write
 
+# A push to a pull request stops that pull request's own run, which is out of date. On main a running build is finished,
+# release and all, and the next merge waits for it (of several waiting, GitHub keeps the newest, which has them all):
+# on 31 Dec four builds of main in a row were stopped by the next merge, and none published an app
 concurrency:
   group: build-macos-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
