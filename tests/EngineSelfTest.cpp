@@ -21,6 +21,8 @@
 #include "exchange/OmfImport.h"
 #include "sync/Mtc.h"
 #include "sync/Chase.h"
+#include "sync/SyncController.h"
+#include "engine/VirtualAudioDevice.h"
 #include "sync/SessionClock.h"
 #include "fx/FxCore.h"
 #include "plugins/Sandbox.h"
@@ -696,6 +698,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "SepiaTests.inc"                  // Sepia, a cuttlefish: the sound hides behind the other tracks, or shows where they leave room (group 279)
 #include "PompiliusTests.inc"              // Pompilius, a nautilus: a room of chambers that grow by one ratio, and that gives way (group 280)
 #include "EledoneTests.inc"                // Eledone, an octopus: a sound shared out among eight arms, each with a will of its own (group 281)
+#include "LateBlocksTests.inc"             // chasing LTC on a sound card whose blocks come late (group 282)
 #include "../src/model/TakeAbsorber.h"
 #include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
 #include "TransportRulesTests.inc"       // where Play and Record start, Loop, Punch and count-in (group 228)
@@ -1537,6 +1540,11 @@ int main (int argc, char* argv[])
                 std::cout << "[281] Eledone, an octopus: its eight shares by pitch or by hit, each arm's own place, pitch and delay, the touch, the cords, the will and the grip; its window, the animal in three dimensions" << std::endl;
                 eledonetest::tests();
                 eledonewindowtest::tests();
+            }
+            if (all || only.contains ("282"))
+            {
+                std::cout << "[282] Chasing LTC on a sound card whose blocks come late, and then back to back: the timecode and the transport are compared on the card's own time" << std::endl;
+                lateblockstest::tests (engine, dir);
             }
             if (all || only.contains ("200"))
             {
