@@ -15,6 +15,7 @@ namespace tonkori::fx::figure
         float turn = 0;                                                             // how much the plug-in says it changes the gain now, dB (0 or less)
         bool running = true;                                                        // false when nothing has been played for a moment: what the plug-in last told of its sound is then over
         float told (int k) const { return running ? of[(size_t) k] : 0.0f; }
+        bool pale = false;                                                          // the window's ground is a light one
         float together = 1;                                                         // how alike left and right are, -1 to 1
         std::array<float, 10> band {}, bandOut {};                                  // 0 to 1: how loud each tenth of what can be heard is, before and after
         const float* wave = nullptr; const float* waveIn = nullptr; const float* waveL = nullptr; const float* waveR = nullptr; int waves = 0;  // the last moment of the sound itself
