@@ -7,6 +7,8 @@
 #include "FiguresSpatial.h"
 #include "FiguresTime.h"
 #include "FiguresMeters.h"
+#include "FiguresVoices.h"
+#include "FiguresSmall.h"
 
 namespace tonkori::fx::figure
 {
@@ -54,6 +56,24 @@ namespace tonkori::fx::figure
         if (id == "gen.tone") return std::make_unique<TuningFork>();
         if (id == "gen.function") return std::make_unique<Yoke>();
         if (id == "util.redither") return std::make_unique<Sieve>();
+        if (id == "fx.preamps") return std::make_unique<Transformer>();
+        if (id == "fx.kelvin") return std::make_unique<HeatTube>();
+        if (id == "fx.halo") return std::make_unique<Sympathy>();
+        if (id == "note.nomos") return std::make_unique<PinBarrel>();
+        if (id == "fx.yenisei" || id == "inst.yenisei") return std::make_unique<Throat>();
+        if (id == "fx.earthshine") return std::make_unique<EarthMoon>();
+        if (id == "fx.permeance") return std::make_unique<Reels>();
+        if (id == "fx.springtide") return std::make_unique<SpringTank>();
+        if (id == "fx.escapement") return std::make_unique<DoublePendulum>();
+        if (id == "fx.noctiluca") return std::make_unique<Phials>();
+        if (id == "fx.palimpsest") return std::make_unique<Scroll>();
+        if (id == "inst.quintile") return std::make_unique<Lute>();
+        if (id == "inst.nodaline") return std::make_unique<BarsAndBells>();
+        if (id == "inst.drumlin") return std::make_unique<Drums>();
+        if (id == "inst.levanter") return std::make_unique<ReedPipe>();
+        if (id == "inst.cantoria") return std::make_unique<Choir>();
+        if (id == "inst.volery") return std::make_unique<Flock>();
+        if (id == "note.ephemeris") return std::make_unique<Orrery>();
         return {};
     }
 }

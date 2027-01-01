@@ -222,7 +222,7 @@ namespace tonkori::fx
         virtual double curveNowDb (double hz) const { juce::ignoreUnused (hz); return 0.0; }
         double rateNow() const { return sampleRate; }
         /** Up to sixteen numbers of its own that its figure shows. */
-        virtual void tellFigure (std::array<float, 16>& to) const { juce::ignoreUnused (to); }
+        virtual void tellFigure (std::array<float, 32>& to) const { juce::ignoreUnused (to); }
 
         /** The last moment of the sound, before and after: kept only while a window looks. Written by the audio thread, read by
             the window's drawing thread. */

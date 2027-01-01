@@ -172,7 +172,7 @@ namespace tonkori::fx
 
             DynMeters meters;
             float gainNowDb() const override { return meters.nowDb.load(); }
-            void tellFigure (std::array<float, 16>& to) const override { for (size_t b = 0; b < 4; ++b) to[b] = bandNow[b].load(); }
+            void tellFigure (std::array<float, 32>& to) const override { for (size_t b = 0; b < 4; ++b) to[b] = bandNow[b].load(); }
 
         private:
             std::array<Recovery, 4> env;

@@ -16,7 +16,7 @@ namespace tonkori::fx::figure
         float together = 1;                                                         // how alike left and right are, -1 to 1
         std::array<float, 10> band {}, bandOut {};                                  // 0 to 1: how loud each tenth of what can be heard is, before and after
         const float* wave = nullptr; const float* waveIn = nullptr; const float* waveL = nullptr; const float* waveR = nullptr; int waves = 0;  // the last moment of the sound itself
-        std::array<float, 16> of {};                                                // what the plug-in tells about itself
+        std::array<float, 32> of {};                                                // what the plug-in tells about itself
         const void* ctx = nullptr; float (*rawOf) (const void*, const char*) = nullptr; float (*placeOf) (const void*, const char*) = nullptr; float (*curveOf) (const void*, float) = nullptr;
         /** A control's value in its own units; and where it stands between its ends, 0 to 1. */
         float raw (const char* id) const { return rawOf != nullptr ? rawOf (ctx, id) : 0.0f; }
@@ -34,7 +34,7 @@ namespace tonkori::fx::figure
         /** Puts every moving part where it is now. True while anything still moves. */
         virtual void move (const Live&) = 0;
         /** A part that is a control: dragged up, the control goes up (or down, for sense -1). */
-        struct Handle { int part; const char* param; const char* name; float sense = 1.0f; const char* across = nullptr; };       // across: the control that goes with the hand sideways, if any
+        struct Handle { int part; const char* param; const char* name; float sense = 1.0f; const char* across = nullptr; };       // across: the control that goes with the hand sideways, if any. A sense of 0: it is held, on while it is pressed
         std::vector<Handle> handles;
         Scene scene; const char* says = "";
         /** What it was last drawn with: when nothing of it has changed, nothing is drawn. */
