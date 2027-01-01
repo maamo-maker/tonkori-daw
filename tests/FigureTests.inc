@@ -78,7 +78,7 @@ namespace figuretest
     static void windows()
     {
         fg::FigureStage::resting() = false; auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }; tonkori::ui::LookAndFeel laf; juce::LookAndFeel::setDefaultLookAndFeel (&laf);
-        for (auto* id : { "dyn.compressor", "eq.parametric", "fx.springtide" })
+        for (auto* id : { "dyn.compressor", "eq.parametric", "dyn.deesser", "fx.springtide" })
         {
             auto p = everyplugintest::make (id); p->prepareToPlay (rate, block); std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditorIfNeeded()); ed->setTopLeftPosition (20, 20); ed->addToDesktop (0); ed->setVisible (true); auto* s = dynamic_cast<fg::FigureStage*> (ed->findChildWithID ("fx.figure")); check (s != nullptr && s->isShowing(), juce::String ("Figures: the window of ") + id + " shows its machine"); if (s == nullptr) continue;
             const auto until = juce::Time::getMillisecondCounter() + 90000; while (! s->finished() && juce::Time::getMillisecondCounter() < until) pump (40); pump (60); check (s->finished() && s->framesDrawn() > 0, juce::String ("Figures: ") + id + "'s is drawn to its end (" + juce::String (s->framesDrawn()) + " pictures)");

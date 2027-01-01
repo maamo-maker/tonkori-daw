@@ -36,7 +36,7 @@ namespace tonkori::fx::figure
         /** Puts every moving part where it is now. True while anything still moves. */
         virtual void move (const Live&) = 0;
         /** A part that is a control: dragged up, the control goes up (or down, for sense -1). */
-        struct Handle { int part; const char* param; const char* name; float sense = 1.0f; const char* across = nullptr; };       // across: the control that goes with the hand sideways, if any. A sense of 0: it is held, on while it is pressed
+        struct Handle { int part; const char* param; const char* name; float sense = 1.0f; const char* across = nullptr; };       // across: the control that goes with the hand sideways, if any (the same one, for a part that slides along). A sense of 0: it is held, on while it is pressed
         std::vector<Handle> handles;
         Scene scene; const char* says = "";
         /** What it was last drawn with: when nothing of it has changed, nothing is drawn. */

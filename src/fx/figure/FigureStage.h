@@ -78,12 +78,12 @@ namespace tonkori::fx::figure
         {
             pointer = e.position; held = nullptr; light (partAt (pointer)); lastY = e.position.y; from = { yaw.load(), pitch.load() };
             if (const auto* h = handleOf (lit); h != nullptr && h->sense == 0.0f) { if (auto* p = proc.apvts.getParameter (h->param)) { pressed = p; p->beginChangeGesture(); p->setValueNotifyingHost (1.0f); repaint(); } }
-            else if (h != nullptr) if (auto* p = proc.apvts.getParameter (h->param)) { held = p; sense = h->sense; value = p->getValue(); p->beginChangeGesture(); side = h->across != nullptr ? proc.apvts.getParameter (h->across) : nullptr; if (side != nullptr) { sideValue = side->getValue(); side->beginChangeGesture(); } lastX = e.position.x; }
+            else if (h != nullptr) if (auto* p = proc.apvts.getParameter (h->param)) { held = p; sense = h->sense; value = p->getValue(); p->beginChangeGesture(); both = h->across != nullptr && std::strcmp (h->across, h->param) == 0; side = h->across != nullptr && ! both ? proc.apvts.getParameter (h->across) : nullptr; if (side != nullptr) { sideValue = side->getValue(); side->beginChangeGesture(); } lastX = e.position.x; }
         }
         void mouseDrag (const juce::MouseEvent& e) override
         {
             pointer = e.position; if (pressed != nullptr) { repaint(); return; }
-            if (held != nullptr) { const bool fine = e.mods.isCommandDown() || e.mods.isCtrlDown(); value = juce::jlimit (0.0f, 1.0f, value + sense * (lastY - e.position.y) / (fine ? 1400.0f : 210.0f)); lastY = e.position.y; held->setValueNotifyingHost (value); if (side != nullptr) { sideValue = juce::jlimit (0.0f, 1.0f, sideValue + (e.position.x - lastX) / (fine ? 5000.0f : (float) getWidth() * 0.82f)); lastX = e.position.x; side->setValueNotifyingHost (sideValue); } repaint(); return; }
+            if (held != nullptr) { const bool fine = e.mods.isCommandDown() || e.mods.isCtrlDown(); value = juce::jlimit (0.0f, 1.0f, value + sense * ((lastY - e.position.y) / (fine ? 1400.0f : 210.0f) + (both ? (e.position.x - lastX) / (fine ? 5000.0f : (float) getWidth() * 0.82f) : 0.0f))); lastY = e.position.y; if (both) lastX = e.position.x; held->setValueNotifyingHost (value); if (side != nullptr) { sideValue = juce::jlimit (0.0f, 1.0f, sideValue + (e.position.x - lastX) / (fine ? 5000.0f : (float) getWidth() * 0.82f)); lastX = e.position.x; side->setValueNotifyingHost (sideValue); } repaint(); return; }
             yaw = juce::jlimit (-0.95f, 0.95f, from.x - (float) e.getDistanceFromDragStartX() * 0.006f); pitch = juce::jlimit (-0.12f, 0.75f, from.y + (float) e.getDistanceFromDragStartY() * 0.005f); notify();
         }
         void mouseUp (const juce::MouseEvent&) override { if (pressed != nullptr) { pressed->setValueNotifyingHost (0.0f); pressed->endChangeGesture(); pressed = nullptr; repaint(); } if (held != nullptr) held->endChangeGesture(); if (held != nullptr && side != nullptr) side->endChangeGesture(); held = side = nullptr; }
@@ -103,7 +103,7 @@ namespace tonkori::fx::figure
         Processor& proc; std::unique_ptr<Figure> fig; std::vector<Figure::Handle> handles; juce::String says;
         mutable std::mutex lock; std::shared_ptr<const Shown> shown, next;
         std::atomic<bool> stop { false }, seen { false }, allDone { false }; std::atomic<int> frames { 0 }, wide { 0 }, high { 0 }; std::atomic<float> pixel { 2.0f }, yaw { 0 }, pitch { 0 };
-        int lit = 0; juce::Point<float> pointer, from; juce::RangedAudioParameter *held = nullptr, *side = nullptr, *pressed = nullptr; float value = 0, lastY = 0, sense = 1, sideValue = 0, lastX = 0;
+        int lit = 0; juce::Point<float> pointer, from; juce::RangedAudioParameter *held = nullptr, *side = nullptr, *pressed = nullptr; float value = 0, lastY = 0, sense = 1, sideValue = 0, lastX = 0; bool both = false;      // both: one control that goes with the hand sideways as well as up
 
         const Figure::Handle* handleOf (int part) const { if (part != 0) for (auto& h : handles) if (h.part == part) return &h; return nullptr; }
         int partAt (juce::Point<float> p) const
