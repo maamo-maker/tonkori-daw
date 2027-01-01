@@ -20,7 +20,7 @@ The strip along the top is the same on all of them.
 | **<** and **>** | The previous and the next preset |
 | The preset's name | Opens the preset menu. An asterisk after the name means a setting has moved since |
 | Reset | Every control back to its default |
-| 100% | The size of the window, up to 200% |
+| 100% | The size of the window, up to 200%. The same menu shows or hides the machine above the controls |
 | In | The level before the processor, and a switch for it |
 | Out | The level after it, and a switch for it. Match the loudness here before you judge |
 
