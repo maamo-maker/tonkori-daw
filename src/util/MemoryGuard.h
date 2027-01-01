@@ -25,6 +25,14 @@ namespace tonkori::memory
         return f;
     }
 
+    /** What the app holds now. A self-test that asks what a job does at a limit gives another: what the self-test itself holds
+        by then is not the same from run to run. */
+    inline std::function<juce::int64()>& held()
+    {
+        static std::function<juce::int64()> f = [] { return (juce::int64) perf::memoryBytes(); };
+        return f;
+    }
+
     /** The most the app may hold while a job runs: 65 % of the Mac's memory, or three quarters of it where that is 12 GB or
         less (a small Mac's system takes a larger part, but not that much more); for a session that already holds much, a
         quarter of the Mac's memory more than it did when the job began. Never past 85 %, where the system itself runs short,
@@ -61,13 +69,13 @@ namespace tonkori::memory
     {
     public:
         explicit Guard (std::function<void()> stop)
-            : all (total()()), limit (all > 0 ? limitFor (all, (juce::int64) perf::memoryBytes()) : 0),
+            : all (total()()), limit (all > 0 ? limitFor (all, held()()) : 0),
               watcher ([this, stop = std::move (stop)]
               {
                   std::unique_lock<std::mutex> l (lock);
                   while (! leaving)
                   {
-                      const auto now = (juce::int64) perf::memoryBytes();
+                      const auto now = held()();
                       if (limit > 0 && now > limit) reached = juce::jmax (reached, now);
                       if (reached > 0) stop();
                       wake.wait_for (l, std::chrono::milliseconds (100), [this] { return leaving; });
