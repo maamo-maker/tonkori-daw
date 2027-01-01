@@ -13,6 +13,8 @@ namespace tonkori::fx::figure
         double seconds = 0; float dt = 1.0f / 30.0f;
         float in = -90, out = -90, inL = -90, inR = -90, outL = -90, outR = -90;      // dB, as they are this moment
         float turn = 0;                                                             // how much the plug-in says it changes the gain now, dB (0 or less)
+        bool running = true;                                                        // false when nothing has been played for a moment: what the plug-in last told of its sound is then over
+        float told (int k) const { return running ? of[(size_t) k] : 0.0f; }
         float together = 1;                                                         // how alike left and right are, -1 to 1
         std::array<float, 10> band {}, bandOut {};                                  // 0 to 1: how loud each tenth of what can be heard is, before and after
         const float* wave = nullptr; const float* waveIn = nullptr; const float* waveL = nullptr; const float* waveR = nullptr; int waves = 0;  // the last moment of the sound itself
@@ -74,7 +76,7 @@ namespace tonkori::fx::figure
             for (float k : { -1.0f, 1.0f }) { m.sheet (n, 1, [&] (float u, float v, Vtx& q) { V3 c, s; at (u, c, s); q.p = c + s * (k * thick) + up * ((2 * v - 1) * tall); q.n = s * k; }); m.sheet (n, 1, [&] (float u, float v, Vtx& q) { V3 c, s; at (u, c, s); q.p = c + s * ((2 * v - 1) * thick) + up * (k * tall); q.n = up * k; }); }
         }
         /** How loud a pitch is now: a place from 0 to 1 among the ten bands. */
-        static float bandAt (const std::array<float, 10>& b, float place) { const float x = clamp01 (place) * 8.999f; const int i = (int) x; return mix (b[(size_t) i], b[(size_t) i + 1], x - (float) i); }
+        static float bandAt (const std::array<float, 10>& b, float place) { const float x = std::max (0.0f, std::min (8.999f, place * 10.0f - 0.5f)); const int i = (int) x; return mix (b[(size_t) i], b[(size_t) i + 1], x - (float) i); }
         /** A round knob with a white line, standing up from where it is put; it turns with x. */
         static void knob (Maker& m, float r, float tall) { m.cut ([r] (float a) { return r * (1 + 0.05f * std::cos (a * 20)); }, 0, 0, tall, 200, 0.12f * r); m.disc (r * 0.74f, tall, tall + 0.10f * r, 48, 0.05f * r); }
         /** A hexagon-headed screw standing on a face. */

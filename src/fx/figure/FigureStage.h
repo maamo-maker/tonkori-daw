@@ -156,7 +156,7 @@ namespace tonkori::fx::figure
             {
                 if (! seen.load()) { wait (-1); last = juce::Time::getMillisecondCounterHiRes(); continue; }
                 const double t0 = juce::Time::getMillisecondCounterHiRes(); const float want = juce::jlimit (1.0f, 1.75f, pixel.load()); const auto l = lookNow(); const int ww = juce::roundToInt ((float) wide.load() * want), hh = juce::roundToInt ((float) high.load() * want); const float y1 = yaw.load(), p1 = pitch.load();
-                live.dt = (float) juce::jlimit (0.001, 0.1, (t0 - last) / 1000.0); live.seconds += live.dt; last = t0; if (auto* k = proc.watch (true)) ear.hear (*k, juce::jmax (8000.0, proc.rateNow()), live); live.turn = proc.gainNowDb(); if (ear.still > 6) live.turn = 0; proc.tellFigure (live.of); fig->move (live);
+                live.dt = (float) juce::jlimit (0.001, 0.1, (t0 - last) / 1000.0); live.seconds += live.dt; last = t0; if (auto* k = proc.watch (true)) ear.hear (*k, juce::jmax (8000.0, proc.rateNow()), live); live.turn = proc.gainNowDb(); live.running = ear.still <= 6; if (! live.running) live.turn = 0; proc.tellFigure (live.of); fig->move (live);
                 if (ww != w || hh != h || ! (l == look) || y1 != y0 || p1 != p0 || fig->scene.version != version || first)
                 {
                     first = false; version = fig->scene.version; w = ww; h = hh; look = l; scale = want; y0 = y1; p0 = p1; auto v = fig->scene.view; v.yaw += y1; v.pitch += p1; allDone = false; painter.begin (fig->scene, v, w, h, look);

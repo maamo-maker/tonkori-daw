@@ -31,20 +31,20 @@ namespace tonkori::fx::figure
         static constexpr float yb = 1.86f, X = 1.62f, drop = 1.30f; int beam, needle, pan[2], chains[2], mass[4], glow_, liquid, glass_, band_; float tilt = 0.10f, speed = 0, heard_ = 0; V3 colour = amber();
     };
 
-    /** Level Meter. Two threads of mercury in glass; a red one under each is the slower measure, and a grain of steel lies where the
-        mercury last pushed it. */
+    /** Level Meter. Two threads of mercury in glass; a red one under each is the slower measure, and a pointer stands where the
+        mercury last was at its highest. */
     class Mercury : public Figure
     {
     public:
         enum Part { none, thread_, board, grain, bulb };
         Mercury()
         {
-            says = "Threads of mercury, left above and right below: the peak. The red one under each is the VU, the grain of steel the highest it went"; scene.view = front (0.10f, 0.22f, 1.18f, { 0.0f, 0.98f, 0 }); scene.pool = 5; handles = { { thread_, "ref", "0 VU at" }, { board, "range", "Range" }, { grain, "hold", "Peak hold" }, { bulb, "peakRel", "Peak return" } }; const Xf f = home();
+            says = "Threads of mercury, left above and right below: the peak. The red one under each is the VU, the pointer the highest it went"; scene.view = front (0.10f, 0.22f, 1.18f, { 0.0f, 0.98f, 0 }); scene.pool = 5; handles = { { thread_, "ref", "0 VU at" }, { board, "range", "Range" }, { grain, "hold", "Peak hold" }, { bulb, "peakRel", "Peak return" } }; const Xf f = home();
             { auto m = scene.still (of::walnut()); m.x = f; m.block ({ 0, 0, -0.09f }, { 3.25f, 0.92f, 0.055f }, 0.03f); m.x = {}; m.block ({ 0, 0.05f, 0.10f }, { 2.6f, 0.05f, 0.42f }, 0.02f); } { auto m = scene.still (of::brushed (0.26f), board); m.x = f; m.block ({ 0, 0, -0.030f }, { 3.10f, 0.79f, 0.010f }, 0.005f); }
             for (int c = 0; c < 2; ++c)
             {
                 const float y = c ? -0.38f : 0.42f; { auto m = scene.still (of::ivory(), board); m.x = f; m.block ({ 0.22f, y - 0.10f, -0.014f }, { 2.72f, 0.075f, 0.006f }, 0.002f); } { auto m = scene.still (of::matt ({ 0.02f, 0.02f, 0.02f })); m.x = f; for (int d = -60; d <= 6; ++d) { const bool ten = d % 10 == 0, five = d % 5 == 0; if (d < -40 && ! five && d % 2 != 0) continue; const float h = ten ? 0.060f : (five ? 0.042f : 0.026f); m.block ({ place ((float) d), y - 0.030f - h, -0.0075f }, { ten ? 0.0065f : 0.0032f, h, 0.001f }, 0.0004f); } } { auto m = scene.still (of::matt ({ 0.50f, 0.035f, 0.02f })); m.x = f; m.block ({ 0.5f * (place (0) + place (6)), y - 0.165f, -0.0075f }, { 0.5f * (place (6) - place (0)), 0.010f, 0.001f }, 0.0004f); }
-                silver[c] = scene.add (of::chrome(), thread_, true); red_[c] = scene.add (of::enamel ({ 0.34f, 0.012f, 0.010f }), thread_, true); mark[c] = scene.add (of::steel (0.2f), grain, true); { auto m = scene.make (mark[c]); m.at (Maker::along ({ 0.004f, 0, 0 }, { 1, 0, 0 })); m.turned ({ { 0, 0 }, { 0.016f, 0.004f }, { 0.007f, 0.018f }, { 0.007f, 0.052f }, { 0.016f, 0.066f }, { 0, 0.070f } }, 18, 0.003f); }
+                silver[c] = scene.add (of::chrome(), thread_, true); red_[c] = scene.add (of::enamel ({ 0.34f, 0.012f, 0.010f }), thread_, true); mark[c] = scene.add (of::enamel ({ 0.012f, 0.020f, 0.055f }), grain, true); { auto m = scene.make (mark[c]); m.plate ({ { -0.045f, 0.155f }, { 0.045f, 0.155f }, { 0.045f, 0.115f }, { 0.0f, 0.060f }, { -0.045f, 0.115f } }, -0.006f, 0.014f, 0.004f); m.rod ({ 0, 0.155f, 0.004f }, { 0, 0.195f, 0.004f }, 0.012f, 12, 0.003f); }
                 { auto m = scene.still (of::chrome(), bulb); m.x = f; m.egg ({ -2.72f, y, 0.055f }, { 0.128f, 0.095f, 0.080f }, 40); auto q = scene.still (of::enamel ({ 0.34f, 0.012f, 0.010f }), bulb); q.x = f; q.egg ({ -2.72f, y - 0.265f, 0.040f }, { 0.095f, 0.058f, 0.050f }, 34); } { auto m = scene.still (of::brass (0.2f)); m.x = f; for (float x : { -2.42f, 0.2f, 2.90f }) { m.block ({ x, y, 0.045f }, { 0.030f, 0.080f, 0.075f }, 0.010f); m.block ({ x, y - 0.265f, 0.030f }, { 0.022f, 0.050f, 0.052f }, 0.008f); } }
             }
             for (int c = 0; c < 2; ++c) { const float y = c ? -0.38f : 0.42f; auto m = scene.still (of::glass (), thread_); m.x = f * Maker::along ({ -2.62f, y, 0.055f }, { 1, 0, 0 }); m.turned ({ { 0.052f, 0 }, { 0.052f, 5.62f }, { 0.03f, 5.67f }, { 0, 5.68f } }, 36, 0.01f); m.x = f * Maker::along ({ -2.64f, y - 0.265f, 0.040f }, { 1, 0, 0 }); m.turned ({ { 0.034f, 0 }, { 0.034f, 5.62f }, { 0.02f, 5.65f }, { 0, 5.66f } }, 30, 0.008f); }
@@ -143,7 +143,7 @@ namespace tonkori::fx::figure
         }
         void move (const Live& l) override
         {
-            state.clear(); float most = 0; for (int c = 0; c < 2; ++c) { const float dc = l.of[(size_t) c] == 0.5f ? 0.0f : l.of[(size_t) c]; const float to = std::atan (dc * 420.0f); v[c] += (to - a[c]) * 22 * l.dt - v[c] * 2.6f * l.dt; a[c] += v[c] * l.dt; if (std::abs (v[c]) < 0.0006f && std::abs (to - a[c]) < 0.0015f) v[c] = 0; const Xf f = put ({ c ? 1.55f : -1.55f, 0.262f, 0 }) * turnY (-a[c]); scene[north[c]].x = scene[south[c]].x = scene[cap[c]].x = f; most = std::max (most, std::abs (dc)); state.push_back (a[c]); } const float g = clamp01 (std::sqrt (most * 60)); lit = follow (lit, g, l.dt, 0.1f, 0.3f); scene[glow_].glow = amber() * (0.03f + 2.4f * lit); scene.lamps[0].bright = 0.5f * lit; state.push_back (lit);
+            state.clear(); float most = 0; for (int c = 0; c < 2; ++c) { const float dc = l.of[(size_t) c]; const float to = std::atan (dc * 420.0f); v[c] += (to - a[c]) * 22 * l.dt - v[c] * 2.6f * l.dt; a[c] += v[c] * l.dt; if (std::abs (v[c]) < 0.0006f && std::abs (to - a[c]) < 0.0015f) v[c] = 0; const Xf f = put ({ c ? 1.55f : -1.55f, 0.262f, 0 }) * turnY (-a[c]); scene[north[c]].x = scene[south[c]].x = scene[cap[c]].x = f; most = std::max (most, std::abs (dc)); state.push_back (a[c]); } const float g = clamp01 (std::sqrt (most * 60)); lit = follow (lit, g, l.dt, 0.1f, 0.3f); scene[glow_].glow = amber() * (0.03f + 2.4f * lit); scene.lamps[0].bright = 0.5f * lit; state.push_back (lit);
         }
     private:
         int north[2], south[2], cap[2], glow_; float a[2] {}, v[2] {}, lit = 0;

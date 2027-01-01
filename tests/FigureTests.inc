@@ -16,9 +16,9 @@ namespace figuretest
         explicit Bench (fx::Processor& q) : p (q) { fg::FigureStage::asks (l, p); p.watch (true); }
         ~Bench() { p.watch (false); }
         /** The next moment of what is playing. */
-        void hear() { l.dt = 0.04f; l.seconds += 0.04; if (auto* k = p.watch (true)) ear.hear (*k, rate, l); l.turn = p.gainNowDb(); p.tellFigure (l.of); }
+        void hear() { l.running = true; l.dt = 0.04f; l.seconds += 0.04; if (auto* k = p.watch (true)) ear.hear (*k, rate, l); l.turn = p.gainNowDb(); p.tellFigure (l.of); }
         /** The next moment of silence. */
-        void quiet() { l.dt = 0.05f; l.seconds += 0.05; l.in = l.out = l.inL = l.inR = l.outL = l.outR = -90; l.turn = 0; l.band.fill (0); l.bandOut.fill (0); ear.mixOut.fill (0); ear.mixIn.fill (0); for (auto& c : ear.x) c.fill (0); p.tellFigure (l.of); }
+        void quiet() { l.running = false; l.dt = 0.05f; l.seconds += 0.05; l.in = l.out = l.inL = l.inR = l.outL = l.outR = -90; l.turn = 0; l.band.fill (0); l.bandOut.fill (0); ear.mixOut.fill (0); ear.mixIn.fill (0); for (auto& c : ear.x) c.fill (0); p.tellFigure (l.of); }
     };
     inline float apart (const std::vector<float>& a, const std::vector<float>& b) { if (a.size() != b.size()) return 9.0f; float d = 0; for (size_t i = 0; i < a.size(); ++i) d = juce::jmax (d, std::abs (a[i] - b[i])); return d; }
     inline juce::MouseEvent at (juce::Component& c, juce::Point<float> p, juce::Point<float> from, bool dragged, int clicks = 1) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), juce::MouseInputSource::defaultPressure, 0, 0, 0, 0, &c, &c, juce::Time::getCurrentTime(), from, juce::Time::getCurrentTime(), clicks, dragged); }
@@ -42,7 +42,7 @@ namespace figuretest
             { const juce::String w (one->says); const float wide = juce::GlyphArrangement::getStringWidth (fx::font (11.5f), w) * 0.8f; if (w.isEmpty() || wide > (float) e.info.width - 24.0f) tooLong.add (id + " (" + juce::String (juce::roundToInt (wide)) + " of " + juce::String (e.info.width - 24) + ")"); }
             Bench b (*p); for (int k = 0; k < 40; ++k) { b.quiet(); one->move (b.l); two->move (b.l); } const auto before = one->state;
             // the band plays
-            float most = 0; for (int k = 0; k < 25; ++k) { everyplugintest::play (*p, 0.04); b.hear(); one->move (b.l); two->move (b.l); most = juce::jmax (most, apart (before, one->state)); } if (most < 0.01f && ! told.contains (id)) still.add (id + " (" + juce::String (most, 4) + ")");
+            float most = 0; int n = 0; everyplugintest::play (*p, 1.0, [&] (double) { if (++n % 4 != 0) return; b.hear(); one->move (b.l); two->move (b.l); most = juce::jmax (most, apart (before, one->state)); }); if (most < 0.01f && ! told.contains (id)) still.add (id + " (" + juce::String (most, 4) + ")");
             fg::Look look; look.back = { 0.02f, 0.02f, 0.02f }; look.ground = { 0.026f, 0.026f, 0.026f }; fg::Painter a, c; for (auto [q, f] : { std::pair<fg::Painter*, fg::Figure*> { &a, one.get() }, { &c, two.get() } }) { q->begin (f->scene, f->scene.view, 608, 192, look); q->pass(); q->pass(); q->compose (true); } if (a.out != c.out) unlike.add (id);
             std::array<int, 256> seen {}; for (auto k : a.parts) ++seen[(size_t) k]; for (auto& h : one->handles) if (seen[(size_t) h.part] < 12) unseen.add (id + " " + h.name + " (" + juce::String (seen[(size_t) h.part]) + " px)");
             // and stops
@@ -62,7 +62,7 @@ namespace figuretest
     /** The ones that are told: each does what its reading says. */
     static void readings()
     {
-        auto run = [] (const char* id, std::initializer_list<std::pair<int, float>> of, int steps = 120) { auto p = everyplugintest::make (id); p->prepareToPlay (rate, block); auto f = fg::figureFor (id); Bench b (*p); b.quiet(); b.l.of.fill (0); for (auto& [k, v] : of) b.l.of[(size_t) k] = v; for (int i = 0; i < steps; ++i) f->move (b.l); return f->state; };
+        auto run = [] (const char* id, std::initializer_list<std::pair<int, float>> of, int steps = 120) { auto p = everyplugintest::make (id); p->prepareToPlay (rate, block); auto f = fg::figureFor (id); Bench b (*p); b.quiet(); b.l.running = true; b.l.of.fill (0); for (auto& [k, v] : of) b.l.of[(size_t) k] = v; for (int i = 0; i < steps; ++i) f->move (b.l); return f->state; };
         { const auto loud = run ("meter.loudness", { { 0, -14.0f }, { 1, -23.0f }, { 3, 1.0f } }), even = run ("meter.loudness", { { 0, -23.0f }, { 1, -23.0f }, { 3, 1.0f } }), soft = run ("meter.loudness", { { 0, -32.0f }, { 1, -23.0f }, { 3, 1.0f } }); check (loud[0] < -0.05f && std::abs (even[0]) < 0.01f && soft[0] > 0.05f, "Figures: the balance goes down on the side of what is louder, and is level on the target (" + juce::String (loud[0], 3) + ", " + juce::String (even[0], 3) + ", " + juce::String (soft[0], 3) + ")"); }
         { const auto a = run ("meter.dc", { { 0, 0.01f }, { 1, -0.01f } }), z = run ("meter.dc", {}); check (a[0] > 0.5f && a[1] < -0.5f && std::abs (z[0]) < 0.002f, "Figures: an offset turns the compass its way, and nothing else does (" + juce::String (a[0], 2) + ", " + juce::String (a[1], 2) + ")"); }
         { const auto a = run ("meter.wordlength", { { 0, 16.0f }, { 2, (float) 0xffff00 } }); int up = 0; for (size_t k = 0; k < 24; ++k) up += a[2 * k] > 0.9f; check (up == 16, "Figures: sixteen bits lift sixteen weights (" + juce::String (up) + ")"); }
@@ -85,7 +85,7 @@ namespace figuretest
             const auto drawn = s->framesDrawn(); pump (500); check (s->framesDrawn() - drawn <= 1, "Figures: and then, in silence, not again (" + juce::String (s->framesDrawn() - drawn) + ")");
             int taken = 0; juce::StringArray wrong; for (auto& h : s->handlesNow())
             {
-                const auto at0 = s->placeOf (h.part); if (at0.x < 0) { wrong.add (juce::String (h.name) + " not seen"); continue; } auto* q = p->apvts.getParameter (h.param); q->setValueNotifyingHost (h.sense == 0.0f ? 0.0f : 0.5f); const float was = q->getValue(); Grip g (*q); s->mouseMove (at (*s, at0, at0, false)); s->mouseDown (at (*s, at0, at0, false)); const float down = q->getValue(); const auto to = at0.translated (0, -40); s->mouseDrag (at (*s, to, at0, true)); const float dragged = q->getValue(); s->mouseUp (at (*s, to, at0, true)); const float after = q->getValue(); ++taken;
+                const auto at0 = s->placeOf (h.part); if (at0.x < 0) { wrong.add (juce::String (h.name) + " not seen"); continue; } auto* q = p->apvts.getParameter (h.param); q->setValueNotifyingHost (h.sense == 0.0f ? 0.0f : 0.5f); const float was = q->getValue(); Grip g (*q); s->mouseMove (at (*s, at0, at0, false)); s->mouseDown (at (*s, at0, at0, false)); const float down = q->getValue(); const auto to = at0.translated (0, -120);      /* (far enough for a control of three steps) */ s->mouseDrag (at (*s, to, at0, true)); const float dragged = q->getValue(); s->mouseUp (at (*s, to, at0, true)); const float after = q->getValue(); ++taken;
                 if (g.began != 1 || g.ended != 1) wrong.add (juce::String (h.name) + ": " + juce::String (g.began) + " began, " + juce::String (g.ended) + " ended"); if (h.sense == 0.0f ? (down < 0.9f || after > 0.1f) : ((dragged - was) * h.sense < 0.05f && q->getNumSteps() > 20)) wrong.add (juce::String (h.name) + ": " + juce::String (was, 2) + " to " + juce::String (h.sense == 0.0f ? down : dragged, 2));
                 if (h.sense != 0.0f) { s->mouseDoubleClick (at (*s, at0, at0, false, 2)); if (std::abs (q->getValue() - q->getDefaultValue()) > 0.001f) wrong.add (juce::String (h.name) + " does not go back"); } pump (30);
             }
