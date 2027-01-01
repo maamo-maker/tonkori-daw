@@ -196,8 +196,8 @@ namespace tonkori::stems
         // the plan fits the number of chunks to the Mac by what one takes; while they run, what the app really holds has the
         // last word: a chunk is begun beside others only while there is room for it under the guard's limit
         const auto allMemory = memory::total()();
-        const auto limit = allMemory > 0 ? memory::limitFor (allMemory, (juce::int64) perf::memoryBytes()) : 0;
-        const auto room = [limit] { return limit <= 0 || (juce::int64) perf::memoryBytes() + bytesPerWorker / 10 * 8 < limit / 100 * 95; };
+        const auto limit = allMemory > 0 ? memory::limitFor (allMemory, memory::held()()) : 0;
+        const auto room = [limit] { return limit <= 0 || memory::held()() + bytesPerWorker / 10 * 8 < limit / 100 * 95; };
 
         try
         {
