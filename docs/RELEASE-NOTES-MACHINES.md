@@ -55,8 +55,10 @@ Every Tonkori plug-in now shows, above its controls, a machine in three dimensio
 ## How it was tested
 
 On the Linux test bench, before this pull request:
-- Group 284: 41 checks, all pass.
-@@GROUPS@@
+- Group 284: 42 checks, all pass.
+- Groups 115 (presets), 199 (every control moved while playing), 208, 224 (reset), 250, 251 (every plug-in's window, Bypass and every control) and 255 (the colours of pitch): all pass. The manual's own check: 0 faults.
+- Every machine was photographed in its real window, in Ink or in Paper, while the plug-in played. Three faults were found that way and mended: the mercury's gleam broke into dashes, Triple Point's probe stood at room temperature at absolute zero, and Volery's white birds were hard to see in Paper.
+- The robots, in the app itself: every picture step passes (47), with two new ones that look for the machine of the Compressor in Ink and of the Parametric EQ in Paper. In the file menu's 146 steps one fails, as it does on this bench without these changes: this bench cannot open an MP3 again.
 
 **Not tested yet:** the Mac build and the robots' steps, which run on this pull request. Nobody has used the machines with a mouse on the studio's screen.
 
