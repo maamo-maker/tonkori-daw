@@ -325,17 +325,32 @@ namespace everyplugintest
     }
 
     /** Drawn by this machine's own painter, a window is what a plain painter in memory makes of it: the largest difference of any
-        patch of 24 points, in brightness. On a Mac the Spectral Editor's picture was see-through, and nowhere else. */
+        patch of 24 points, in brightness. On a Mac the Spectral Editor's picture was see-through, and nowhere else.
+        A window whose picture is made on a thread of its own may have a newer one from one painting to the next (Milnesium's on the
+        build Mac, 1 January, one run in twelve: 0.52). So it is painted plainly before and after, and compared only when those two
+        are alike: it stood still. A fault of this machine's painter is there every time. */
     inline double unlikeItself (juce::Component& c)
     {
-        juce::Image plain (juce::Image::ARGB, c.getWidth(), c.getHeight(), true, juce::SoftwareImageType()); { juce::Graphics g (plain); c.paintEntireComponent (g, false); }
-        const auto own = c.createComponentSnapshot (c.getLocalBounds(), false, 1.0f); double worst = 0.0; constexpr int patch = 24;
-        for (int y = 0; y + patch <= c.getHeight(); y += patch) for (int x = 0; x + patch <= c.getWidth(); x += patch)
+        constexpr int patch = 24;
+        auto plainly = [&c] { juce::Image im (juce::Image::ARGB, c.getWidth(), c.getHeight(), true, juce::SoftwareImageType()); { juce::Graphics g (im); c.paintEntireComponent (g, false); } return im; };
+        auto apart = [&c] (const juce::Image& p, const juce::Image& q)
         {
-            double a = 0.0, b = 0.0; for (int j = 0; j < patch; j += 2) for (int i = 0; i < patch; i += 2) { a += plain.getPixelAt (x + i, y + j).getBrightness(); b += own.getPixelAt (x + i, y + j).getBrightness(); }
-            worst = std::max (worst, std::abs (a - b) / (patch * patch / 4));
+            double worst = 0.0;
+            for (int y = 0; y + patch <= c.getHeight(); y += patch) for (int x = 0; x + patch <= c.getWidth(); x += patch)
+            {
+                double a = 0.0, b = 0.0; for (int j = 0; j < patch; j += 2) for (int i = 0; i < patch; i += 2) { a += p.getPixelAt (x + i, y + j).getBrightness(); b += q.getPixelAt (x + i, y + j).getBrightness(); }
+                worst = std::max (worst, std::abs (a - b) / (patch * patch / 4));
+            }
+            return worst;
+        };
+        double off = 0.0;
+        for (int tries = 0; tries < 20; ++tries)
+        {
+            const auto before = plainly(); const auto own = c.createComponentSnapshot (c.getLocalBounds(), false, 1.0f);
+            off = apart (before, own); if (off <= 0.12 || apart (before, plainly()) < 0.02) break;       // (alike, or unlike while it stood still)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
         }
-        return worst;
+        return off;
     }
 
     inline void wordTests()
