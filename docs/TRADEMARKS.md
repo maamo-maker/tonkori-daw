@@ -38,6 +38,7 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | SEPIA | Sepia | fx.sepia | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | POMPILIUS | Pompilius | fx.pompilius | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | ELEDONE | Eledone | fx.eledone | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| RUMBLING IN THE BENTHOS | Rumbling in the Benthos | fx.benthos | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | MESONYCH | Mesonych | inst.mesonych | 9 | To be searched in the Trademarks Database, then filed at first sale |
 
 The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
@@ -222,3 +223,11 @@ Parhelion's presets and the one chain that used Halo as the product's name now d
 - Group 141: Triple Point (was Kelvin).
 - Group 142: Parhelion (was Halo): the name, a session saved with Halo, a stored plug-in list, search, the old preset and chain names.
 - Group 143: the owner constant, the About window, the bundle's copyright, where ™ may appear, Tonkori Triple Point outside the app, and this file against the app's built-in names. Once the Build 64 plan is on the same branch, it also checks the plan's names and ids.
+
+## The name of Rumbling in the Benthos
+
+- **Where it comes from:** the title of a field study of the California mantis shrimp's rumbles (Aquatic Biology, 2011). The title of a paper is not a trademark, and the phrase describes what the plug-in is. The owner gave the phrase on 1 Jan 2027. That it is the name too waits for his word.
+- **Not shortened to "Benthos":** a company of that name makes underwater acoustic equipment. In the app and its notes the plug-in is always called by all four words.
+- **The plug-in market** (a web search on 1 Jan 2027): no audio product under this phrase.
+- **Canadian Trademarks Database**: not searched yet, for the reason under Squilla. Search the name there (classes 9, 15, 41
+  and 42) before it is sold or filed.
