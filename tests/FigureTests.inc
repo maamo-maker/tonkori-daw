@@ -27,8 +27,8 @@ namespace figuretest
 
     static void machines()
     {
-        // (the microphones' window is a picture of its microphone already)
-        const juce::StringArray pictures { "fx.lapidary" };
+        // (these windows are a picture already: the animals, and the microphones)
+        const juce::StringArray pictures { "fx.squilla", "fx.milnesium", "fx.pallium", "inst.mesonych", "fx.sepia", "fx.pompilius", "fx.eledone", "fx.lapidary" };
         // (what these show is not the sound but what stands still in it, or is told by the display's own clock, or by the song's: they are driven by hand below)
         const juce::StringArray told { "meter.loudness", "meter.surround", "meter.dc", "meter.wordlength", "note.ephemeris", "note.nomos", "fx.earthshine" };
         juce::StringArray none, noControl, unseen, unlike, restless, still, tooLong, noName; int machines = 0, parts = 0; double longest = 0; juce::String slowest; const bool say = juce::SystemStats::getEnvironmentVariable ("TONKORI_FIGURES_SAY", {}).isNotEmpty();

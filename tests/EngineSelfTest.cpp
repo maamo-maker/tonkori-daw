@@ -873,6 +873,7 @@ int main (int argc, char* argv[])
     dir.createDirectory();
 
     std::cout << "Tonkori DAW engine self-test" << std::endl;
+    tonkori::fx::figure::FigureStage::resting() = true;      // (the machines in the windows stand still while anything else is measured; group 284 lets them go)
 
     {
         te::Engine engine { "TonkoriSelfTest", std::make_unique<HeadlessUI>(), std::make_unique<tonkori::EngineBehaviour>() };
