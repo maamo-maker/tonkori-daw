@@ -26,6 +26,7 @@ namespace tonkori::testing
         juce::int64 seed = 1;
         int stepMs = 30;
         juce::File dir;
+        juce::String only;                  // only the scripted steps whose name has this in it (to run one again and again)
 
         void parse (const juce::StringArray& args)
         {
@@ -38,6 +39,7 @@ namespace tonkori::testing
                 if (a.startsWith ("seconds=")) seconds = a.fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
                 if (a.startsWith ("seed=")) seed = a.fromFirstOccurrenceOf ("=", false, false).getLargeIntValue();
                 if (a.startsWith ("step=")) stepMs = a.fromFirstOccurrenceOf ("=", false, false).getIntValue();
+                if (a.startsWith ("only=")) only = a.fromFirstOccurrenceOf ("=", false, false);
                 if (a.startsWith ("dir=")) dir = juce::File (a.fromFirstOccurrenceOf ("=", false, false));
             }
             if (dir == juce::File()) dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tonkori-robot");

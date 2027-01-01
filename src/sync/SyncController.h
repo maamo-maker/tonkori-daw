@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "Chase.h"
 #include "SessionClock.h"
+#include "CardClock.h"
 
 /*  Timecode sync for the app: chase MTC or LTC, send MTC, send and answer MMC.
 
@@ -67,6 +68,9 @@ namespace tonkori::sync
         void handleMidi (const juce::MidiMessage&, double at);
         void handleLtc (const float* samples, int n, double sampleRate, double firstSampleAt);
         void tick (double now);
+        /** For the transport's position, which steps with the card's blocks: the time since the last one. */
+        double sinceLastBlock() const;
+        void setTransport (std::unique_ptr<Chase::Transport> t) { transport = std::move (t); chase.reset(); }
         std::function<double()> clock;               // seconds; the default is the high-resolution counter
 
         // juce::AudioIODeviceCallback (registered with the device manager)
@@ -100,9 +104,11 @@ namespace tonkori::sync
 
         std::atomic<bool> ltcMismatch { false };
         std::atomic<double> lastCallbackAt { 0.0 };     // when the audio callback last ran (the engine's ran just before)
+        static constexpr double longestQuiet = 0.1;     // no block for this long: the card has stopped, for now at least
+        CardClock card;                                 // the time LTC and the transport are compared by
         double blockStartAt = 0, blockRate = 48000;     // for LTC readings (the thread feeding handleLtc)
         struct EditTransport;
-        std::unique_ptr<EditTransport> transport;
+        std::unique_ptr<Chase::Transport> transport;
 
         bool lastPlaying = false, lastRecording = false, suppressMmc = false;
         double lastPos = 0;
