@@ -181,21 +181,6 @@ namespace stemslongtest
         int count, layers, pause;
     };
 
-    /** What the process holds once what was freed has gone back to the system: read until it no longer falls (10 s at the most). */
-    inline juce::int64 settledBytes()
-    {
-        tonkori::memory::handBack();
-        auto least = (juce::int64) tonkori::perf::memoryBytes();
-        for (int k = 0, still = 0; k < 100 && still < 10; ++k)
-        {
-            juce::Thread::sleep (100);
-            const auto now = (juce::int64) tonkori::perf::memoryBytes();
-            still = now < least - 4 * 1024 * 1024 ? 0 : still + 1;
-            least = juce::jmin (least, now);
-        }
-        return least;
-    }
-
     /** A stand-in that notes how many of it run at once. */
     struct Counting : public StandIn
     {
@@ -414,15 +399,17 @@ namespace stemslongtest
         // the plan's number of chunks is a promise the memory may not keep: when there is no room for another, one runs at a time
         {
             const auto wasTotal = tonkori::memory::total();
+            const auto wasHeld = tonkori::memory::held();
             st::SeparateOptions four;
             four.threads = 4;
             int most[2] {};
             bool ran = true;
             for (const bool tight : { false, true })
             {
-                // (what the job before freed goes back to the system in its own time. Measured before it has, "held" is too much, and
-                // when it goes there is room for a second chunk after all: so it is asked back, and waited for)
-                const auto held = settledBytes();
+                // (how much is held is said, not measured: what the jobs before freed goes back to the system in its own time, and
+                // when it went in the middle of this one there was room for four chunks after all, 1 Jan 2027)
+                const juce::int64 held = (juce::int64) 2048 * 1024 * 1024;
+                tonkori::memory::held() = [] { return (juce::int64) 2048 * 1024 * 1024; };
                 const auto all = tight ? (held + (juce::int64) 512 * 1024 * 1024) * 100 / 75 : held + (juce::int64) 64 * 1024 * 1024 * 1024;
                 tonkori::memory::total() = [all] { return all; };
                 auto seen = std::make_shared<Counting::Seen>();
@@ -431,6 +418,7 @@ namespace stemslongtest
                 most[tight ? 1 : 0] = seen->most;
             }
             tonkori::memory::total() = wasTotal;
+            tonkori::memory::held() = wasHeld;
             check (ran && most[0] == 4 && most[1] == 1, "Four chunks at a time with room for them (" + juce::String (most[0]) + "), and one at a time without (" + juce::String (most[1]) + "): the job slows down, it is not stopped");
         }
 

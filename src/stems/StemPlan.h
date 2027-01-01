@@ -44,7 +44,7 @@ namespace tonkori::stems
             memory::handBack();                 // what the last job left with the allocator is not held
             m.memory = memory::total()();
             m.available = llm::memoryNow().available;
-            m.held = (juce::int64) perf::memoryBytes();
+            m.held = memory::held()();
             m.disk = folder.getBytesFreeOnVolume();
             m.diskName = folder.getVolumeLabel();
             m.cores = juce::SystemStats::getNumPhysicalCpus();
