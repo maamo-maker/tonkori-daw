@@ -526,6 +526,10 @@ jobs:
     timeout-minutes: 30
 
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+
       - name: This build's files
         uses: actions/download-artifact@v4
         with:
@@ -537,12 +541,23 @@ jobs:
         with:
           name: robot-report
 
+      # A build of main is finished though main has gone on meanwhile, and GitHub lets a run's own token put a new tag
+      # on an earlier commit only while the workflow files are the same there as on main now (run 586, 1 Jan: 403, and no
+      # download of a build that had passed everything). When they are not, the tag goes on main as it is now, and the
+      # release says which commit it was built from.
+      - name: The commit the tag goes on
+        id: tagged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT: ${{ github.sha }}
+        run: .github/scripts/release-commit.sh "$BUILT" release-body.md >> "$GITHUB_OUTPUT"
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.build.outputs.tag }}
           name: ${{ needs.build.outputs.title }}
-          target_commitish: ${{ github.sha }}
+          target_commitish: ${{ steps.tagged.outputs.commit }}
           make_latest: true
           body_path: release-body.md
           files: |
