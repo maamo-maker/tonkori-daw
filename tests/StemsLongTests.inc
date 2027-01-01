@@ -414,23 +414,26 @@ namespace stemslongtest
         // the plan's number of chunks is a promise the memory may not keep: when there is no room for another, one runs at a time
         {
             const auto wasTotal = tonkori::memory::total();
+            const auto wasHeld = tonkori::memory::held();
             st::SeparateOptions four;
             four.threads = 4;
             int most[2] {};
             bool ran = true;
             for (const bool tight : { false, true })
             {
-                // (what the job before freed goes back to the system in its own time. Measured before it has, "held" is too much, and
-                // when it goes there is room for a second chunk after all: so it is asked back, and waited for)
-                const auto held = settledBytes();
-                const auto all = tight ? (held + (juce::int64) 512 * 1024 * 1024) * 100 / 75 : held + (juce::int64) 64 * 1024 * 1024 * 1024;
-                tonkori::memory::total() = [all] { return all; };
+                // what the app holds is given too: a gigabyte, and what each chunk under way is reckoned at. (Measured, it fell in the
+                // middle of the job by what an earlier one had freed, now and then, and there was room after all: main's run 591, 1 Jan)
+                constexpr juce::int64 gigabyte = 1024 * 1024 * 1024;
                 auto seen = std::make_shared<Counting::Seen>();
+                tonkori::memory::held() = [seen] { return gigabyte + seen->now * st::bytesPerWorker; };
+                const auto all = tight ? (gigabyte + st::bytesPerWorker) * 100 / 75 : 64 * gigabyte;
+                tonkori::memory::total() = [all] { return all; };
                 const auto s = st::separateClip (m.clip (100.0), four, {}, folder, {}, [seen] (const st::ModelFile&, juce::String&) { return std::make_shared<Counting> (4, seen); });
                 ran = ran && s.error.isEmpty() && s.files.size() == 5;
                 most[tight ? 1 : 0] = seen->most;
             }
             tonkori::memory::total() = wasTotal;
+            tonkori::memory::held() = wasHeld;
             check (ran && most[0] == 4 && most[1] == 1, "Four chunks at a time with room for them (" + juce::String (most[0]) + "), and one at a time without (" + juce::String (most[1]) + "): the job slows down, it is not stopped");
         }
 
