@@ -6,7 +6,7 @@
 # The build Mac has three cores, and most of the self-test uses one. Most groups run in the first process, one after the other, as
 # they always did. The groups in BESIDE run in a second one: they calculate or draw, and measure no speed. It begins after the
 # groups that measure what the immersive renderer costs (START is the first header after them), and where speed is measured again
-# (group 202) the first process waits until it is alone.
+# (groups 202 and 229) the first process waits until it is alone.
 #
 # It passes only when every process says ALL PASS and every group that was left to the second one did run there.
 set -u
