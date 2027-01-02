@@ -62,6 +62,16 @@ namespace prayatest
             auto how = [&] (int block, int size, int deal, double fs) { auto p = make(); set (*p, "size", (float) size); set (*p, "deal", (float) deal); return run (*p, (int) (fs * 2.5), busy (fs), block, {}, true, fs); };
             const double a = apart (how (64, 1, 1, 48000), how (480, 1, 1, 48000)), b = apart (how (37, 0, 0, 48000), how (512, 0, 0, 48000)), c = apart (how (64, 0, 1, 96000), how (400, 0, 1, 96000));
             check (a < 1.0e-9 && b < 1.0e-9 && c < 1.0e-9, "Praya: in sixty notes of every kind the host's block size changes nothing: 64 and 480 samples, a studio orchestra (to " + one (db (a)) + " dBFS); 37 and 512, a chamber orchestra, everyone at once (" + one (db (b)) + "); at 96 kHz (" + one (db (c)) + ")");
+            // at 96 and 192 kHz it is worked out at 48: every second or fourth sample is that one, 24 of them later, and what lies between has nothing of its own up where nobody plays
+            juce::StringArray rates; bool same = true; double over = -300.0;
+            for (int times : { 2, 4 })
+            {
+                const int late = orch::Raise::reach / 2; auto tune = [&] (int k) { return std::vector<Event> { on (0, 48), on (0, 67), on (0, 76), on (20000 * k, 79), off (21000 * k, 76) }; }; auto of = [&] (int k) { auto p = make(); set (*p, "dyn", 90); return run (*p, 72000 * k, tune (k), 480, {}, true, 48000.0 * k); };
+                const auto plain1 = of (1), fast = of (times); double off1 = 0.0; for (int i = 0; i + late < 72000; ++i) off1 = std::max (off1, std::abs (fast[0][(size_t) ((i + late) * times)] - plain1[0][(size_t) i])); same = same && off1 < 1.0e-12;
+                double most = 1.0e-12, above = 1.0e-12; for (double f = 200.0; f < 24000.0 * times; f += f < 2000.0 ? 21.0 : 137.0) { const double c = std::abs (quintiletest::component (fast[0], f / times, 20000 * times, 32768)); (f < 20000.0 ? most : above) = std::max (f < 20000.0 ? most : above, f >= 20000.0 && f < 28500.0 ? 0.0 : c); } over = std::max (over, db (above / most));
+                rates.add (juce::String (48 * times) + " kHz, to " + one (db (off1)) + " dBFS");
+            }
+            check (same && over < -100.0, "Praya: at a higher rate it is the same orchestra, sample for sample, half a millisecond later (" + rates.joinIntoString ("; ") + "), and nothing over 28 kHz (" + one (over) + " dB)");
             auto with = [&] (double nudge) { auto p = make(); set (*p, "size", 0); it (*p).nudgePitch (nudge); return run (*p, 24000, { on (0, 60), on (0, 67), on (9000, 64), off (9400, 60) }); };
             const auto x = with (0.0), y = with (1.0e-9), z = with (2.0e-9); double d1 = 0.0, d2 = 0.0; for (size_t i = 0; i < x[0].size(); ++i) { d1 += std::abs (y[0][i] - x[0][i]); d2 += std::abs (z[0][i] - x[0][i]); }
             check (d1 > 0.0 && std::abs (d2 / d1 - 2.0) < 0.05, "Praya: 64-bit throughout, the seats and the room too: a billionth of a cent comes through, and twice it twice as much (" + juce::String (d1 > 0.0 ? d2 / d1 : 0.0, 4) + ")");

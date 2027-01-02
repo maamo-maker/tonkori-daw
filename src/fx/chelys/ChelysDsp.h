@@ -259,7 +259,7 @@ namespace tonkori::chelys
             // (not the tables: a string that starts from silence starts from an empty one)
             active = bowing = open = hasPeriod = trillUp = inHop = false; note = -1; target = from = pitch = 60.0; glide = 1.0; glideTime = 0.02; glideShape = 0.0;
             phase = hz = hzFrom = hzTo = loudness = age = sinceNote = 0.0; u = 1.0; stroke = {}; now = tableNow = 0; vibratoTake = nullptr; vibratoAt = vibratoDepth = cents = 0.0;
-            dipAge = 9.0; dipWidth = 0.04; dipDepth = offAtFirst = offAfter = sliding = bendBy = tremoloAt = trillAt = wolf = drift = burst = accent = noteGain = gainBy = 0.0;
+            dipAge = 9.0; dipWidth = 0.04; dipDepth = offAtFirst = offAfter = sliding = bendBy = tremoloAt = trillAt = wolf = drift = burst = accent = noteGain = gainBy = anew = strokeBend = strokeOff = 0.0; side = 1.0; shade.fill (0.0); shadeTo.fill (0.0);
             tremoloLength = 0.08; tremoloWeight = tremoloNow = 1.0; offAfterSeconds = -1.0; burstTime = 0.05; strokeAge = 9.0; shortRing = 0.7; articulation = legato;
             for (auto& j : noiseNow) j.fill (0.0);
             for (auto& j : noiseTo) j.fill (0.0);
@@ -338,7 +338,8 @@ namespace tonkori::chelys
         std::array<std::array<double, Period::longest + 4>, 2> table {}; std::array<int, 2> tableSize { 2048, 2048 }; int tableNow = 0; bool hasPeriod = false;
         const Take* vibratoTake = nullptr; double vibratoAt = 0.0, dipAge = 9.0, dipWidth = 0.04, dipDepth = 0.0, offAtFirst = 0.0, offAfter = 0.0, sliding = 0.0;
         double tremoloAt = 0.0, tremoloLength = 0.08, tremoloWeight = 1.0, tremoloNow = 1.0, trillAt = 0.0, wolf = 0.0, drift = 0.0, burst = 0.0, burstTime = 0.05, noteGain = 0.0, strokeAge = 9.0;
-        bool trillUp = false;
+        bool trillUp = false; double side = 1.0, anew = 0.0;            // which way the bow pulls the string; and where in its period the string starts again, if the bow turns in this hop
+        double strokeBend = 0.0, strokeOff = 0.0; std::array<double, bands> shade {}, shadeTo {};      // a tremolo's stroke: how far off it begins, how far off it stays, and its own colour
         // the hop being written
         bool inHop = false; double hzFrom = 0.0, hzTo = 0.0;
         std::array<std::array<double, layers>, 2> noiseNow {}, noiseTo {}; std::array<double, 2> accentNow {}, accentTo {};
@@ -465,7 +466,8 @@ namespace tonkori::chelys
         if (! stroke[0].on && ! stroke[1].on) { active = false; note = -1; loudness = 0.0; for (auto& j : noiseNow) j.fill (0.0); accentNow.fill (0.0); return; }
         if (strokesSum > 1.0e-9) strokeCents /= std::max (strokesSum, 0.25);
         pitch = at;
-        const double sounds = pitch + (cents + off + drift + strokeCents * 0.55 * set[human]) * 0.01 + bendBy;
+        const double turned = articulation == tremolo && bowing ? strokeBend * std::exp (-tremoloAt / 0.024) + strokeOff : 0.0;
+        const double sounds = pitch + (cents + off + drift + turned + strokeCents * 0.55 * set[human]) * 0.01 + bendBy;
         hzTo = noteHz (sounds) * std::exp2 (set[tuning] / 1200.0); hzFrom = hz > 0.0 ? hz : hzTo;
 
         // ---- how loud: the accent, the swell into the note, the dip where the bow turns, the tremolo's own strokes
@@ -475,13 +477,21 @@ namespace tonkori::chelys
                   + (bowing && articulation != tremolo ? 2.7 * set[phrasing] * (1.0 - 1.7 * ease (strokeAge / 0.50)) : 0.0), noiseBy = 0.0;
         if (dipAge < 9.0) { dipAge += dt; const double x = (dipAge - dipWidth * 0.7) / dipWidth; db += dipDepth * std::exp (-x * x * 1.6); if (dipAge > dipWidth * 4.0) dipAge = 9.0; }
         if (sliding > 0.0) { db -= 2.5 * std::sin (acoustics::pi * glide); if (glide >= 1.0) sliding = 0.0; }
+        anew = 0.0;
         if (articulation == tremolo && bowing)
         {
             tremoloAt += dt;
-            if (tremoloAt >= tremoloLength) { tremoloAt -= tremoloLength; tremoloLength = (1.0 / set[tremoloSpeed]) * (1.0 + chance->normal() * 0.07); tremoloWeight = toGain (chance->normal() * 1.3); }
-            const double x = tremoloAt / tremoloLength, e = ease (x / 0.30) * mix (1.0, 0.62, ease ((x - 0.35) / 0.65));
-            tremoloNow += ((0.16 + 0.84 * e) * tremoloWeight - tremoloNow) * (1.0 - std::exp (-dt / 0.003));
-            db += 20.0 * std::log10 (std::max (0.05, tremoloNow)) + 1.5; noiseBy = 4.0 * (1.0 - e) + 1.5;
+            // at each turn of the bow the string is pulled the other way, and its corner sets out again when it will, not where it was:
+            // so no stroke goes on where the last one ended, and a trembling section is a rustle and not a chord with its loudness shaken
+            if (tremoloAt >= tremoloLength)
+            {
+                side = -side; anew = chance->unit(); tremoloAt -= tremoloLength; tremoloLength = (1.0 / set[tremoloSpeed]) * clamp (1.0 + chance->normal() * 0.13, 0.6, 1.5); tremoloWeight = toGain (chance->normal() * 1.5);
+                strokeBend = chance->normal() * 24.0 * set[human]; strokeOff = chance->normal() * 5.0 * set[human]; for (double& s : shadeTo) s = chance->normal() * 3.2 * set[human];
+            }
+            const double x = tremoloAt / tremoloLength, e = ease (x / 0.30) * mix (1.0, 0.45, ease ((x - 0.35) / 0.65));
+            for (size_t b = 0; b < (size_t) bands; ++b) { shade[b] += (shadeTo[b] - shade[b]) * (1.0 - std::exp (-dt / 0.008)); bandGain[b] *= toGain (shade[b]); }
+            tremoloNow += ((0.10 + 0.90 * e) * tremoloWeight - tremoloNow) * (1.0 - std::exp (-dt / 0.003));
+            db += 20.0 * std::log10 (std::max (0.05, tremoloNow)) + 1.5; noiseBy = 4.0 * (1.0 - e) + 4.0;
         }
 
         // ---- the harmonics at the bridge, for this pitch and this loudness, with the bow where it is
@@ -512,7 +522,7 @@ namespace tonkori::chelys
             const int b = shared->bandOf[k]; const double w = shared->bandPart[k];
             double a = toGain (d) * (b + 1 < bands ? bandGain[(size_t) b] * (1.0 - w) + bandGain[(size_t) b + 1] * w : bandGain[(size_t) b]);
             if (f > 15000.0) a *= clamp ((17500.0 - f) / 2500.0, 0.0, 1.0);
-            amplitude[(size_t) k] = a; power += a * a;
+            amplitude[(size_t) k] = a * side; power += a * a;
         }
         loudness = std::sqrt (power);
         const size_t next = (size_t) (tableNow ^ 1); tableSize[next] = Period::sizeFor (count); shared->period.make (amplitude.data(), count, tableSize[next], table[next].data());
@@ -542,7 +552,8 @@ namespace tonkori::chelys
         {
             const double a = (at + i + 1) * step, on = (hzFrom + (hzTo - hzFrom) * a) * perSample;
             phase += on; if (phase >= 1.0) phase -= 1.0;
-            bridge[i] += Period::at (t0, phase * n0) * (1.0 - a) + Period::at (t1, phase * n1) * a; turns[i] = on;
+            double there = phase + anew; if (there >= 1.0) there -= 1.0;
+            bridge[i] += Period::at (t0, phase * n0) * (1.0 - a) + Period::at (t1, there * n1) * a; turns[i] = on;
         }
         for (size_t j = 0; j < 2; ++j)
         {
@@ -560,7 +571,7 @@ namespace tonkori::chelys
     inline void String::endHop() noexcept
     {
         if (! inHop) return;
-        inHop = false; noiseNow = noiseTo; accentNow = accentTo; hz = hzTo; tableNow ^= 1;
+        inHop = false; noiseNow = noiseTo; accentNow = accentTo; hz = hzTo; tableNow ^= 1; phase += anew; if (phase >= 1.0) phase -= 1.0; anew = 0.0;
         if (offAfterSeconds >= 0.0 && bowing && sinceNote > offAfterSeconds) { release (shortRing); offAfterSeconds = -1.0; }
     }
 
@@ -570,10 +581,11 @@ namespace tonkori::chelys
         const double a = (double) at / shared->hop; const size_t was = (size_t) tableNow, next = was ^ 1;
         // the period as it sounds here, part of the one and part of the other, is where the next hop starts from
         auto& t0 = table[was]; auto& t1 = table[next]; const int size = tableSize[next]; const double scale = (double) tableSize[was] / size;
-        if (tableSize[was] == size) for (int i = 0; i < size + 3; ++i) t1[(size_t) i] = t0[(size_t) i] * (1.0 - a) + t1[(size_t) i] * a;
+        if (tableSize[was] == size && anew == 0.0) for (int i = 0; i < size + 3; ++i) t1[(size_t) i] = t0[(size_t) i] * (1.0 - a) + t1[(size_t) i] * a;
         else
         {
-            for (int i = 0; i < size; ++i) t1[(size_t) i + 1] = Period::at (t0.data(), i * scale) * (1.0 - a) + t1[(size_t) i + 1] * a;
+            // (the bow turns in this hop: the next starts from where the string starts again, so what it was is taken there)
+            for (int i = 0; i < size; ++i) { double there = i - anew * size; if (there < 0.0) there += size; t1[(size_t) i + 1] = Period::at (t0.data(), there * scale) * (1.0 - a) + t1[(size_t) i + 1] * a; }
             t1[0] = t1[(size_t) size]; t1[(size_t) size + 1] = t1[1]; t1[(size_t) size + 2] = t1[2];
         }
         for (size_t j = 0; j < 2; ++j) { for (size_t k = 0; k < (size_t) layers; ++k) noiseTo[j][k] = mix (noiseNow[j][k], noiseTo[j][k], a); accentTo[j] = mix (accentNow[j], accentTo[j], a); }

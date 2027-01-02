@@ -126,8 +126,8 @@ namespace tonkori::fx
             const std::lock_guard<std::mutex> hold (serving);
             for (auto** b : { &now, &next, &leaving }) { delete *b; *b = nullptr; }
             delete incoming.exchange (nullptr); delete outgoing.exchange (nullptr);
-            rateNow = rate; longest = juce::jlimit (16, 512, maxBlock); hop = orch::Orchestra::hopFor (rate);
-            for (auto* v : { &l, &r, &roomL, &roomR, &wideL, &wideR }) v->assign ((size_t) longest, 0.0);
+            times = orch::Raise::timesFor (rate); rate /= times; raise.prepare (times); rateNow = rate; longest = juce::jlimit (16, 512, maxBlock); hop = orch::Orchestra::hopFor (rate);
+            for (auto* v : { &l, &r, &roomL, &roomR, &wideL, &wideR, &mixL, &mixR }) v->assign ((size_t) longest, 0.0);
             double most = 0.0; for (auto& room : ch::rooms) most = std::max (most, room.seconds);
             players.prepare (rate, longest); hall.prepare (hop, (int) (most * rate) + hop); hall.set (nullptr); prepared = true;
             // everybody is there when this returns: a session that is opened plays, and an export is whole
@@ -142,7 +142,7 @@ namespace tonkori::fx
         played = 0; shapeNow = 1.0; wheel = pressed = 0.0; driven = false; keyWay = -1; waySeen = live[pWay]->load(); touchQueue.reset();
         hand[handDyn].seen = live[pDyn]->load(); hand[handExpr].seen = live[pExpr]->load(); hand[handVib].seen = live[pVib]->load();
         controls(); players.rest(); while (next != nullptr && ! settle()) { players.rest(); wet = 0.0; }
-        controls(); players.rest(); hall.clear(); hall.levelsAtOnce();
+        controls(); players.rest(); hall.clear(); hall.levelsAtOnce(); raise.rest(); between = 0;
         const bool inRoom = now != nullptr && now->room != nullptr && live[pReverb]->load() > 0.5f; wet = inRoom ? 1.0 : 0.0; dry = 1.0 - wet; show();
     }
 
@@ -217,7 +217,7 @@ namespace tonkori::fx
         players.everyString ([&] (ch::Ensemble& e, const orch::Section& s)
         {
             const auto& own = natural[s.instrument];
-            e.set (ch::dynamics, dynamics); e.set (ch::touch, touch); e.set (ch::expression, expression); e.set (ch::vibrato, vibrato * own.vibrato); e.set (ch::vibratoSpeed, own.speed); e.set (ch::vibratoDelay, own.delay);
+            e.set (ch::dynamics, dynamics); e.set (ch::touch, touch); e.set (ch::expression, expression); e.set (ch::vibrato, vibrato * own.vibrato * 0.75); e.set (ch::vibratoSpeed, own.speed); e.set (ch::vibratoDelay, own.delay);
             e.set (ch::phrasing, phrase); e.set (ch::attackSpeed, attack); e.set (ch::tightness, tight); e.set (ch::looseness, loose); e.set (ch::stageWidth, 0.5); e.set (ch::tone, juce::jlimit (-1.3, 1.3, own.tone - 0.08 + tone)); e.set (ch::human, human);
             e.set (ch::tuning, tune); e.set (ch::transpose, transpose); e.set (ch::bend, wheel); e.set (ch::bendRange, range); e.set (ch::velocityCurve, curve); e.set (ch::sympathy, 0.0); e.set (ch::slides, 0.25);
         });
@@ -293,24 +293,35 @@ namespace tonkori::fx
 
         double* out[2] { io.getWritePointer (0), channels > 1 ? io.getWritePointer (1) : nullptr };
         const double step = 1.0 / (0.012 * rateNow); auto near = [step] (double x, double to) { return to > x ? std::min (to, x + step) : std::max (to, x - step); };
+        // the next of the players' samples, `most` of them or fewer, in the room: how many
+        auto make = [&] (int most)
+        {
+            // (what moves of itself, a swell or a fortepiano, moves every two milliseconds and a half, whatever the host's blocks are)
+            const int grid = hop - (int) (played % hop), m = juce::jmin (most, longest, grid); if (played % hop == 0 && (way() == orch::swell || way() == orch::fortepiano)) { shapeNow = players.shape (way(), (double) live[pSwell]->load()); controls(); }
+            for (auto* v : { &l, &r, &roomL, &roomR }) std::fill (v->begin(), v->begin() + m, 0.0);
+            players.render (l.data(), r.data(), m); played += m;
+            const bool comes = next != nullptr && now != nullptr, room = now != nullptr && now->room != nullptr, reverb = live[pReverb]->load() > 0.5f;
+            const double wetTo = room && reverb && ! (comes && next->room != now->room) ? 1.0 : 0.0, dryTo = room && reverb ? 0.0 : 1.0;
+            if (wet > 0.0 || wetTo > 0.0) hall.run (l.data(), r.data(), roomL.data(), roomR.data(), m); else if (hall.heardAnything()) hall.clear();
+            for (int i = 0; i < m; ++i)
+            {
+                wet = near (wet, wetTo); dry = near (dry, dryTo);
+                const double a = l[(size_t) i] * dry * 0.7 + roomL[(size_t) i] * wet, b = r[(size_t) i] * dry * 0.7 + roomR[(size_t) i] * wet;
+                mixL[(size_t) i] = a; mixR[(size_t) i] = b;
+            }
+            return m;
+        };
+        auto give = [&] (int at, double a, double b) { if (out[1] != nullptr) { out[0][at] = a; out[1][at] = b; } else out[0][at] = 0.5 * (a + b); };
         auto span = [&] (int from, int to)
         {
             while (from < to)
             {
-                // (what moves of itself, a swell or a fortepiano, moves every two milliseconds and a half, whatever the host's blocks are)
-                const int grid = hop - (int) (played % hop), m = juce::jmin (to - from, longest, grid); if (played % hop == 0 && (way() == orch::swell || way() == orch::fortepiano)) { shapeNow = players.shape (way(), (double) live[pSwell]->load()); controls(); }
-                for (auto* v : { &l, &r, &roomL, &roomR }) std::fill (v->begin(), v->begin() + m, 0.0);
-                players.render (l.data(), r.data(), m); played += m;
-                const bool comes = next != nullptr && now != nullptr, room = now != nullptr && now->room != nullptr, reverb = live[pReverb]->load() > 0.5f;
-                const double wetTo = room && reverb && ! (comes && next->room != now->room) ? 1.0 : 0.0, dryTo = room && reverb ? 0.0 : 1.0;
-                if (wet > 0.0 || wetTo > 0.0) hall.run (l.data(), r.data(), roomL.data(), roomR.data(), m); else if (hall.heardAnything()) hall.clear();
-                for (int i = 0; i < m; ++i)
-                {
-                    wet = near (wet, wetTo); dry = near (dry, dryTo);
-                    const double a = l[(size_t) i] * dry * 0.7 + roomL[(size_t) i] * wet, b = r[(size_t) i] * dry * 0.7 + roomR[(size_t) i] * wet;
-                    if (out[1] != nullptr) { out[0][from + i] = a; out[1][from + i] = b; } else out[0][from + i] = 0.5 * (a + b);
-                }
-                from += m;
+                if (times == 1) { const int m = make (to - from); for (int i = 0; i < m; ++i) give (from + i, mixL[(size_t) i], mixR[(size_t) i]); from += m; continue; }
+                // at a host's higher rate: the samples between two of the players' are drawn through them
+                double a, b; for (; between != 0 && from < to; ++from) { raise.read (between, a, b); give (from, a, b); between = (between + 1) % times; }
+                if (from >= to) break;
+                const int m = make ((to - from + times - 1) / times);
+                for (int i = 0; i < m; ++i) { raise.push (mixL[(size_t) i], mixR[(size_t) i]); do { raise.read (between, a, b); give (from++, a, b); between = (between + 1) % times; } while (between != 0 && from < to); }
             }
         };
         int at = 0;

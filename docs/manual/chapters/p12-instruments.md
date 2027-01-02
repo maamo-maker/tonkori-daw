@@ -1,6 +1,6 @@
 # Instruments
 
-Ten instruments and one that plays them. Each is a physical idea made to sound. All but Mesonych, Chelys, Donax and Charonia are Miniatures too: the [same face](#fx-miniatures--what-they-share), the same lid, the same serial. Those four have windows of their own.
+Eleven instruments and one that plays them. Each is a physical idea made to sound. All but Mesonych, Chelys, Donax, Charonia and Praya are Miniatures too: the [same face](#fx-miniatures--what-they-share), the same lid, the same serial. Those five have windows of their own.
 
 Put one on a track with {{Track > New Instrument Track...}}, or from the **+** of a MIDI track's insert slots. An instrument you pick takes the place of the one that is there. Effects go after it, and Ephemeris goes before it.
 
@@ -16,6 +16,7 @@ Put one on a track with {{Track > New Instrument Track...}}, or from the **+** o
 | Chelys | The strings: violin, viola, cello and contrabass, one player or up to ten |
 | Donax | The woodwinds, from piccolo to contrabassoon: a soloist, up to four in line, or a player for each note of a chord |
 | Charonia | The brass, from piccolo trumpet to contrabass tuba, with mutes |
+| Praya | An orchestra on one keyboard: strings, woodwinds and brass in thirteen sections |
 | Ephemeris | Planets that play an instrument |
 
 ## Quintile
@@ -584,6 +585,112 @@ mpe | MPE | For a keyboard whose every finger bends on its own
 The recordings are TinySOL's (Creative Commons Attribution 4.0), with the short notes and the mutes of a library given to everyone (CC0). Whose they are is in {{Help > Licences...}}.
 
 <div data-fxpresets="inst.charonia"></div>
+
+## Praya
+
+<div data-fx="inst.praya"></div>
+
+An orchestra on one keyboard: thirteen sections, from the first violins to the tuba, each in its seat. *Praya* is a siphonophore of the deep sea, longer than a whale: a colony in which each body does one thing, and together they swim as one.
+
+**How it works.** The players are [Chelys](#fx-instruments--chelys)', [Donax](#fx-instruments--donax)' and [Charonia](#fx-instruments--charonia)'s. Praya seats them, deals your keys out among them, and lets each come in when he does. It has no recordings of its own: when you have fetched the full violin, trumpet or any other in those three, Praya plays it too. The words at the top right say what it plays.
+
+**How many.** **Chamber** is 17 players, **Studio** 31 and **Symphony** 45. More players are a thicker sound and not a louder one, and they cost more of the Mac.
+
+**Who plays what.** The list beside them has two ways:
+
+- **Divided, top to bottom:** a chord is dealt out. The strings share its notes, and so do the woodwinds and the brass: violins and flutes on the top, cellos, bassoons and trombones at the bottom, and the basses and the tuba an octave under. Play chords of three to seven notes.
+- **All play what they reach:** every key goes to everyone who has it. Play one line, or two.
+
+Keys that overlap are slurred: whoever had the note you let go of takes the new one. The pedal holds.
+
+**The stage** shows who is there and who is playing, and lights the keys they have. Click a section to send it out or call it back. Its name in the row below does the same, and a section that is out costs nothing.
+
+**Ten ways to play.** Legato, Long, Marcato, Hushed, Tremolo, Trill, Staccato, Pizzicato, Fortepiano and Swell, by their buttons, the keys from C0 to A0, controller 32 or a program change. Each family does what it can: in Pizzicato the winds play short, in Tremolo the woodwinds flutter and the brass holds.
+
+### Controls
+
+```fx inst.praya
+art | The ten ways to play | The row under the keyboard
+dyn | Dynamics | How loud, from ppp to fff. The wheel (controller 1) or a breath controller (2) moves it
+expr | Expression | The level alone, without a change of colour
+vib | Vibrato | How wide it is, next to how these instruments are usually played
+dynFrom | The list under Play | What sets the dynamics: your touch until the wheel moves, the wheel or the breath, or your touch
+deal | The list beside the sizes | Who plays what: a chord dealt out, or everyone on every key
+size | Chamber, Studio, Symphony | How many players
+loose | Loose | How far apart they come in
+phrase | Phrase | How much a note swells as it begins, and eases
+attack | Attack | How fast a note speaks
+tight | Tight | How much of a short note's beginning is passed over, to be on time
+swell | Swell | How long a Swell takes from soft to loud
+human | Human | How much a note varies from the last
+width | Width | How wide they sit
+depth | Depth | How much further off the winds and the brass are
+tone | Tone | Darker, or brighter, all of them
+reverb | Reverb | The room, on or off
+room | The list beside Reverb | Which room. They are [Chelys' four](#fx-instruments--the-room)
+close | Near | The pair a metre away
+tree | Tree | The pair over the conductor
+wide | Wide | The pair far to each side
+far | Far | The pair at the back of the room
+tune | Tuning | What A is, in hertz
+transp | Transpose | In semitones
+velCurve | Touch | Whether a light touch is already loud, or only a heavy one
+bendRange | Bend | How far the pitch wheel goes
+keys | Switches | Whether the keys from C0 to A0 choose the way it is played
+s1.on | Violins I | This section, there or sent out
+s1.lvl | Violins I, Level | Louder or softer than its place in the orchestra
+s1.oct | Violins I, the list under it | An octave under what you play, at pitch, or an octave over
+s2.on | Violins II | This section, there or sent out
+s2.lvl | Violins II, Level | Louder or softer than its place in the orchestra
+s2.oct | Violins II, the list under it | An octave under what you play, at pitch, or an octave over
+s3.on | Violas | This section, there or sent out
+s3.lvl | Violas, Level | Louder or softer than its place in the orchestra
+s3.oct | Violas, the list under it | An octave under what you play, at pitch, or an octave over
+s4.on | Cellos | This section, there or sent out
+s4.lvl | Cellos, Level | Louder or softer than its place in the orchestra
+s4.oct | Cellos, the list under it | An octave under what you play, at pitch, or an octave over
+s5.on | Basses | This section, there or sent out
+s5.lvl | Basses, Level | Louder or softer than its place in the orchestra
+s5.oct | Basses, the list under it | An octave under what you play, at pitch, or an octave over
+s6.on | Flutes | This section, there or sent out
+s6.lvl | Flutes, Level | Louder or softer than its place in the orchestra
+s6.oct | Flutes, the list under it | An octave under what you play, at pitch, or an octave over
+s7.on | Oboes | This section, there or sent out
+s7.lvl | Oboes, Level | Louder or softer than its place in the orchestra
+s7.oct | Oboes, the list under it | An octave under what you play, at pitch, or an octave over
+s8.on | Clarinets | This section, there or sent out
+s8.lvl | Clarinets, Level | Louder or softer than its place in the orchestra
+s8.oct | Clarinets, the list under it | An octave under what you play, at pitch, or an octave over
+s9.on | Bassoons | This section, there or sent out
+s9.lvl | Bassoons, Level | Louder or softer than its place in the orchestra
+s9.oct | Bassoons, the list under it | An octave under what you play, at pitch, or an octave over
+s10.on | Trumpets | This section, there or sent out
+s10.lvl | Trumpets, Level | Louder or softer than its place in the orchestra
+s10.oct | Trumpets, the list under it | An octave under what you play, at pitch, or an octave over
+s11.on | Horns | This section, there or sent out
+s11.lvl | Horns, Level | Louder or softer than its place in the orchestra
+s11.oct | Horns, the list under it | An octave under what you play, at pitch, or an octave over
+s12.on | Trombones | This section, there or sent out
+s12.lvl | Trombones, Level | Louder or softer than its place in the orchestra
+s12.oct | Trombones, the list under it | An octave under what you play, at pitch, or an octave over
+s13.on | Tuba | This section, there or sent out
+s13.lvl | Tuba, Level | Louder or softer than its place in the orchestra
+s13.oct | Tuba, the list under it | An octave under what you play, at pitch, or an octave over
+```
+
+### How to use it
+
+- **To sketch:** *Everyone*, chords in both hands, and the wheel. It opens from a whisper to the full brass.
+- **Strings under a song:** *Strings Only* or *Serenade for Few*, with the wheel low.
+- **A tune in octaves:** **All play what they reach**, and the octave of a section in the list under its level. Preset *Octaves for the Big Tune*.
+- **Into a cut:** the Swell, set to the time there is until it. Preset *Something Is Coming*.
+- **On the grid:** Staccato or Pizzicato, **Tight** at 100 and **Loose** at 20 or less.
+- **To write it out properly:** put Chelys, Donax and Charonia on tracks of their own, in the same room. A player's own line is better in an instrument of his own.
+- Nobody is exactly on the beat, as in any orchestra. It has no latency, and a symphony orchestra is heavy: make the buffer larger, or freeze the track.
+
+There are no drums in it yet. Whose the recordings are is in {{Help > Licences...}}.
+
+<div data-fxpresets="inst.praya"></div>
 
 ## Ephemeris
 

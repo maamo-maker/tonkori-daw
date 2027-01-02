@@ -173,6 +173,8 @@ namespace everyplugintest
         if (i.id == "inst.chelys" && (id == "keys" || id == "bendRange" || id == "mpe" || id == "chord")) return true;
         // Donax and Charonia: the same three (DonaxTests.inc plays them)
         if ((i.id == "inst.donax" || i.id == "inst.charonia") && (id == "keys" || id == "bendRange" || id == "mpe")) return true;
+        // Praya: what the keys under the orchestra do, and the pitch wheel's range (PrayaTests.inc plays them)
+        if (i.id == "inst.praya" && (id == "keys" || id == "bendRange")) return true;
         if (i.id == "eq.match") return id != "in" && id != "inOn" && id != "out" && id != "outOn";               // nothing to match before a reference is heard: M31Tests.inc hears one
         // times of a needle, a peak's fall and a window's length, and how often a needle is drawn again: seen over seconds, in a picture that moves anyway (read in the code, 30 Dec); a layer of speakers there are none of here
         return (i.id == "meter.modulometer" && (id == "release" || id == "accel" || id == "integ" || id == "ref" || id == "fps")) || (i.id == "meter.level" && (id == "peakRel" || id == "hold")) || (i.id == "meter.wordlength" && id == "window")

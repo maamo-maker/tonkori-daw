@@ -12,7 +12,7 @@ On its first launch the app scans every AU and VST3 on the Mac. Each plug-in is 
 - When several versions are installed, only the newest is shown.
 - Mono and stereo pairs of the same plug-in become one entry.
 
-**Categories** are plain: EQ, Dynamics, Reverb, Delay & Echo, Modulation, Saturation & Colour, Filter, Pitch & Tuning, Stereo & Space, Channel Strip & Console, Amp & Pedal, Restoration, Mastering, Metering & Analysis, Creative & Multi-FX, Utility. Instruments are Synth, Sampler, Drums & Beats, Piano & Keys, Guitar & Strings, Winds & Brass.
+**Categories** are plain: EQ, Dynamics, Reverb, Delay & Echo, Modulation, Saturation & Colour, Filter, Pitch & Tuning, Stereo & Space, Channel Strip & Console, Amp & Pedal, Restoration, Mastering, Metering & Analysis, Creative & Multi-FX, Utility. Instruments are Synth, Sampler, Drums & Beats, Piano & Keys, Guitar & Strings, Winds & Brass, Orchestra.
 
 Right-click any plug-in to change its category, mark it a favourite or hide it.
 

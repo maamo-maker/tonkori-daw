@@ -57,7 +57,8 @@ namespace tonkori::fx
         struct Box { std::array<std::shared_ptr<const chelys::Sounds>, orchestra::numStrings> bowed; std::array<std::shared_ptr<const winds::Sounds>, orchestra::numWinds> blown; std::shared_ptr<const chelys::HallTaps> room; };
 
         std::array<std::atomic<float>*, (size_t) numParams> live {};
-        double rateNow = 48000.0; int longest = 512, hop = 128; bool prepared = false;
+        double rateNow = 48000.0; int longest = 512, hop = 128; bool prepared = false;       // (the rate the players work at: never over 50 kHz)
+        int times = 1, between = 0; orchestra::Raise raise; std::vector<double> mixL, mixR;      // how much faster the host goes, and which of the samples between two of theirs is next
         orchestra::Orchestra players; chelys::Hall hall; std::vector<double> l, r, roomL, roomR, wideL, wideR;
 
         Box* now = nullptr, * next = nullptr, * leaving = nullptr; std::atomic<Box*> incoming { nullptr }, outgoing { nullptr };

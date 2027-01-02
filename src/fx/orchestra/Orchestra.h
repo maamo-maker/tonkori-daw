@@ -301,4 +301,42 @@ namespace tonkori::orchestra
             for (int p = g.numParts; p < mostParts; ++p) g.parts[(size_t) p].key = -1;
         }
     }
+
+    //==============================================================================
+    /** From the rate the orchestra is worked out at to the host's, twice or four times that: nobody in it sounds above 20 kHz, so at 96
+        kHz half of the sums would be spent on nothing. Each sample that goes in comes out 24 later as it was, and those between are
+        drawn through 48 of them (everything that is not of the sound itself is 120 dB under it). */
+    class Raise
+    {
+    public:
+        static constexpr int reach = 48, mostTimes = 4;
+        static int timesFor (double rate) noexcept { return rate > 170000.0 ? 4 : (rate > 80000.0 ? 2 : 1); }
+
+        void prepare (int howMany)
+        {
+            times = howMany; auto bessel = [] (double x) { double sum = 1.0, term = 1.0; for (int k = 1; k < 60; ++k) { term *= (x / (2.0 * k)) * (x / (2.0 * k)); sum += term; } return sum; };
+            constexpr double beta = 12.3;
+            for (int p = 0; p < times; ++p)
+            {
+                double all = 0.0;
+                for (int k = 0; k < reach; ++k)
+                {
+                    const double at = k - reach / 2 + (double) p / times, edge = at / (reach / 2.0), window = std::abs (edge) < 1.0 ? bessel (beta * std::sqrt (1.0 - edge * edge)) / bessel (beta) : 0.0;
+                    weight[(size_t) p][(size_t) k] = (at == 0.0 ? 1.0 : std::sin (acoustics::pi * at) / (acoustics::pi * at)) * window; all += weight[(size_t) p][(size_t) k];
+                }
+                for (double& w : weight[(size_t) p]) w /= all;
+            }
+            if (times > 0) { weight[0].fill (0.0); weight[0][(size_t) reach / 2] = 1.0; }
+            rest();
+        }
+        void rest() noexcept { left.fill (0.0); right.fill (0.0); at = 0; }
+        void push (double l, double r) noexcept { at = at == 0 ? reach - 1 : at - 1; left[(size_t) at] = left[(size_t) (at + reach)] = l; right[(size_t) at] = right[(size_t) (at + reach)] = r; }
+        void read (int phase, double& l, double& r) const noexcept
+        {
+            if (phase == 0) { l = left[(size_t) (at + reach / 2)]; r = right[(size_t) (at + reach / 2)]; return; }
+            const auto& w = weight[(size_t) phase]; double a = 0.0, b = 0.0; for (int k = 0; k < reach; ++k) { a += w[(size_t) k] * left[(size_t) (at + k)]; b += w[(size_t) k] * right[(size_t) (at + k)]; } l = a; r = b;
+        }
+    private:
+        int times = 1, at = 0; std::array<std::array<double, reach>, mostTimes> weight {}; std::array<double, reach * 2> left {}, right {};
+    };
 }
