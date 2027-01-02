@@ -24,6 +24,7 @@ Put one on a track with **Track > New Instrument Track...**, or from the **+** o
 
 - **Basses and bassoons.** The plug-in library put any instrument with "bass" in its name under Guitar & Strings, so a bassoon went with the bass guitars.
 - Chelys' window and Donax' share their parts (`src/fx/PlayedPanel.h`). Chelys looks and plays as it did.
+- **The note editor could end the app when a clip was deleted.** Tonkori Notes reads a clip on a thread of its own while it looks for the notes, and that thread also ended the reader when it was done. A clip deleted at that very moment waited for a reader that was gone, and the program was ended. It happened twice in the Mac's self-tests (group 261: once on 31 December in the branch `stems-faster`, and once in this one's first run), so it is older than this branch. The reader is now made and ended on the message thread, and never by the job that reads with it (`src/notes/NotesPlugin.cpp`).
 
 ## Deferred
 
