@@ -49,6 +49,8 @@ namespace tonkori::ui
             { "The KU 100 head's measurements, TH K\xc3\xb6ln", "CC BY-SA 3.0", "the binaural monitor", "https://github.com/hoene/libmysofa (tests/FHK_HRIR_L2354.sofa)" },
             { "SOYUZ Microphones Open Technical Dataset", "CC BY 4.0", "Lapidary's curves", "https://github.com/Soyuzmicrophones/soyuz-microphones-open-data" },
             { "Weimar Jazz Database, The Jazzomat Research Project", "ODbL-1.0", "how often improvisers do what they do: Nomos' measured tongues (the derived tables are under the same licence)", "https://jazzomat.hfm-weimar.de" },
+            { "TinySOL, C.-E. Cella and others, Ircam", "CC BY 4.0", "notes of the violin, viola, cello and contrabass that Chelys is made from, of the flute, oboe, clarinet and bassoon that Donax is, and of the horn, trumpet, trombone and tuba that Charonia is, analysed and played anew", "https://doi.org/10.5281/zenodo.3685367" },
+            { "Karoryfer x bigcat cello, D. Smolken double bass, VSCO 2 Community Edition", "CC0 1.0", "Chelys' short and plucked notes, Donax' and Charonia's short ones, and how Charonia's mutes sound", "https://github.com/sfzinstruments" },
             { "pyaaf2", "MIT", "the AAF class model", "https://github.com/markreidvfx/pyaaf2" },
             { "Instrument Sans, Geist Mono, Bravura", "OFL-1.1", "the typefaces and the music font", "https://openfontlicense.org" } };
         return all;

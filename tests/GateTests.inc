@@ -142,7 +142,7 @@ namespace gatetest
 
         // ===== the switch: every path asked, none let out
         {
-            const std::vector<net::What> every { net::What::claude, net::What::speechModel, net::What::stemModel, net::What::llmModel, net::What::library, net::What::webPage, net::What::link, net::What::mixer };
+            const std::vector<net::What> every { net::What::claude, net::What::speechModel, net::What::stemModel, net::What::llmModel, net::What::library, net::What::webPage, net::What::link, net::What::mixer, net::What::sounds };
             int opened = 0, browsed = 0;
             net::StandIns si;
             si.open = [&opened] (const juce::URL&, const juce::URL::InputStreamOptions&) -> std::unique_ptr<juce::InputStream> { ++opened; return std::make_unique<juce::MemoryInputStream> ("hello", 5, true); };
@@ -162,8 +162,8 @@ namespace gatetest
                 why.addIfNotAlreadyThere (no);
             }
             auto c1 = net::counts();
-            check (came == 0 && opened == 0 && browsed == 0 && c1.asked - c0.asked == 8 && c1.letOut - c0.letOut == 0, "Unplugged: eight paths asked to go out, " + juce::String (c1.letOut - c0.letOut) + " let through");
-            bool said = why.size() == 8;
+            check (came == 0 && opened == 0 && browsed == 0 && c1.asked - c0.asked == 9 && c1.letOut - c0.letOut == 0, "Unplugged: nine paths asked to go out, " + juce::String (c1.letOut - c0.letOut) + " let through");
+            bool said = why.size() == 9;
             for (auto& w : why) said = said && w.contains ("Unplugged is on") && w.contains ("Settings > AI");
             check (said, "Unplugged: each says why it is off (" + why[0] + ")");
 
@@ -178,7 +178,7 @@ namespace gatetest
                 else if (auto in = net::open (w, juce::URL ("https://example.org"), juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress), no)) came += in->readEntireStreamAsString() == "hello" ? 1 : 0;
             }
             c1 = net::counts();
-            check (came == 8 && opened == 5 && browsed == 1 && c1.letOut - c0.letOut == 8, "Plugged in: each of the eight works as before");
+            check (came == 9 && opened == 6 && browsed == 1 && c1.letOut - c0.letOut == 9, "Plugged in: each of the nine works as before");
 
             // turned on in the middle: what is open ends there
             si.open = [] (const juce::URL&, const juce::URL::InputStreamOptions&) -> std::unique_ptr<juce::InputStream> { return std::make_unique<juce::MemoryInputStream> (bytes (100000), true); };
