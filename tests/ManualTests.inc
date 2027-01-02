@@ -1,5 +1,6 @@
 // Included by EngineSelfTest.cpp. Group 208: Help > User's Manual.
 // The owner, 23 Dec 2026: the user's manual in the Help menu. Written before the command and the packer.
+// The owner, 1 Jan 2027: the plug-ins' booklet beside it. Written before the command.
 
 #include "../src/help/UserManual.h"
 
@@ -14,6 +15,19 @@ namespace manualtest
             for (int at = page.indexOf (mark); at >= 0 && found.size() < 10; at = page.indexOf (at + 1, mark))
                 found.add (page.substring (at, at + 80));
         return found;
+    }
+
+    /** A PDF from its first line to its last: the end says where the table of its parts starts, and it starts there. */
+    inline bool isWholePdf (const juce::File& f)
+    {
+        juce::FileInputStream in (f);
+        if (! in.openedOk() || in.getTotalLength() < 1024) return false;
+        const auto read = [&] (juce::int64 at, int bytes) { juce::MemoryBlock m; in.setPosition (at); in.readIntoMemoryBlock (m, bytes);
+                                                            return juce::String::createStringFromData (m.getData(), (int) m.getSize()); };
+        if (! read (0, 5).startsWith ("%PDF-")) return false;
+        const auto tail = read (in.getTotalLength() - 64, 64);
+        const auto table = tail.fromLastOccurrenceOf ("startxref", false, false).trim().getLargeIntValue();
+        return tail.trimEnd().endsWith ("%%EOF") && table > 0 && table < in.getTotalLength() && read (table, 4) == "xref";
     }
 
     inline void tests (const juce::File& dir)
@@ -56,6 +70,22 @@ namespace manualtest
         inBundle.create(); beside.create(); bare.create();
         check (tonkori::help::manualFor (app) == inBundle && tonkori::help::manualFor (program) == beside && tonkori::help::manualFor (bare) == juce::File(),
                "User's Manual: found in the Mac app's Resources, or beside the program; nothing when it is not there");
+
+        // ---- the booklet of the plug-ins: a whole PDF, and found in the same two places
+        const auto booklet = juce::File (TONKORI_SOURCE_DIR).getChildFile ("docs/booklet").getChildFile (tonkori::help::bookletFileName);
+        check (isWholePdf (booklet), "Plug-ins Booklet: a whole PDF (" + booklet.getFileName() + ", " + juce::String ((double) booklet.getSize() / 1048576.0, 1) + " MB)");
+        const auto cut = place.getChildFile ("cut.pdf");
+        {
+            juce::MemoryBlock start;
+            if (juce::FileInputStream in { booklet }; in.openedOk()) in.readIntoMemoryBlock (start, 1 << 20);
+            cut.replaceWithData (start.getData(), start.getSize());
+        }
+        check (! isWholePdf (cut), "and the check sees one that was cut short");
+        check (tonkori::help::bookletFor (app) == juce::File() && tonkori::help::bookletFor (program) == juce::File(), "Plug-ins Booklet: nothing when it is not in the app");
+        const auto bookletIn = inBundle.getSiblingFile (tonkori::help::bookletFileName), bookletBeside = beside.getSiblingFile (tonkori::help::bookletFileName);
+        bookletIn.create(); bookletBeside.create();
+        check (tonkori::help::bookletFor (app) == bookletIn && tonkori::help::bookletFor (program) == bookletBeside,
+               "and found in the Mac app's Resources, or beside the program");
         place.deleteRecursively();
     }
 }

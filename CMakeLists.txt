@@ -427,6 +427,18 @@ if (Python3_FOUND)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TONKORI_MANUAL_FILE}" "${TONKORI_MANUAL_PLACE}" VERBATIM)
 endif()
 
+# Help > Plug-ins Booklet: one PDF (docs/booklet), copied to the same place.
+set(TONKORI_BOOKLET_FILE "${CMAKE_CURRENT_SOURCE_DIR}/docs/booklet/Tonkori Plug-ins Booklet.pdf")
+if (APPLE)
+    set(TONKORI_BOOKLET_PLACE "$<TARGET_BUNDLE_CONTENT_DIR:TonkoriDAW>/Resources")
+else()
+    set(TONKORI_BOOKLET_PLACE "$<TARGET_FILE_DIR:TonkoriDAW>")
+endif()
+set_property(TARGET TonkoriDAW APPEND PROPERTY LINK_DEPENDS "${TONKORI_BOOKLET_FILE}")
+add_custom_command(TARGET TonkoriDAW POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${TONKORI_BOOKLET_PLACE}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TONKORI_BOOKLET_FILE}" "${TONKORI_BOOKLET_PLACE}" VERBATIM)
+
 # The extensions inside the app: the example, Session Tools (resources/extensions; docs/EXTENSIONS.md)
 juce_add_binary_data(TonkoriExtensions NAMESPACE TonkoriExtensions HEADER_NAME TonkoriExtensions.h
     SOURCES resources/extensions/session-tools.tkext/extension.json resources/extensions/session-tools.tkext/main.js)

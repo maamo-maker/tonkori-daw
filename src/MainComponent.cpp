@@ -388,6 +388,7 @@ namespace
             { Cmd::powerWindow,        "Power...",                "Window", {} },
             { Cmd::performanceWindow,  "Performance...",          "Window", {} },
             { Cmd::usersManual,        "User's Manual",           "Help", {} },
+            { Cmd::plugInsBooklet,     "Plug-ins Booklet",        "Help", {} },
             { Cmd::assistantWindow,    "Assistant...",            "Window", {} },
             { Cmd::askClaude,          "Ask Claude...",           "Window", { KP ('a', cmdKey | shiftKey, 0) } },
             { Cmd::talkToClaude,       "Talk to Claude",          "Window", { KP (KP::spaceKey, altKey, 0) } },
@@ -7987,6 +7988,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::powerWindow:     showPowerWindow(); break;
         case Cmd::performanceWindow: showPerformanceWindow(); break;
         case Cmd::usersManual:     openUsersManual(); break;
+        case Cmd::plugInsBooklet:  openPlugInsBooklet(); break;
         case Cmd::assistantWindow: showAssistantWindow(); break;
         case Cmd::askClaude: askClaudeAbout (aboutSelection()); break;
         case Cmd::llmCheckThisMac: showLlmCheck(); break;
@@ -8918,7 +8920,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
             break;
         case 10:  // Help
         {
-            add (m, { Cmd::usersManual });
+            add (m, { Cmd::usersManual, Cmd::plugInsBooklet });
             m.addItem ("Shortcut Booklet (PDF, printable)", [this]
             {
                 const auto pdf = juce::File::getSpecialLocation (juce::File::currentApplicationFile)

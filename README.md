@@ -52,6 +52,8 @@ Four sets: Ableton Live (the default), Pro Tools, Logic Pro and Pyramix. Switch 
 
 The user's manual is in [docs/manual](docs/manual): 55 chapters as text files, with an entry for every menu command and every plug-in. Its tables of menus, shortcuts, controls, presets and chains, and its pictures, are made by the app itself (`--robot manual`) and by the tools in `docs/manual/tools`. It is in the app, **Help > User's Manual**, as one file that needs no connection; and it is read as one published page that is updated in place; [docs/manual/UPDATING.md](docs/manual/UPDATING.md) says how.
 
+Beside it is **Help > Plug-ins Booklet** ([docs/booklet](docs/booklet)): an illustrated PDF of 188 pages on what each of Tonkori's own plug-ins is best for, with settings, presets, measured curves and whole chains.
+
 ## Plug-ins
 
 On first launch Tonkori scans every AU and VST3 on the Mac. Each plug-in is opened, prepared and run for one block by a separate helper process, the way Logic validates Audio Units, so a plug-in that crashes or hangs is listed as failed instead of taking Tonkori (or a session) down. Four helpers run at once.

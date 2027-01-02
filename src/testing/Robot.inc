@@ -2176,6 +2176,21 @@ private:
                log ("    " + f.getFullPathName() + ", " + juce::String (f.getSize() / 1024) + " KB");
                return f.getSize() > 5 * 1024 * 1024 ? juce::String() : juce::String ("the manual is not in the app");
            }, 100);
+        // The owner, 1 Jan: the plug-ins' booklet in the Help menu. Second in it, and the app carries the whole file
+        S ("Help > Plug-ins Booklet: after the manual in the Help menu, and its file is in the app", [this] { invoke (Cmd::plugInsBooklet); },
+           [this]
+           {
+               auto menu = mc.getMenuForIndex (mc.getMenuBarNames().indexOf ("Help"), "Help");
+               juce::PopupMenu::MenuItemIterator it (menu, false);
+               if (! it.next() || ! it.next() || it.getItem().itemID != Cmd::plugInsBooklet || ! it.getItem().isEnabled) return juce::String ("it is not the second item of Help");
+               const auto f = tonkori::help::bookletFile();
+               log ("    " + f.getFullPathName() + ", " + juce::String (f.getSize() / 1024) + " KB");
+           #ifdef TONKORI_SOURCE_DIR
+               const auto made = juce::File (TONKORI_SOURCE_DIR).getChildFile ("docs/booklet").getChildFile (tonkori::help::bookletFileName);
+               if (made.existsAsFile() && made.getSize() != f.getSize()) return juce::String ("the one in the app is not the one in docs/booklet");
+           #endif
+               return f.getSize() > 5 * 1024 * 1024 ? juce::String() : juce::String ("the booklet is not in the app");
+           }, 100);
         S ("About Tonkori DAW", [this] { invoke (Cmd::aboutTonkori); },
            [this]
            {

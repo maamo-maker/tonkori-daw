@@ -407,6 +407,7 @@ namespace
             { Cmd::deskPanMinus6, "track.panLawMinus6DbCentre" },
             { Cmd::performanceWindow, "window.performance" },
             { Cmd::usersManual, "help.userSManual" },
+            { Cmd::plugInsBooklet, "help.plugInsBooklet" },
             { Cmd::askClaude, "window.askClaude" },
             { Cmd::talkToClaude, "window.talkToClaude" },
             { Cmd::llmCheckThisMac, "help.checkThisMac" },
