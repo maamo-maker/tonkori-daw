@@ -205,7 +205,7 @@ namespace tonkori::orchestra
 
         void silence (Group& g) noexcept { for (auto& p : g.parts) { p.each ([] (auto& e) { e.stop(); }); p.key = p.sounding = -1; } }
         /** A section is louder than one of its players, and not as many times as it has them (theirs is the same law: chelys/ChelysPlayers.h). */
-        void balance() noexcept { for (int s = 0; s < numSections; ++s) { auto& g = groups[(size_t) s]; g.place.gainTo = toGain (sections[s].level + g.level - 11.0) * std::pow ((double) std::max (1, g.people), 0.40) / std::max (1, g.numParts); } }
+        void balance() noexcept { for (int s = 0; s < numSections; ++s) { auto& g = groups[(size_t) s]; g.place.gainTo = toGain (sections[s].level + g.level - 15.0) * std::pow ((double) std::max (1, g.people), 0.40) / std::max (1, g.numParts); } }
 
         int find (int key) const noexcept { for (int i = 0; i < numHeld; ++i) if (held[(size_t) i].key == key) return i; return -1; }
         /** The note a section plays for a key: in its octave if it has it there, or else where it has it; or none. */

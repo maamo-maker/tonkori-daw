@@ -1,0 +1,818 @@
+{
+  "plugin": "inst.praya",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Everyone",
+      "category": "Starting Points",
+      "description": "All thirteen sections. Play a chord and it is dealt out among them; the wheel opens it from a whisper to the full brass.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "start",
+        "full",
+        "legato"
+      ],
+      "values": {}
+    },
+    {
+      "name": "Strings Only",
+      "category": "Starting Points",
+      "description": "First and second violins, violas, cellos, and basses an octave under.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "start",
+        "strings",
+        "legato"
+      ],
+      "values": {
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0
+      }
+    },
+    {
+      "name": "Woodwinds Only",
+      "category": "Starting Points",
+      "description": "Flutes, oboes, clarinets and bassoons, a chord dealt out from the top down.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "start",
+        "woodwinds",
+        "legato"
+      ],
+      "values": {
+        "s1.on": 0,
+        "s2.on": 0,
+        "s3.on": 0,
+        "s4.on": 0,
+        "s5.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "close": -9,
+        "tree": -1,
+        "wide": -6,
+        "far": -9
+      }
+    },
+    {
+      "name": "Brass Only",
+      "category": "Starting Points",
+      "description": "Trumpets, horns, trombones, and a tuba an octave under.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "start",
+        "brass",
+        "legato"
+      ],
+      "values": {
+        "s1.on": 0,
+        "s2.on": 0,
+        "s3.on": 0,
+        "s4.on": 0,
+        "s5.on": 0,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0
+      }
+    },
+    {
+      "name": "Dry for Your Own Room",
+      "category": "Starting Points",
+      "description": "Everyone in their seats and no reverb, for a hall of your own.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "start",
+        "full",
+        "dry"
+      ],
+      "values": {
+        "reverb": 0
+      }
+    },
+    {
+      "name": "Strings, Barely There",
+      "category": "Strings & Orchestral",
+      "description": "Bows off the string, hardly any vibrato, a chapel a long way round it.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "strings",
+        "soft",
+        "still"
+      ],
+      "values": {
+        "art": 3,
+        "dyn": 22,
+        "vib": 25,
+        "loose": 65,
+        "phrase": 60,
+        "room": 3,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "close": -16,
+        "tree": -3,
+        "wide": -4,
+        "far": -3
+      }
+    },
+    {
+      "name": "Strings in Tremolo",
+      "category": "Strings & Orchestral",
+      "description": "The bow trembles and the chord holds still. Push the wheel for the storm.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "strings",
+        "tremolo",
+        "tension"
+      ],
+      "values": {
+        "art": 4,
+        "dyn": 45,
+        "loose": 70,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0
+      }
+    },
+    {
+      "name": "Plucked Strings",
+      "category": "Strings & Orchestral",
+      "description": "Pizzicato from top to bottom, loose enough to sound like many hands.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "strings",
+        "pizzicato",
+        "short"
+      ],
+      "values": {
+        "art": 7,
+        "loose": 35,
+        "tight": 90,
+        "room": 1,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "close": -7,
+        "tree": -1,
+        "wide": -7,
+        "far": -10
+      }
+    },
+    {
+      "name": "Strings Off the Bow",
+      "category": "Strings & Orchestral",
+      "description": "Short and bouncing, on the grid: for figures that run under everything else.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "strings",
+        "staccato",
+        "short",
+        "fast"
+      ],
+      "values": {
+        "art": 6,
+        "loose": 25,
+        "tight": 100,
+        "dyn": 58,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "close": -6,
+        "tree": -1,
+        "wide": -7,
+        "far": -11
+      }
+    },
+    {
+      "name": "Serenade for Few",
+      "category": "Strings & Orchestral",
+      "description": "Nine string players close by. Two to a part, and you hear it.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "strings",
+        "chamber",
+        "warm",
+        "near"
+      ],
+      "values": {
+        "size": 0,
+        "dyn": 48,
+        "vib": 115,
+        "phrase": 70,
+        "width": 65,
+        "room": 1,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "close": -3,
+        "tree": -2,
+        "wide": -10,
+        "far": -14
+      }
+    },
+    {
+      "name": "Low Strings",
+      "category": "Strings & Orchestral",
+      "description": "Violas, cellos and basses: a dark floor for a slow tune.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "strings",
+        "low",
+        "dark"
+      ],
+      "values": {
+        "dyn": 46,
+        "tone": -20,
+        "size": 2,
+        "phrase": 65,
+        "s1.on": 0,
+        "s2.on": 0,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "close": -9,
+        "tree": -1,
+        "wide": -4,
+        "far": -7
+      }
+    },
+    {
+      "name": "Octaves for the Big Tune",
+      "category": "Strings & Orchestral",
+      "description": "Every violin, viola and cello on the one line, in three octaves. Play it in the middle.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "strings",
+        "unison",
+        "melody",
+        "romantic"
+      ],
+      "values": {
+        "deal": 0,
+        "size": 2,
+        "dyn": 72,
+        "vib": 135,
+        "phrase": 75,
+        "loose": 60,
+        "s5.on": 0,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "s1.oct": 2,
+        "s4.oct": 0
+      }
+    },
+    {
+      "name": "Wind Chorale",
+      "category": "Strings & Orchestral",
+      "description": "The woodwinds and the horns in chords, breathing together.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "woodwinds",
+        "horns",
+        "chords",
+        "calm"
+      ],
+      "values": {
+        "art": 1,
+        "dyn": 42,
+        "phrase": 60,
+        "loose": 45,
+        "room": 1,
+        "s1.on": 0,
+        "s2.on": 0,
+        "s3.on": 0,
+        "s4.on": 0,
+        "s5.on": 0,
+        "s10.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "close": -9,
+        "tree": -1,
+        "wide": -5,
+        "far": -7
+      }
+    },
+    {
+      "name": "Woodwind Chatter",
+      "category": "Strings & Orchestral",
+      "description": "Tongued short and dry. Good in quick thirds.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "woodwinds",
+        "staccato",
+        "short",
+        "light"
+      ],
+      "values": {
+        "art": 6,
+        "size": 0,
+        "dyn": 52,
+        "tight": 95,
+        "loose": 25,
+        "room": 1,
+        "s1.on": 0,
+        "s2.on": 0,
+        "s3.on": 0,
+        "s4.on": 0,
+        "s5.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "close": -4,
+        "tree": -2,
+        "wide": -9,
+        "far": -13
+      }
+    },
+    {
+      "name": "Birds Before Dawn",
+      "category": "Creative",
+      "description": "Woodwinds trilling over violins that barely touch. Play high, and not much.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "trill",
+        "woodwinds",
+        "violins",
+        "nature"
+      ],
+      "values": {
+        "art": 5,
+        "dyn": 30,
+        "loose": 90,
+        "human": 170,
+        "width": 100,
+        "room": 3,
+        "s3.on": 0,
+        "s4.on": 0,
+        "s5.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "s1.oct": 2,
+        "s6.oct": 2,
+        "s1.lvl": -5,
+        "s2.lvl": -5,
+        "close": -14,
+        "tree": -4,
+        "wide": -3,
+        "far": -4
+      }
+    },
+    {
+      "name": "Brass at Full Height",
+      "category": "Strings & Orchestral",
+      "description": "Trumpets, four horns, trombones and tuba, each note hit and held.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "brass",
+        "marcato",
+        "loud"
+      ],
+      "values": {
+        "art": 2,
+        "size": 2,
+        "dyn": 82,
+        "loose": 35,
+        "s1.on": 0,
+        "s2.on": 0,
+        "s3.on": 0,
+        "s4.on": 0,
+        "s5.on": 0,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "close": -9,
+        "tree": -1,
+        "wide": -4,
+        "far": -6
+      }
+    },
+    {
+      "name": "Brass From the Tower",
+      "category": "Strings & Orchestral",
+      "description": "Soft brass in four parts, out of doors by the sound of it.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "brass",
+        "soft",
+        "chorale",
+        "solemn"
+      ],
+      "values": {
+        "art": 1,
+        "dyn": 36,
+        "size": 1,
+        "phrase": 45,
+        "room": 3,
+        "s1.on": 0,
+        "s2.on": 0,
+        "s3.on": 0,
+        "s4.on": 0,
+        "s5.on": 0,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "close": -12,
+        "tree": -3,
+        "wide": -4,
+        "far": -4
+      }
+    },
+    {
+      "name": "The Whole Orchestra, Loud",
+      "category": "Strings & Orchestral",
+      "description": "A symphony orchestra, everybody, everything. Few notes go a long way.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "full",
+        "loud",
+        "marcato",
+        "symphony"
+      ],
+      "values": {
+        "art": 2,
+        "size": 2,
+        "dyn": 90,
+        "loose": 45,
+        "close": -11,
+        "tree": -1,
+        "wide": -3,
+        "far": -6
+      }
+    },
+    {
+      "name": "Struck and Gone",
+      "category": "Strings & Orchestral",
+      "description": "Fortepiano: the whole orchestra hits and is at once a whisper.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "full",
+        "fortepiano",
+        "drama"
+      ],
+      "values": {
+        "art": 8,
+        "size": 2,
+        "dyn": 80,
+        "loose": 35
+      }
+    },
+    {
+      "name": "Short Chords, Everyone",
+      "category": "Strings & Orchestral",
+      "description": "Full stops. Bow strokes and tongues at one moment.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "full",
+        "staccato",
+        "short",
+        "loud"
+      ],
+      "values": {
+        "art": 6,
+        "size": 2,
+        "dyn": 80,
+        "loose": 25,
+        "tight": 100,
+        "close": -8,
+        "tree": -1,
+        "wide": -5,
+        "far": -7
+      }
+    },
+    {
+      "name": "Classical, Small",
+      "category": "Strings & Orchestral",
+      "description": "Strings, oboes, bassoons and horns, as few as in a court orchestra, with little vibrato.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "classical",
+        "chamber",
+        "light"
+      ],
+      "values": {
+        "size": 0,
+        "vib": 40,
+        "dyn": 52,
+        "width": 70,
+        "room": 1,
+        "loose": 35,
+        "s6.on": 0,
+        "s8.on": 0,
+        "s10.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "close": -6,
+        "tree": -1,
+        "wide": -7,
+        "far": -10
+      }
+    },
+    {
+      "name": "Strings and Two Horns",
+      "category": "Strings & Orchestral",
+      "description": "Warm and wide: the chord in the strings, the horns inside it.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "strings",
+        "horns",
+        "warm"
+      ],
+      "values": {
+        "dyn": 50,
+        "tone": -10,
+        "phrase": 65,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "s11.lvl": -3
+      }
+    },
+    {
+      "name": "Everyone on One Line",
+      "category": "Strings & Orchestral",
+      "description": "No chords dealt out: each section that can reach a key plays it. Write in one or two voices.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "full",
+        "unison",
+        "melody"
+      ],
+      "values": {
+        "deal": 0,
+        "size": 2,
+        "dyn": 66,
+        "loose": 55
+      }
+    },
+    {
+      "name": "Something Is Coming",
+      "category": "Post & Dialogue",
+      "description": "From nothing to everything in four seconds, and the cut is yours. Swell sets how long.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "swell",
+        "rise",
+        "trailer"
+      ],
+      "values": {
+        "art": 9,
+        "swell": 4.0,
+        "size": 2,
+        "dyn": 95,
+        "loose": 60,
+        "close": -11,
+        "tree": -1,
+        "wide": -3,
+        "far": -5
+      }
+    },
+    {
+      "name": "Dread, Held",
+      "category": "Post & Dialogue",
+      "description": "Low strings in tremolo over soft trombones and tuba. Hold two notes close together.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "low",
+        "tremolo",
+        "suspense",
+        "dark"
+      ],
+      "values": {
+        "art": 4,
+        "dyn": 30,
+        "tone": -25,
+        "size": 2,
+        "loose": 75,
+        "s1.on": 0,
+        "s2.on": 0,
+        "s3.on": 0,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "close": -10,
+        "tree": -2,
+        "wide": -3,
+        "far": -4
+      }
+    },
+    {
+      "name": "The Long Shot",
+      "category": "Post & Dialogue",
+      "description": "High violins and low basses with nobody between them: a wide empty picture.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "strings",
+        "wide",
+        "open",
+        "still"
+      ],
+      "values": {
+        "art": 3,
+        "deal": 1,
+        "dyn": 32,
+        "vib": 45,
+        "phrase": 40,
+        "width": 100,
+        "room": 3,
+        "s3.on": 0,
+        "s4.on": 0,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "s1.oct": 2,
+        "close": -15,
+        "tree": -3,
+        "wide": -2,
+        "far": -3
+      }
+    },
+    {
+      "name": "Under the Dialogue",
+      "category": "Post & Dialogue",
+      "description": "Soft, slow to start, nothing bright: it stays out of a voice's way.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "soft",
+        "bed",
+        "warm",
+        "slow"
+      ],
+      "values": {
+        "art": 1,
+        "dyn": 26,
+        "tone": -35,
+        "attack": -60,
+        "phrase": 30,
+        "room": 1,
+        "s1.on": 0,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s9.on": 0,
+        "s10.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "s11.lvl": -4,
+        "s8.lvl": -3
+      }
+    },
+    {
+      "name": "Good News From the Front",
+      "category": "Post & Dialogue",
+      "description": "Trumpets and horns over running strings, bright and in step.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "bright",
+        "heroic",
+        "marcato"
+      ],
+      "values": {
+        "art": 2,
+        "dyn": 70,
+        "tone": 15,
+        "loose": 30,
+        "size": 2,
+        "s3.on": 0,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s9.on": 0,
+        "s13.on": 0
+      }
+    },
+    {
+      "name": "Seasick",
+      "category": "Creative",
+      "description": "Everyone unsure of the note and of each other.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "odd",
+        "detuned",
+        "loose"
+      ],
+      "values": {
+        "vib": 200,
+        "loose": 100,
+        "human": 200,
+        "width": 100,
+        "dyn": 45,
+        "phrase": 90
+      }
+    },
+    {
+      "name": "Upside Down",
+      "category": "Creative",
+      "description": "Flutes and violins an octave under, bassoons and cellos an octave over, and it nearly works.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "odd",
+        "inverted",
+        "colour"
+      ],
+      "values": {
+        "dyn": 44,
+        "s2.on": 0,
+        "s3.on": 0,
+        "s5.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s10.on": 0,
+        "s11.on": 0,
+        "s12.on": 0,
+        "s13.on": 0,
+        "s1.oct": 0,
+        "s6.oct": 0,
+        "s4.oct": 2,
+        "s9.oct": 2
+      }
+    },
+    {
+      "name": "Basement Orchestra",
+      "category": "Bass",
+      "description": "Basses, bassoons, trombones and tuba on one low line, plucked and tongued.",
+      "basis": "Measured from recorded players (docs/PRAYA.md says which, and under what licence); Tonkori's original set",
+      "tags": [
+        "low",
+        "short",
+        "bass",
+        "line"
+      ],
+      "values": {
+        "art": 7,
+        "deal": 0,
+        "dyn": 70,
+        "reverb": 0,
+        "loose": 15,
+        "tight": 100,
+        "s1.on": 0,
+        "s2.on": 0,
+        "s3.on": 0,
+        "s6.on": 0,
+        "s7.on": 0,
+        "s8.on": 0,
+        "s10.on": 0,
+        "s11.on": 0
+      }
+    }
+  ]
+}
