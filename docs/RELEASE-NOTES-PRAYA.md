@@ -45,7 +45,7 @@ Nothing new comes in. The recordings are those of Chelys, Donax and Charonia (Ti
 ## How it was checked
 
 - **On Linux, this version:** groups 69, 115, 128, 143, 193, 199, 207, 208, 216, 224, 250, 251, 255, 284 and 286 to 289: 321 checks, every one passed. Every control of every plug-in changes something, Praya's 66 too.
-- **Against real sections:** 65 held notes and 60 in tremolo of recorded violins, violas and cellos (VSCO 2, CC0). On held notes each harmonic is as wide and as restless as theirs, to within 5 %. The tremolo is still smoother than theirs: 11 to 16 cents wide where they have 15 to 22 (`docs/PRAYA.md`).
+- **Against real sections:** 65 held notes and 60 in tremolo of recorded violins, violas and cellos (VSCO 2, CC0). On held notes each harmonic is as wide and as restless as theirs, to within 7 %. The tremolo is still smoother than theirs: 11 to 16 cents wide where they have 15 to 22 (`docs/PRAYA.md`).
 - **Under the address and undefined-behaviour sanitizers:** all of group 289: nothing found.
 - **What it costs,** of one core here, a chord of six every second at a 128-sample buffer: 29 to 37 % for 17 players, 40 to 49 % for 31, 46 to 57 % for 45.
 - **The robots, on Linux:** File menu 148 of 148. The menus' and the MIDI robot's are in the pull request.
