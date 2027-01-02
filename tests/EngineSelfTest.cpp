@@ -1660,11 +1660,6 @@ int main (int argc, char* argv[])
                 std::cout << "[228] One rule for the transport: Play and Record start at the cursor, Loop shapes the pass, every pass is kept, a count-in is the click alone" << std::endl;
                 transportrulestest::tests (engine, dir);
             }
-            if (all || only.contains ("229"))
-            {
-                std::cout << "[229] The MIDI editor answers at once: 2,000 notes in view, pressed and dragged, and the picture kept right" << std::endl;
-                editorspeedtest::tests (engine, dir);
-            }
             if (all || only.contains ("230"))
             {
                 std::cout << "[230] The MIDI editor's functions, one by one: the cursor, selecting, Draw, moving, splitting, the view" << std::endl;
@@ -1757,6 +1752,13 @@ int main (int argc, char* argv[])
                 alone();
                 speedtest::tests (engine, dir);
                 speedquiet::leavesTheMessageThreadFree ("202", engine);
+            }
+            // (here and not beside 230: it holds the editor to a frame of the screen, so it too is measured with nobody beside)
+            if (all || only.contains ("229"))
+            {
+                std::cout << "[229] The MIDI editor answers at once: 2,000 notes in view, pressed and dragged, and the picture kept right" << std::endl;
+                alone();
+                editorspeedtest::tests (engine, dir);
             }
             if (all || only.contains ("203"))
             {

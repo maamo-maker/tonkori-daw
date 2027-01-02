@@ -317,7 +317,7 @@ namespace tonkori::stems
             std::shared_ptr<const Model> model;
             std::vector<std::pair<int, int>> map;           // (model source, stem)
             int ahead = 1;                                  // chunks that may be under way before the one the join waits for
-            std::function<bool()> room;                     // whether there is memory for one more beside those that run
+            std::function<bool (int)> room;                 // whether there is memory for one more beside so many that run
 
             std::mutex lock;
             std::condition_variable moved;
@@ -340,7 +340,7 @@ namespace tonkori::stems
                     {
                         if (r->stop || r->next >= r->chunks.size()) return;
                         // one always runs; another beside it only when the memory it takes is there
-                        if (r->next < r->joined + (size_t) r->ahead && (r->running == 0 || ! r->room || r->room())) break;
+                        if (r->next < r->joined + (size_t) r->ahead && (r->running == 0 || ! r->room || r->room (r->running))) break;
                         r->moved.wait_for (l, std::chrono::milliseconds (200));
                     }
                     k = r->next++;

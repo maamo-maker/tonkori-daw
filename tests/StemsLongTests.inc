@@ -416,11 +416,15 @@ namespace stemslongtest
                 ran = ran && s.error.isEmpty() && s.files.size() == 5;
                 return (int) seen->most;
             };
-            const int roomy = atOnce (600 * mb, 64 * 1024 * mb), tight = atOnce (600 * mb, (600 + 512) * mb * 100 / 75), large = atOnce (2048 * mb, (2048 + 512) * mb * 100 / 75);
+            const int roomy = atOnce (600 * mb, 64 * 1024 * mb), tight = atOnce (600 * mb, (600 + 512) * mb * 100 / 75), large = atOnce (10240 * mb, 16384 * mb);
+            // room for the model and three chunks, and nothing more held yet by those that have only just begun: not four, all begun in the same moment
+            const int three = atOnce (600 * mb, (600 + 340 + 3 * 640 + 160) * mb * 100 / 75 * 100 / 95);
             tonkori::memory::total() = wasTotal;
             tonkori::memory::held() = wasHeld;
             check (ran && roomy == 4 && tight == 1, "Four chunks at a time with room for them (" + juce::String (roomy) + "), and one at a time without (" + juce::String (tight) + "): the job slows down, it is not stopped");
+            // (10 GB held on a 16 GB Mac: the usual three quarters leave room for one beside it, the quarter more for four)
             check (ran && large == 4, "and a large session may take a quarter of the Mac's memory more than it holds, so there four go on at once (" + juce::String (large) + ")");
+            check (ran && three == 3, "A chunk that has only just begun is reckoned at what it will take: where three have room, three go on at once (" + juce::String (three) + ")");
         }
 
         // a disk with no room: files here may grow to 8 MB (the kernel's limit), as if the disk were full

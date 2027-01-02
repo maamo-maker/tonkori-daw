@@ -90,7 +90,7 @@ namespace tonkori::stems
         int cutFor = 0;                                 // the chunks as so many threads would have them, however many run (0: as `threads` has them)
         std::function<bool (double)> progress;          // 0...1; false cancels
         ModelMaker model;
-        std::function<bool()> room;                     // asked before a chunk is begun beside others: false holds it back. Any thread; may outlive the job
+        std::function<bool (int)> room;                 // asked before a chunk is begun beside so many others: false holds it back. Any thread; may outlive the job
     };
 
     struct StreamResult
