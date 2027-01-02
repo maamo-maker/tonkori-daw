@@ -22,7 +22,7 @@ Put one on a track with **Track > New Instrument Track...**, or from the **+** o
 
 ## Fixed
 
-Nothing outside Charonia was changed in what it does. Donax' processor now plays either family, and Donax sounds as it did: its group 287 gives the same numbers.
+Nothing outside Charonia was changed in what it does, but for the note editor's fix, which comes with the woodwinds. Donax' processor now plays either family, and Donax sounds as it did: its group 287 gives the same numbers.
 
 ## Deferred
 
@@ -45,4 +45,7 @@ Nothing outside Charonia was changed in what it does. Donax' processor now plays
 
 ## How it was checked
 
-@@CHECKED@@
+- **On Linux, all of it:** groups 69, 115, 128, 143, 193, 199, 207, 208, 216, 224, 250, 251, 255, 284, 286, 287 and 288, every check passed. They were run on the next branch, which adds the orchestra to this one and leaves what Charonia plays as it is.
+- **The robots, on Linux:** File menu 148 of 148, menus 1,706 of 1,706, MIDI 296 of 298 (the other two need the stem models, which were not there). That app was older by one preset and by the spelling of two preset names.
+- **What the first pass found, and was put right:** no preset used the lip trill, so the check that every control changes something could not hear its two (*Baroque Lip Trills* is new); and a stopped horn grew louder instead of edgier.
+- **The Mac** runs everything again on this pull request.
