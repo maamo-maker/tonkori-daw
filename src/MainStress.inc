@@ -49,6 +49,16 @@ void MainComponent::openUsersManual()
         browse (tonkori::help::manualOnline);                  // through the one gate
 }
 
+void MainComponent::openPlugInsBooklet()
+{
+    const auto booklet = tonkori::help::bookletFile();
+    if (tonkori::testing::robotActive()) return;                    // no reader over the robot's screen
+    if (booklet.existsAsFile() && booklet.startAsProcess())
+        statusBar.flashMessage ("The Plug-ins Booklet is opening");
+    else
+        browse (tonkori::help::bookletOnline);                 // through the one gate
+}
+
 void MainComponent::showBenchmark()
 {
     if (benchmarkWindow == nullptr)

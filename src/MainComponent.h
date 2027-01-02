@@ -222,7 +222,7 @@ namespace tonkori::script { class Scripting; class CommandNumbers; struct Action
 namespace Cmd
 {
     // The smoothness pass (Branch 1): numbered on their own, from 0x6000
-    enum : juce::CommandID { performanceWindow = 0x6000, usersManual = 0x6001 };
+    enum : juce::CommandID { performanceWindow = 0x6000, usersManual = 0x6001, plugInsBooklet = 0x6002 };
     // Recording and DSD (lane B): numbered on their own, so commands added to the list above never collide with them
     enum : juce::CommandID
     {
@@ -600,6 +600,7 @@ private:
     std::unique_ptr<juce::DocumentWindow> aboutWindow;        // Tonkori DAW > About Tonkori DAW (ui/About.h)
     void showAbout();
     void openUsersManual();                                          // Help > User's Manual (MainStress.inc)
+    void openPlugInsBooklet();                                       // Help > Plug-ins Booklet (MainStress.inc)
     void showCaptureWindow (bool show);
     void toggleListen();
     std::unique_ptr<tonkori::ui::ListenOverlay> listenOverlay;

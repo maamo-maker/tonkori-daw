@@ -30,6 +30,12 @@ Opens Settings on the Latency page: what the driver reports, the loopback measur
 
 Opens this manual in your browser, from the copy inside the app: every chapter, table and picture, with its search. It needs no connection, and it is the edition that came with the app you are running, so an older copy of the app keeps the manual that describes it.
 
+### {{Help > Plug-ins Booklet}}
+
+Opens an illustrated PDF of 188 pages in your Mac's own reader, from the copy inside the app. It says what each of Tonkori's plug-ins is best for: on which sources, with which settings, and what you hear then. It also has the presets to start from, curves measured through the plug-ins, 42 chains for whole jobs, and an index by instrument. Page numbers and names in it are links. The settings in it are places to start from.
+
+This manual lists every control of every plug-in, for the build you have. The booklet is an edition of its own (January 2027, 69 plug-ins), so a plug-in newer than that is described only here.
+
 ### {{Help > Shortcut Booklet (PDF, printable)}}
 
 Opens the booklet that ships in the app: all four shortcut sets, laid out as A5 pages to print and fold.

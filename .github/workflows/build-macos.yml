@@ -270,6 +270,7 @@ jobs:
             The .dSYM zip holds this build's symbols: with it, a crash report's addresses read as function names and lines.
             Tonkori-DAW-Shortcuts.pdf is the printable shortcut booklet (all four sets); it is also in Help > Shortcut Booklet.
             The user's manual is inside the app: Help > User's Manual. It opens in the browser and needs no connection.
+            The plug-ins' illustrated booklet is too: Help > Plug-ins Booklet. What each one is best for, in 188 pages.
             Tonkori Notes (AU + VST3, ARA 2) is inside the app and installs itself on first launch; the Tonkori-Notes zip is the same plug-in on its own.
             auval.txt and pluginval.txt are Apple's and Tracktion's validation reports for it.
             To install: download the Tonkori-DAW zip, double-click it, move "Tonkori DAW" to Applications, and open it once (it installs Tonkori Notes into the plug-in folders itself). It is not signed with an Apple Developer ID, so the first time macOS may refuse to open it: right-click it and choose Open, or go to System Settings → Privacy & Security and click "Open Anyway".
