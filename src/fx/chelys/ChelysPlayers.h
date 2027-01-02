@@ -17,7 +17,7 @@ namespace tonkori::chelys
         std::array<Recorded, 20> recorded;
         double bowAt = 0.02, loud = 1.0, hand = 3.0; int direction = 1, last = 1;      // where on the bow (0 the heel, 1 the tip), how loud now, which fret the hand is at
 
-        void prepare (Shared& s, int which)
+        void prepare (Shared& s, int which, bool leads, bool onTime)
         {
             shared = &s; seed = 0x9E3779B97F4A7C15ull * (std::uint64_t) (which + 1) + 12345ull;
             for (int i = 0; i < strings; ++i) string[(size_t) i].belongTo (s, chance, i);
@@ -27,7 +27,7 @@ namespace tonkori::chelys
             // Ten players who all work out their next hop at one sample are ten times the work in one of a host's blocks: each has a
             // moment of their own, as far from the others' as a golden step makes them, and so has each filter of each body.
             auto moment = [&] (double from) { const double x = which * 0.6180339887498949 + from; return (int) ((x - std::floor (x)) * s.hop); };
-            first = which == 0; turn = moment (0.0); plate.startAt (moment (0.5)); sides.startAt (moment (0.25));
+            first = leads; exact = onTime; turn = moment (0.0); plate.startAt (moment (0.5) % block); sides.startAt (moment (0.25) % block);
             for (auto* v : { &bridge, &noise, &body }) v->assign ((size_t) s.hop, 0.0);
             for (auto& v : out) v.assign ((size_t) s.hop, 0.0);
             rest();
@@ -107,10 +107,10 @@ namespace tonkori::chelys
             std::fill (bridge.begin(), bridge.begin() + n, 0.0); std::fill (noise.begin(), noise.begin() + n, 0.0);
             for (int done = 0; done < n;)
             {
-                if (! first && reached < shared->hop && reached >= shared->hop / 4 && due() <= here()) cut();        // (to within 0.7 ms, so that notes close together are one)
+                if (! first && exact && reached < shared->hop && reached >= shared->hop / 4 && due() <= here()) cut();        // (to within 0.7 ms, so that notes close together are one)
                 if (reached == shared->hop) begin();
                 int m = std::min (n - done, until - reached);
-                if (! first) if (const int next = (int) std::max<std::int64_t> (std::min<std::int64_t> (due() - here(), m), shared->hop / 4 - reached); next < m) m = std::max (1, next);
+                if (! first && exact) if (const int next = (int) std::max<std::int64_t> (std::min<std::int64_t> (due() - here(), m), shared->hop / 4 - reached); next < m) m = std::max (1, next);
                 piece (m, bridge.data() + done, noise.data() + done); reached += m; done += m;
                 if (reached == shared->hop) { if (! first) endHop(); }
                 else if (reached == until) cut();
@@ -155,7 +155,7 @@ namespace tonkori::chelys
         std::array<Waiting, 128> waiting; int waitingCount = 0;
         std::array<int, 32> held {}; std::array<double, 32> heldHard {}; int heldCount = 0;
         std::int64_t clock = 0, lastOff = 0, lastOn = 0;                    // in samples, so that a host's blocks add up to the same moment whatever their size. It stands at the end of the hop
-        int reached = 128, until = 128, turn = 0; bool first = true;        // where in the hop, where it is to end, and when in the ensemble's time this player's hops begin
+        int reached = 128, until = 128, turn = 0; bool first = true, exact = true;        // where in the hop, where it is to end, and when in the ensemble's time this player's hops begin
 
         std::int64_t here() const noexcept { return clock - (shared->hop - reached); }
         /** The sample at which the next thing that waits is to happen. */
@@ -384,10 +384,13 @@ namespace tonkori::chelys
     public:
         static int hopFor (double rate) noexcept { return Bodies::blockFor (rate); }
 
-        void prepare (double rate)
+        /** `seat`: who they are, of all that there can be, when several ensembles play together. `among`: they are some of an orchestra, and nobody
+            in an orchestra is exactly on the beat: the first of them comes in when they do, as the others. They work half as often then (every
+            5 ms and not 2.7), begin a note when they next do, and share one instrument's body among them: a dozen such ensembles have as many bodies as an orchestra needs. */
+        void prepare (double rate, int seat = 0, int most = mostPlayers, bool amongOthers = false)
         {
-            shared.rate = rate; shared.hop = hopFor (rate);
-            musicians.clear(); for (int i = 0; i < mostPlayers; ++i) { musicians.push_back (std::make_unique<Musician>()); musicians.back()->prepare (shared, i); }
+            shared.rate = rate; firstSeat = seat; among = amongOthers; shared.hop = among ? std::min (512, 2 * hopFor (rate)) : hopFor (rate);
+            musicians.clear(); for (int i = 0; i < std::min (most, mostPlayers); ++i) { musicians.push_back (std::make_unique<Musician>()); musicians.back()->prepare (shared, i + seat, i == 0 && ! among, ! among); }
             for (auto& s : open) s.prepare (rate);
             smoothing = 0.002 * 48000.0 / rate;
         }
@@ -397,11 +400,11 @@ namespace tonkori::chelys
             shared.playing (bank);
             for (int s = 0; s < strings; ++s) open[(size_t) s].tune (noteHz (bank.open[s]), bank.trait().sympathy[s], 0.55);
             for (auto& ch : mutes) { ch[0].shelf (shared.rate, bank.trait().muteShelf, -11.5, true); ch[1].bell (shared.rate, bank.trait().mutePeak, 1.1, -4.0); ch[2].bell (shared.rate, bank.trait().muteLow, 1.0, 2.2); }
-            for (int i = 0; i < mostPlayers; ++i) musicians[(size_t) i]->bodies (b.of[(size_t) i], false);
+            for (int i = 0; i < (int) musicians.size(); ++i) musicians[(size_t) i]->bodies (b.of[(size_t) ((i + firstSeat) % mostPlayers)], false);
             outGain = 3.5 * toGain (-bank.level); rest();
         }
         /** Another size or width of the same instruments, while they play. */
-        void become (const Bodies& b) noexcept { for (size_t i = 0; i < musicians.size(); ++i) musicians[i]->bodies (b.of[i], awake && playing[i] != nullptr); }
+        void become (const Bodies& b) noexcept { for (size_t i = 0; i < musicians.size(); ++i) musicians[i]->bodies (b.of[(i + (size_t) firstSeat) % (size_t) mostPlayers], awake && playing[i] != nullptr); }
         /** Whether the bodies before these are still heard, going over into them: they are kept until then. */
         bool changing() const noexcept { for (auto* m : playing) if (m != nullptr && m->changing()) return true; return false; }
         bool ready() const noexcept { return shared.bank != nullptr; }
@@ -435,15 +438,15 @@ namespace tonkori::chelys
                 if (! on) { for (auto& m : musicians) m->noteOff (key); return; }        // (a key may be held long after its sound has died)
                 awake = true; for (auto& m : musicians) m->wake();
             }
-            const int n = count(); cut (n == 1); const double loose = shared[looseness];      // (several each end their own hop, at the sample they come in)
+            const int n = count(); if (! among) cut (n == 1); const double loose = shared[looseness];      // (several each end their own hop, at the sample they come in)
             // what comes at one moment, a chord or a change from one to the next, is one movement of each player's arm
-            if (! sameMoment) for (size_t i = 1; i < waits.size(); ++i) waits[i] = std::abs (chance.normal()) * 0.016 * loose * 1.5 + chance.unit() * 0.008 * loose;
+            if (! sameMoment) for (size_t i = among ? 0 : 1; i < waits.size(); ++i) waits[i] = std::abs (chance.normal()) * 0.016 * loose * 1.5 + chance.unit() * 0.008 * loose;
             sameMoment = true;
             for (int i = 0; i < n; ++i)
             {
-                auto& m = *musicians[(size_t) i]; const double wait = n == 1 ? 0.0 : waits[(size_t) i];
+                auto& m = *musicians[(size_t) i]; const double wait = n == 1 && ! among ? 0.0 : waits[(size_t) i];
                 const double hard = n == 1 ? velocity : clamp (velocity + chance.normal() * 0.035 * loose, 0.02, 1.0);
-                if (n > 1) m.later (wait, key, hard, on, art); else if (on) m.noteOn (key, hard, art); else m.noteOff (key);
+                if (n > 1 || among) m.later (wait, key, hard, on, art); else if (on) m.noteOn (key, hard, art); else m.noteOff (key);
             }
             quiet = 0;
         }
@@ -465,7 +468,7 @@ namespace tonkori::chelys
                 if (at == shared.hop) { begin(); at = 0; }
                 const int m = std::min (n, shared.hop - at); write (l, r, m); l += m; r += m; n -= m; at += m;
                 if (at != shared.hop) continue;
-                musicians[0]->endHop();          // (not sooner: what its strings do in this hop is what the open ones listen to)
+                if (! among) musicians[0]->endHop();          // (not sooner: what its strings do in this hop is what the open ones listen to)
                 if (quiet > (int) (shared.rate * 0.5)) { fallAsleep(); for (auto& p : musicians) p->sleep (n); return; }
             }
         }
@@ -483,10 +486,10 @@ namespace tonkori::chelys
         std::vector<std::unique_ptr<Musician>> musicians; std::array<Musician*, mostPlayers> playing {};
         Chance chance;
         std::array<FreeString, strings> open; std::array<std::array<Second, 3>, 2> mutes; std::array<std::array<Second, 2>, 2> tones;
-        int at = 128, quiet = 0; bool awake = false, sameMoment = false; std::array<double, mostPlayers> waits {};      // (how long after the first each of the others comes in)
+        int at = 128, quiet = 0, firstSeat = 0; bool awake = false, sameMoment = false, among = false; std::array<double, mostPlayers> waits {};      // (how long after the first each of the others comes in)
         double outGain = 1.0, muted = 0.0, expressed = 1.0, answering = 0.0, answeringTo = 0.0, toneNow = 99.0, smoothing = 0.002, peak = 0.0;
 
-        int count() const noexcept { return std::clamp ((int) shared[players], 1, mostPlayers); }
+        int count() const noexcept { return std::clamp ((int) shared[players], 1, (int) musicians.size()); }
         double sympathyNow() const noexcept { return shared[sympathy] * shared[sympathy] * 0.06; }
 
         /** Where each of them sits, and how loud each is so that ten are a section and not ten times as loud. */
@@ -504,18 +507,18 @@ namespace tonkori::chelys
         void cut (bool everyone = true) noexcept
         {
             if (! awake) return;
-            for (size_t i = 0; i < playing.size(); ++i) if (playing[i] != nullptr && (i == 0 || everyone)) playing[i]->cut();
+            for (size_t i = 0; i < musicians.size(); ++i) if (playing[i] != nullptr && (i == 0 || everyone)) playing[i]->cut();
             at = shared.hop;
         }
         void begin() noexcept
         {
             const int n = count(); bool any = false;
-            for (int i = 0; i < mostPlayers; ++i)
+            for (int i = 0; i < (int) musicians.size(); ++i)
             {
                 auto& m = *musicians[(size_t) i]; const bool has = i < n || m.sounding();
                 if (! has && playing[(size_t) i] != nullptr) { m.cut(); m.restFilters(); }
                 playing[(size_t) i] = has ? &m : nullptr;
-                if (i == 0) m.begin();
+                if (i == 0 && ! among) m.begin();
                 any = any || (has && m.sounding());
             }
             seats (false);
@@ -537,7 +540,8 @@ namespace tonkori::chelys
         void write (double* l, double* r, int n) noexcept
         {
             double* out[2] { l, r }; double wet[2][512]; for (auto& w : wet) std::fill (w, w + n, 0.0);
-            for (size_t i = 0; i < playing.size(); ++i)
+            if (among) together (wet, n);
+            else for (size_t i = 0; i < musicians.size(); ++i)
             {
                 if (playing[i] == nullptr) { musicians[i]->sleep (n); continue; }
                 auto& m = *playing[i]; m.write (n);
@@ -567,6 +571,19 @@ namespace tonkori::chelys
                 }
             }
             peak = std::max (most, peak * std::exp (-(double) n / (0.065 * shared.rate)));
+        }
+        /** What they all play, through one body: the first one's. */
+        void together (double (&wet)[2][512], int n) noexcept
+        {
+            double bridge[512], noise[512]; std::fill (bridge, bridge + n, 0.0); std::fill (noise, noise + n, 0.0);
+            for (size_t i = 0; i < musicians.size(); ++i)
+            {
+                if (playing[i] == nullptr) { musicians[i]->sleep (n); continue; }
+                auto& m = *playing[i]; m.write (n); const double to = 0.70710678 * std::sqrt (m.gainTo[0] * m.gainTo[0] + m.gainTo[1] * m.gainTo[1]);
+                for (int j = 0; j < n; ++j) { m.gain[0] += (to - m.gain[0]) * smoothing; bridge[j] += m.bridge[(size_t) j] * m.gain[0]; noise[j] += m.noise[(size_t) j] * m.gain[0]; }
+            }
+            auto& first = *musicians[0]; std::copy (bridge, bridge + n, first.bridge.begin()); std::copy (noise, noise + n, first.noise.begin()); first.throughBody (n);
+            for (size_t ch = 0; ch < 2; ++ch) std::copy (first.out[ch].begin(), first.out[ch].begin() + n, wet[ch]);
         }
         void fallAsleep() noexcept
         {

@@ -126,17 +126,17 @@ namespace tonkori::chelys
     class Period
     {
     public:
-        static constexpr int sizes = 3, longest = 4096;
-        Period() : small (1024), middling (2048), large (4096), bins (longest / 2 + 1) {}
+        static constexpr int longest = 4096;
+        Period() : tiny (512), small (1024), middling (2048), large (4096), bins (longest / 2 + 1) {}
         /** The shortest that holds k harmonics with some eighteen points to the highest one's period. */
-        static int sizeFor (int k) noexcept { return k > 110 ? 4096 : (k > 55 ? 2048 : 1024); }
+        static int sizeFor (int k) noexcept { return k > 110 ? 4096 : (k > 55 ? 2048 : (k > 28 ? 1024 : 512)); }
         /** amplitude[1 .. k] to a table of `size` and the points its reader looks at on either side. */
         void make (const double* amplitude, int k, int size, double* table) noexcept
         {
             const double scale = 0.5 * size;
             std::fill (bins.begin(), bins.begin() + size / 2 + 1, cd());
             for (int i = 1; i <= k && i < size / 2; ++i) bins[(size_t) i] = cd (0.0, -amplitude[i] * scale);
-            (size == 1024 ? small : (size == 2048 ? middling : large)).inverse (bins.data(), table + 1);
+            (size == 512 ? tiny : (size == 1024 ? small : (size == 2048 ? middling : large))).inverse (bins.data(), table + 1);
             table[0] = table[size]; table[size + 1] = table[1]; table[size + 2] = table[2];
         }
         static double at (const double* table, double x) noexcept          // (table + 1 is the period's first point)
@@ -146,7 +146,7 @@ namespace tonkori::chelys
             return ((c3 * f + c2) * f + c1) * f + y0;
         }
     private:
-        Fft small, middling, large;
+        Fft tiny, small, middling, large;
         std::vector<cd> bins;
     };
 

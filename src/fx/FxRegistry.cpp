@@ -76,6 +76,7 @@ namespace tonkori::fx
             { chelysInfo(),         makeChelys },
             { donaxInfo(),          makeDonax },
             { charoniaInfo(),       makeCharonia },
+            { prayaInfo(),          makePraya },
             { lapidaryInfo(),       makeLapidary },
             { preampsInfo(),        makePreamps },
             { immersive::binauralInfo(), immersive::makeBinaural },

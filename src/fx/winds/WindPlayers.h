@@ -14,12 +14,12 @@ namespace tonkori::winds
         std::array<Recorded, 8> recorded;
         double loud = 1.0;
 
-        void prepare (Shared& s, int which)
+        void prepare (Shared& s, int which, bool leads, bool onTime)
         {
             shared = &s; seed = 0x9E3779B97F4A7C15ull * (std::uint64_t) (which + 1) + 54321ull; column.belongTo (s, chance);
             // each works out their next hop, and each side of each instrument its next block, at a moment of their own (chelys/ChelysPlayers.h says why)
             auto moment = [&] (double from) { const double x = which * 0.6180339887498949 + from; return (int) ((x - std::floor (x)) * s.hop); };
-            first = which == 0; turn = moment (0.0); sides.prepare (Voices::blockFor (s.rate), 2, Voices::length (s.rate)); sides.startAt (moment (0.45));
+            first = leads; exact = onTime; turn = moment (0.0); sides.prepare (Voices::blockFor (s.rate), 2, Voices::length (s.rate)); sides.startAt (moment (0.45) % Voices::blockFor (s.rate));
             for (auto* v : { &tone, &noise }) v->assign ((size_t) s.hop, 0.0);
             for (auto& v : out) v.assign ((size_t) s.hop, 0.0);
             rest();
@@ -79,10 +79,10 @@ namespace tonkori::winds
             std::fill (tone.begin(), tone.begin() + n, 0.0); std::fill (noise.begin(), noise.begin() + n, 0.0);
             for (int done = 0; done < n;)
             {
-                if (! first && reached < shared->hop && reached >= shared->hop / 4 && due() <= here()) cut();
+                if (! first && exact && reached < shared->hop && reached >= shared->hop / 4 && due() <= here()) cut();
                 if (reached == shared->hop) begin();
                 int m = std::min (n - done, until - reached);
-                if (! first) if (const int next = (int) std::max<std::int64_t> (std::min<std::int64_t> (due() - here(), m), shared->hop / 4 - reached); next < m) m = std::max (1, next);
+                if (! first && exact) if (const int next = (int) std::max<std::int64_t> (std::min<std::int64_t> (due() - here(), m), shared->hop / 4 - reached); next < m) m = std::max (1, next);
                 column.write (reached, m, tone.data() + done, noise.data() + done);
                 for (auto& r : recorded) if (r.on) r.write (noise.data() + done, m, shared->rate);
                 reached += m; done += m;
@@ -102,7 +102,7 @@ namespace tonkori::winds
         std::array<Waiting, 128> waiting; int waitingCount = 0;
         std::array<int, 32> held {}; std::array<double, 32> heldHard {}; int heldCount = 0;
         std::int64_t clock = 0, lastOff = 0;                                // in samples; it stands at the end of the hop
-        int reached = 128, until = 128, turn = 0; bool first = true;        // where in the hop, where it is to end, and when in the ensemble's time this player's hops begin
+        int reached = 128, until = 128, turn = 0; bool first = true, exact = true;        // where in the hop, where it is to end, and when in the ensemble's time this player's hops begin
         double heldLoud = 1.0, phrase = 0.0; int lastShort = -1; std::array<int, 6> recent {}; int recentAt = 0;
 
         std::int64_t here() const noexcept { return clock - (shared->hop - reached); }
@@ -222,20 +222,21 @@ namespace tonkori::winds
     public:
         static int hopFor (double rate) noexcept { return Voices::blockFor (rate); }
 
-        void prepare (double rate)
+        /** `seat` and `among`: when they are some of an orchestra (chelys/ChelysPlayers.h says what that changes). */
+        void prepare (double rate, int seat = 0, int most = mostPlayers, bool amongOthers = false)
         {
-            shared.rate = rate; shared.hop = hopFor (rate);
-            people.clear(); for (int i = 0; i < mostPlayers; ++i) { people.push_back (std::make_unique<Player>()); people.back()->prepare (shared, i); }
+            shared.rate = rate; firstSeat = seat; among = amongOthers; shared.hop = among ? std::min (512, 2 * hopFor (rate)) : hopFor (rate);
+            people.clear(); for (int i = 0; i < std::min (most, mostPlayers); ++i) { people.push_back (std::make_unique<Player>()); people.back()->prepare (shared, i + seat, i == 0 && ! among, ! among); }
             smoothing = 0.002 * 48000.0 / rate;
         }
         /** The instrument in their hands from here on, everything at rest. Both are kept by the caller for as long as they are used. */
         void take (const Bank& bank, const Instrument& what, const Voices& v) noexcept
         {
             shared.bank = &bank; shared.what = &what; muteStands();
-            for (int i = 0; i < mostPlayers; ++i) people[(size_t) i]->voices (v.of[(size_t) i], false);
+            for (int i = 0; i < (int) people.size(); ++i) people[(size_t) i]->voices (v.of[(size_t) ((i + firstSeat) % mostPlayers)], false);
             outGain = toGain (-bank.level[2] - 12.0 + what.level); rest();
         }
-        void become (const Voices& v) noexcept { for (size_t i = 0; i < people.size(); ++i) people[i]->voices (v.of[i], awake && playing[i] != nullptr); }
+        void become (const Voices& v) noexcept { for (size_t i = 0; i < people.size(); ++i) people[i]->voices (v.of[(i + (size_t) firstSeat) % (size_t) mostPlayers], awake && playing[i] != nullptr); }
         bool changing() const noexcept { for (auto* m : playing) if (m != nullptr && m->changing()) return true; return false; }
         bool ready() const noexcept { return shared.bank != nullptr; }
 
@@ -267,16 +268,16 @@ namespace tonkori::winds
                 if (! on) { for (auto& m : people) m->noteOff (key); for (int& k : keys) if (k == key) k = -1; return; }
                 awake = true; for (auto& m : people) m->wake();
             }
-            cut (! each && n == 1); const double loose = shared[looseness]; ++counted;
+            if (! among) cut (! each && n == 1); const double loose = shared[looseness]; ++counted;
             // what comes at one moment, a chord or a change from one to the next, is one breath of each player's
-            if (! sameMoment) for (size_t i = 0; i < waits.size(); ++i) waits[i] = i == 0 ? 0.0 : std::abs (chance.normal()) * 0.014 * loose * 1.5 + chance.unit() * 0.008 * loose;
+            if (! sameMoment) for (size_t i = 0; i < waits.size(); ++i) waits[i] = i == 0 && ! among ? 0.0 : std::abs (chance.normal()) * 0.014 * loose * 1.5 + chance.unit() * 0.008 * loose;
             sameMoment = true;
             if (! each)
             {
                 for (int i = 0; i < n; ++i)
                 {
                     auto& m = *people[(size_t) i]; const double hard = n == 1 ? velocity : clamp (velocity + chance.normal() * 0.035 * loose, 0.02, 1.0);
-                    if (n > 1) m.later (waits[(size_t) i], key, hard, on, art); else if (on) m.noteOn (key, hard, art); else m.noteOff (key);
+                    if (n > 1 || among) m.later (waits[(size_t) i], key, hard, on, art); else if (on) m.noteOn (key, hard, art); else m.noteOff (key);
                 }
             }
             else if (on)
@@ -285,7 +286,7 @@ namespace tonkori::winds
                 for (int k = 0; k < n; ++k)
                 {
                     int best = 0; double least = 1.0e18;
-                    for (int i = 0; i < mostPlayers; ++i)
+                    for (int i = 0; i < (int) people.size(); ++i)
                     {
                         const auto& m = *people[(size_t) i]; const double cost = (keys[(size_t) i] >= 0 ? 2.0e15 : (m.sounding() ? 1.0e15 : 0.0)) + (double) since[(size_t) i] * (m.sounding() || keys[(size_t) i] >= 0 ? 1.0 : 1.0e-6) + i * 1.0e-9;
                         if (cost < least) { least = cost; best = i; }
@@ -295,7 +296,7 @@ namespace tonkori::winds
                     m.later (k == 0 && n == 1 ? 0.0 : waits[(size_t) best] * (n == 1 ? 0.5 : 1.0), key, n == 1 ? velocity : clamp (velocity + chance.normal() * 0.035 * loose, 0.02, 1.0), true, art);
                 }
             }
-            else for (int i = 0; i < mostPlayers; ++i) if (keys[(size_t) i] == key) { keys[(size_t) i] = -1; since[(size_t) i] = counted; people[(size_t) i]->later (waits[(size_t) i] * 0.5, key, 0.0, false, art); }
+            else for (int i = 0; i < (int) people.size(); ++i) if (keys[(size_t) i] == key) { keys[(size_t) i] = -1; since[(size_t) i] = counted; people[(size_t) i]->later (waits[(size_t) i] * 0.5, key, 0.0, false, art); }
             quiet = 0;
         }
         void bendNote (int key, double semitones) noexcept { cut (false); for (auto& m : people) m->bendNote (key, semitones); }
@@ -316,7 +317,7 @@ namespace tonkori::winds
         }
 
         // ---- for the window: the player whose note is the newest
-        const Player& shown() const noexcept { int best = 0; if (shared[chords] > 0.5) for (int i = 1; i < mostPlayers; ++i) if (people[(size_t) i]->sounding() && (since[(size_t) i] > since[(size_t) best] || ! people[(size_t) best]->sounding())) best = i; return *people[(size_t) best]; }
+        const Player& shown() const noexcept { int best = 0; if (shared[chords] > 0.5) for (int i = 1; i < (int) people.size(); ++i) if (people[(size_t) i]->sounding() && (since[(size_t) i] > since[(size_t) best] || ! people[(size_t) best]->sounding())) best = i; return *people[(size_t) best]; }
         const Player& person (int i) const noexcept { return *people[(size_t) i]; }
         double level() const noexcept { return peak; }
         bool isAwake() const noexcept { return awake; }
@@ -326,11 +327,11 @@ namespace tonkori::winds
         std::vector<std::unique_ptr<Player>> people; std::array<Player*, mostPlayers> playing {};
         Chance chance; std::array<std::array<Second, 2>, 2> tones;
         int at = 128, quiet = 0; bool awake = false, sameMoment = false; std::array<double, mostPlayers> waits {};
-        std::array<int, mostPlayers> keys {}; std::array<std::int64_t, mostPlayers> since {}; std::int64_t counted = 0;          // in chords: whose key is whose, and since when
+        int firstSeat = 0; bool among = false; std::array<int, mostPlayers> keys {}; std::array<std::int64_t, mostPlayers> since {}; std::int64_t counted = 0;          // in chords: whose key is whose, and since when
         double outGain = 1.0, expressed = 1.0, toneNow = 99.0, smoothing = 0.002, peak = 0.0;
 
         void muteStands() noexcept { if (shared.what != nullptr) shared.muteDown = -std::log2 (muteScale (*shared.what, std::clamp ((int) std::lround (shared[mute]), 0, mutes - 1))); }
-        int count() const noexcept { return std::clamp ((int) shared[players], 1, mostInLine); }
+        int count() const noexcept { return std::clamp ((int) shared[players], 1, std::min (mostInLine, (int) people.size())); }
         /** Where one of `of` sits, and how loud each of `together` is, so that four are a section and not four times as loud. */
         std::array<double, 2> seat (int i, int of, int together) const noexcept
         {
@@ -341,7 +342,7 @@ namespace tonkori::winds
         void seats (bool atOnce) noexcept
         {
             const int n = count(); const bool each = shared[chords] > 0.5;
-            for (int i = 0; i < mostPlayers; ++i)
+            for (int i = 0; i < (int) people.size(); ++i)
             {
                 auto& m = *people[(size_t) i]; if (! atOnce && ! each && m.sounding() && i >= n) continue;
                 m.gainTo = each ? seat (i, mostPlayers, n) : seat (std::min (i, n - 1), n, n); if (atOnce) m.gain = m.gainTo;
@@ -350,18 +351,18 @@ namespace tonkori::winds
         void cut (bool everyone = true) noexcept
         {
             if (! awake) return;
-            for (size_t i = 0; i < playing.size(); ++i) if (playing[i] != nullptr && (i == 0 || everyone)) playing[i]->cut();
+            for (size_t i = 0; i < people.size(); ++i) if (playing[i] != nullptr && (i == 0 || everyone)) playing[i]->cut();
             at = shared.hop;
         }
         void begin() noexcept
         {
             const int n = count(); const bool each = shared[chords] > 0.5; bool any = false;
-            for (int i = 0; i < mostPlayers; ++i)
+            for (int i = 0; i < (int) people.size(); ++i)
             {
                 auto& m = *people[(size_t) i]; const bool has = i == 0 || (! each && i < n) || m.sounding();
                 if (! has && playing[(size_t) i] != nullptr) { m.cut(); m.restFilters(); }
                 playing[(size_t) i] = has ? &m : nullptr;
-                if (i == 0) m.begin();
+                if (i == 0 && ! among) m.begin();
                 any = any || (has && m.sounding());
             }
             seats (false);
@@ -375,7 +376,7 @@ namespace tonkori::winds
         void write (double* l, double* r, int n) noexcept
         {
             double* out[2] { l, r }; double sum[2][512]; for (auto& w : sum) std::fill (w, w + n, 0.0);
-            for (size_t i = 0; i < playing.size(); ++i)
+            for (size_t i = 0; i < people.size(); ++i)
             {
                 if (playing[i] == nullptr) { people[i]->sleep (n); continue; }
                 auto& m = *playing[i]; m.write (n);

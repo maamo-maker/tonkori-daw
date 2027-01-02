@@ -125,6 +125,8 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/DonaxPanel.cpp
     src/fx/FxCharonia.cpp
     src/fx/CharoniaPanel.cpp
+    src/fx/FxPraya.cpp
+    src/fx/PrayaPanel.cpp
     src/fx/winds/WindLibrary.cpp
     src/ai/AiPlatform.cpp
     src/llm/Awake.cpp
