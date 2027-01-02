@@ -39,6 +39,12 @@ A concert orchestra's string sections are larger than these: sixteen first violi
 
 When a key is slurred to, whoever held the old note takes the new one in the same bow or breath. What comes at the same sample is one chord, and is dealt out as one.
 
+## How loud they are
+
+They are balanced as an ear weighs them (BS.1770), each section on all of its notes in the symphony's size. Soft, everyone is about as loud as the violins: the trumpets 5 dB under them, the horns level. Loud, the brass opens wider than the strings do, as orchestrators have always reckoned: the trumpets, the trombones and the tuba are some 4 dB over six first violins at fff, the horns a little under them, and the woodwinds 6 under.
+
+This is a reckoning and not a measurement of an orchestra. Each section has a level of its own.
+
 ## Nobody is on the beat
 
 Chelys, Donax and Charonia start a note at its own sample. An orchestra does not: **Loose** sets how far apart its players come in, and the first of them starts with the next step of his own work, some 5 ms after the note at the most. That is the one promise of the others that Praya does not keep, and it is what makes an orchestra affordable: each of the forty-five does his sums at a moment of his own, so that they never all come at once.
@@ -83,7 +89,7 @@ The woodwind and the brass sections were compared with no recorded section, beca
 
 ## What it costs
 
-One core of the machine it was made on, a chord of six every second in a room, blocks of 2.7 ms: 37 % for a chamber orchestra, 49 % for a studio orchestra, 50 % for a symphony orchestra, and 72 % in the longest block. That is most of what one track may take, so a symphony orchestra is for a fast machine or a larger buffer, or to be frozen.
+One core of the machine it was made on, a chord of six every second in a room, blocks of 2.7 ms: 33 to 37 % for a chamber orchestra, 46 to 49 % for a studio orchestra, 46 to 53 % for a symphony orchestra, and 83 % in the longest block of several runs. That is most of what one track may take, so a symphony orchestra is for a fast machine or a larger buffer, or to be frozen.
 
 **At 96 and 192 kHz it costs the same.** Nobody in an orchestra sounds above 20 kHz, so Praya is worked out at 48 kHz (44.1 in a session of 88.2 or 176.4) and the samples between are drawn through the ones on either side. Every second or fourth sample is the same as in a 48 kHz session, half a millisecond later, and what does not belong to the sound is 120 dB under it.
 

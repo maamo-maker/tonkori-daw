@@ -22,21 +22,22 @@ namespace tonkori::orchestra
         bool low;                                              // of more notes than it can share out, it takes the lowest
         int under;                                             // where it usually sounds: 0, or -1 an octave under what is written
         double level;                                          // dB, so that the orchestra is balanced as it sits
+        double opens;                                          // dB more from nothing to fff than a string section: soft brass sits in the strings, loud brass over them
     };
     inline constexpr Section sections[] {
-        { "Violins I",  strings,   chelys::violin,     55, 100, -0.80,  5.4, { 2, 4, 6 }, false,  0,  -0.5 },
-        { "Violins II", strings,   chelys::violin,     55,  93, -0.46,  6.2, { 2, 4, 6 }, false,  0, -0.5 },
-        { "Violas",     strings,   chelys::viola,      48,  84,  0.42,  6.2, { 2, 3, 5 }, false,  0, -1.5 },
-        { "Cellos",     strings,   chelys::cello,      36,  77,  0.76,  5.6, { 2, 3, 5 }, true,   0,  1.5 },
-        { "Basses",     strings,   chelys::contrabass, 28,  58,  0.96,  7.8, { 1, 2, 4 }, true,  -1,  3.5 },
-        { "Flutes",     woodwinds, 1,                  59,  96, -0.15,  8.4, { 1, 2, 2 }, false,  0, -3.5 },
-        { "Oboes",      woodwinds, 3,                  58,  90,  0.15,  8.4, { 1, 2, 2 }, false,  0, -4.0 },
-        { "Clarinets",  woodwinds, 5,                  50,  89, -0.36, 10.0, { 1, 2, 2 }, false,  0, -4.0 },
-        { "Bassoons",   woodwinds, 7,                  34,  72,  0.36, 10.0, { 1, 2, 2 }, true,   0, -2.0 },
-        { "Trumpets",   brass,     10,                 54,  84,  0.00, 12.6, { 1, 2, 3 }, false,  0,  0.5 },
-        { "Horns",      brass,     11,                 34,  77, -0.66, 11.2, { 1, 2, 4 }, false,  0,  0.0 },
-        { "Trombones",  brass,     12,                 34,  70,  0.46, 12.8, { 1, 2, 3 }, true,   0,  1.0 },
-        { "Tuba",       brass,     14,                 30,  60,  0.72, 12.4, { 1, 1, 1 }, true,  -1,  -0.5 } };
+        { "Violins I",  strings,   chelys::violin,     55, 100, -0.80,  5.4, { 2, 4, 6 }, false,  0,  -0.5,  0.0 },
+        { "Violins II", strings,   chelys::violin,     55,  93, -0.46,  6.2, { 2, 4, 6 }, false,  0, -0.5,  0.0 },
+        { "Violas",     strings,   chelys::viola,      48,  84,  0.42,  6.2, { 2, 3, 5 }, false,  0, -1.5,  0.0 },
+        { "Cellos",     strings,   chelys::cello,      36,  77,  0.76,  5.6, { 2, 3, 5 }, true,   0,  1.5,  0.0 },
+        { "Basses",     strings,   chelys::contrabass, 28,  58,  0.96,  7.8, { 1, 2, 4 }, true,  -1,  3.5,  0.0 },
+        { "Flutes",     woodwinds, 1,                  59,  96, -0.15,  8.4, { 1, 2, 2 }, false,  0, -3.5,  0.0 },
+        { "Oboes",      woodwinds, 3,                  58,  90,  0.15,  8.4, { 1, 2, 2 }, false,  0, -4.0,  0.0 },
+        { "Clarinets",  woodwinds, 5,                  50,  89, -0.36, 10.0, { 1, 2, 2 }, false,  0, -4.0,  0.0 },
+        { "Bassoons",   woodwinds, 7,                  34,  72,  0.36, 10.0, { 1, 2, 2 }, true,   0, -2.0,  0.0 },
+        { "Trumpets",   brass,     10,                 54,  84,  0.00, 12.6, { 1, 2, 3 }, false,  0,  0.5, 14.0 },
+        { "Horns",      brass,     11,                 34,  77, -0.66, 11.2, { 1, 2, 4 }, false,  0,  0.0,  7.0 },
+        { "Trombones",  brass,     12,                 34,  70,  0.46, 12.8, { 1, 2, 3 }, true,   0,  1.0, 14.0 },
+        { "Tuba",       brass,     14,                 30,  60,  0.72, 12.4, { 1, 1, 1 }, true,  -1,  -0.5, 12.0 } };
     constexpr int numSections = (int) std::size (sections), numStrings = 5, numWinds = numSections - numStrings, mostParts = 4;
     inline const char* const sizeNames[3] { "Chamber", "Studio", "Symphony" };
 
@@ -124,7 +125,8 @@ namespace tonkori::orchestra
         void rest() noexcept
         {
             for (auto& g : groups) { for (auto& p : g.parts) { p.each ([] (auto& e) { if (e.ready()) e.rest(); }); p.key = p.sounding = -1; } g.place.rest(); g.peak = 0.0; g.gate = g.gateTo; }
-            numHeld = numPending = 0; clock = lastAttack = 0; pedal = false;
+            numHeld = numPending = 0; clock = lastAttack = 0; pedal = false; if (touched) loud = 0.6;
+            if (size >= 0) { balance(); for (auto& g : groups) g.place.gain = g.place.gainTo; }
         }
 
         // ---- who there is, and where
@@ -145,6 +147,8 @@ namespace tonkori::orchestra
             auto& g = groups[(size_t) s]; if (g.on == on && g.level == levelDb && g.octave == octave) return;
             if (g.on && ! on) silence (g); const bool other = g.octave != octave || g.on != on; g.on = on; g.level = levelDb; g.octave = octave; balance(); if (other) redeal = true;
         }
+        /** How loud they are asked to play, 0 to 1; or, when each note's touch says it, that of the last ones struck. */
+        void drive (double how, bool byTouch) noexcept { touched = byTouch; if (! byTouch && how != loud) { loud = how; balance(); } }
         void deal (Dealing d) noexcept { if (d != dealing) { dealing = d; redeal = true; } }
         template <typename Do> void everyString (Do&& what) { for (int s = 0; s < numStrings; ++s) for (auto& p : groups[(size_t) s].parts) if (p.bowed != nullptr) what (*p.bowed, sections[s]); }
         template <typename Do> void everyWind (Do&& what)   { for (int s = numStrings; s < numSections; ++s) for (auto& p : groups[(size_t) s].parts) if (p.blown != nullptr) what (*p.blown, sections[s]); }
@@ -198,14 +202,14 @@ namespace tonkori::orchestra
         struct Key { int key = 0; double velocity = 0.5; std::int64_t since = 0; bool down = true; };
         struct Event { int key = 0; double velocity = 0.0; bool on = false; };
 
-        std::array<Group, numSections> groups; double sampleRate = 48000.0; int size = -1; double wide = -1.0, deep = -1.0;
+        std::array<Group, numSections> groups; double sampleRate = 48000.0; int size = -1; double wide = -1.0, deep = -1.0, loud = 0.6; bool touched = false;
         std::array<std::vector<double>, 2> mixing;
         std::array<Key, 32> held {}; int numHeld = 0; std::array<Event, 128> pending {}; int numPending = 0;
         std::int64_t clock = 0, lastAttack = 0; bool pedal = false, redeal = false; int wayNow = legato; Dealing dealing = toAll;
 
         void silence (Group& g) noexcept { for (auto& p : g.parts) { p.each ([] (auto& e) { e.stop(); }); p.key = p.sounding = -1; } }
         /** A section is louder than one of its players, and not as many times as it has them (theirs is the same law: chelys/ChelysPlayers.h). */
-        void balance() noexcept { for (int s = 0; s < numSections; ++s) { auto& g = groups[(size_t) s]; g.place.gainTo = toGain (sections[s].level + g.level - 15.0) * std::pow ((double) std::max (1, g.people), 0.40) / std::max (1, g.numParts); } }
+        void balance() noexcept { for (int s = 0; s < numSections; ++s) { auto& g = groups[(size_t) s]; g.place.gainTo = toGain (sections[s].level + g.level + sections[s].opens * std::max (-0.25, loud - 0.5) - 16.0) * std::pow ((double) std::max (1, g.people), 0.40) / std::max (1, g.numParts); } }
 
         int find (int key) const noexcept { for (int i = 0; i < numHeld; ++i) if (held[(size_t) i].key == key) return i; return -1; }
         /** The note a section plays for a key: in its octave if it has it there, or else where it has it; or none. */
@@ -274,6 +278,7 @@ namespace tonkori::orchestra
         }
         numPending = 0; const bool all = redeal; redeal = false;
         if (numBegun > 0) lastAttack = clock;
+        if (touched && numBegun > 0) { double most = 0.0; for (int i = 0; i < numBegun; ++i) if (const int k = find (begun[(size_t) i]); k >= 0) most = std::max (most, held[(size_t) k].velocity); if (most != loud) { loud = most; balance(); } }
         std::array<std::array<int, mostParts>, numSections> wanted; dealTo (wanted); const auto soon = (std::int64_t) (0.35 * sampleRate), moment = (std::int64_t) (0.040 * sampleRate);
         auto isNew = [&] (int key) { for (int i = 0; i < numBegun; ++i) if (begun[(size_t) i] == key) return true; return false; };
         for (int s = 0; s < numSections; ++s)

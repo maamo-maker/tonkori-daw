@@ -210,7 +210,7 @@ namespace tonkori::fx
         const int from = juce::roundToInt (v (pDynFrom)), how = way(); const bool shapes = how == orch::fortepiano || how == orch::swell, byTouch = from == 2 || (from == 0 && ! driven); shownTouch.store (byTouch);
         const double dynamics = juce::jlimit (0.0, 1.0, asked * (shapes ? shapeNow : 1.0)), expression = handed (handExpr, pExpr, 0.01), vibrato = std::max (handed (handVib, pVib, 0.01), pressed * 2.0), touch = byTouch && ! shapes ? 1.0 : 0.0;
 
-        players.resize (juce::jlimit (0, 2, juce::roundToInt (v (pSize)))); players.sit (part (pWidth), part (pDepth)); players.deal (v (pDeal) > 0.5 ? orch::divided : orch::toAll);
+        players.resize (juce::jlimit (0, 2, juce::roundToInt (v (pSize)))); players.sit (part (pWidth), part (pDepth)); players.deal (v (pDeal) > 0.5 ? orch::divided : orch::toAll); players.drive (dynamics, touch > 0.5);
         for (int s = 0; s < orch::numSections; ++s) { const int p = pSection + s * 3; players.section (s, v (p) > 0.5, v (p + 1), juce::roundToInt (v (p + 2)) - 1); }
 
         const double phrase = part (pPhrase), attack = part (pAttack), tight = part (pTight), loose = part (pLoose), tone = part (pTone), human = part (pHuman), tune = v (pTune) + nudge, transpose = v (pTransp), range = v (pBendRange), curve = v (pVelCurve);

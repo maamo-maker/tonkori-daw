@@ -85,6 +85,14 @@ namespace prayatest
             check (std::abs (i / rate - 2.0) < 0.35 && db (end / begins) > 10.0 && falls < -8.0 && opens > 14.0, "Praya: a swell told to take two seconds is there after " + two (i / rate) + ", " + one (db (end / begins)) + " dB up; a fortepiano falls by " + one (-falls) + "; the wheel opens the whole orchestra by " + one (opens));
         }
 
+        // ===== soft brass sits in the strings, loud brass stands over them; by the wheel and by touch
+        {
+            auto loud = [&] (int s, int key, float dyn, int from, int touch) { auto p = make ({ s }); set (*p, "size", 2); set (*p, "art", orch::longNotes); set (*p, "dyn", dyn); set (*p, "dynFrom", (float) from); const auto x = run (*p, 84000, { on (0, key, touch) }); return db (std::sqrt (rms (x[0], 36000, 84000) * rms (x[1], 36000, 84000))); };
+            auto over = [&] (float dyn, int from, int touch) { double sum = 0.0; for (int k : { 0, 4, 8, 12 }) sum += loud (trumpets, 60 + k, dyn, from, touch) - loud (violinsOne, 69 + k, dyn, from, touch); return sum / 4.0; };
+            const double soft = over (25, 1, 90), full = over (95, 1, 90), softly = over (60, 2, 25), hard = over (60, 2, 122);
+            check (soft < -1.0 && full > 2.0 && softly < -1.0 && hard > 2.0, "Praya: soft, the trumpets are under the violins (" + one (soft) + " dB by the wheel, " + one (softly) + " by touch); loud, they are over them (" + one (full) + ", " + one (hard) + ")");
+        }
+
         // ===== nobody hangs; the pedal; a rest is silence again
         {
             auto p = make(); set (*p, "size", 0); set (*p, "loose", 100); std::vector<Event> e; juce::Random r (2890); for (int k = 0; k < 150; ++k) { const int at = k * 600 + r.nextInt (300), n = 30 + r.nextInt (66); if (k % 6 == 0) e.push_back ({ at, M::controllerEvent (1, 32, 1 + r.nextInt (10)) }); if (k % 17 == 0) e.push_back ({ at, M::controllerEvent (1, 64, k % 34 == 0 ? 127 : 0) }); e.push_back (on (at, n, 20 + r.nextInt (100))); e.push_back (off (at + 20 + r.nextInt (900), n)); } e.push_back ({ 92000, M::controllerEvent (1, 64, 0) });

@@ -11,6 +11,7 @@ Put one on a track with **Track > New Instrument Track...**, or from the **+** o
 | **Praya**, an instrument | Violins I and II, violas, cellos, basses, flutes, oboes, clarinets, bassoons, trumpets, horns, trombones and a tuba, each with its own level, octave and seat | 289 |
 | Three sizes | Chamber (17 players), Studio (31), Symphony (45) | 289 |
 | Chords dealt out | The strings share a chord's notes, and so do the woodwinds and the brass: violins and flutes on the top, cellos, bassoons and trombones at the bottom, basses and tuba an octave under. Sections divide when there are more notes. Or every key goes to everyone who has it | 289 |
+| Brass that opens wider than the strings | Soft, it sits in them; loud, it stands over them, by the wheel, the breath or your touch | 289 |
 | Lines that are slurred | Whoever had the note you let go of takes the new one, in the same bow or breath | 289 |
 | 10 ways to play | Legato, long, marcato, hushed, tremolo, trill, staccato, pizzicato, fortepiano, swell. From the window, the keys from C0 to A0, controller 32 or a program change | 289 |
 | Its window | The stage as the conductor sees it, every player a point that lights as it sounds. Click a section to send it out or call it back. The keyboard shows which family has each key | 289, 128, 216 |
