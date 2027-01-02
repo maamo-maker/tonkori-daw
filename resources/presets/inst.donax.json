@@ -1,0 +1,772 @@
+{
+  "plugin": "inst.donax",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Flute on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist, legato, on a scoring stage. Overlap the notes to slur them; the wheel or a breath controller shapes the line.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 1
+      }
+    },
+    {
+      "name": "Oboe on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist, legato: narrow and steady, it carries over everything.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 3
+      }
+    },
+    {
+      "name": "Clarinet on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist, legato, without vibrato, as it is played in an orchestra.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 5
+      }
+    },
+    {
+      "name": "Bassoon on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist, legato, from the low B flat to the tenor's range.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 7
+      }
+    },
+    {
+      "name": "Dry for Your Own Room",
+      "category": "Starting Points",
+      "description": "The instrument alone: reverb off, for a room or a send of your own.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "dry",
+        "close"
+      ],
+      "values": {
+        "instrument": 5,
+        "reverb": 0
+      }
+    },
+    {
+      "name": "Flute at Noon",
+      "category": "Strings & Orchestral",
+      "description": "Low and lazy, the breath in the sound, the vibrato slow to come.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "warm",
+        "breath"
+      ],
+      "values": {
+        "instrument": 1,
+        "dyn": 42,
+        "vib": 115,
+        "vibDelay": 150,
+        "breath": 190,
+        "phrase": 80,
+        "edge": -20,
+        "room": 1,
+        "close": -3,
+        "tree": -2,
+        "wide": -8,
+        "far": -11
+      }
+    },
+    {
+      "name": "Silver in the Chapel",
+      "category": "Strings & Orchestral",
+      "description": "A flute by itself under a stone roof. Leave room between the phrases.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "air"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 1,
+        "vib": 85,
+        "phrase": 65,
+        "room": 3,
+        "close": -6,
+        "tree": -3,
+        "wide": -6,
+        "far": -8
+      }
+    },
+    {
+      "name": "Alto Flute, Near",
+      "category": "Strings & Orchestral",
+      "description": "Dark, and so close that the breath is half of it.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "close",
+        "intimate"
+      ],
+      "values": {
+        "instrument": 2,
+        "dyn": 35,
+        "breath": 240,
+        "vib": 80,
+        "tone": -10,
+        "room": 2,
+        "close": 0,
+        "tree": -9,
+        "wide": -16,
+        "far": -20
+      }
+    },
+    {
+      "name": "Piccolo Over the Band",
+      "category": "Strings & Orchestral",
+      "description": "Bright and hard tongued, over everybody else.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "bright",
+        "march"
+      ],
+      "values": {
+        "instrument": 0,
+        "art": 3,
+        "edge": 30,
+        "tongue": 140,
+        "vib": 60,
+        "close": -8,
+        "tree": -1,
+        "wide": -6,
+        "far": -9
+      }
+    },
+    {
+      "name": "Oboe Lament",
+      "category": "Strings & Orchestral",
+      "description": "A slow line with wide vibrato, each note leaning on the next.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "sad",
+        "warm"
+      ],
+      "values": {
+        "instrument": 3,
+        "vib": 160,
+        "vibDelay": 70,
+        "phrase": 90,
+        "slur": -25,
+        "slides": 30,
+        "dyn": 52,
+        "room": 1,
+        "close": -5,
+        "tree": -2,
+        "wide": -7,
+        "far": -9
+      }
+    },
+    {
+      "name": "Shepherd's Cor Anglais",
+      "category": "Strings & Orchestral",
+      "description": "Far off and unhurried, as from a hillside.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "far",
+        "pastoral"
+      ],
+      "values": {
+        "instrument": 4,
+        "vib": 110,
+        "phrase": 75,
+        "dyn": 50,
+        "room": 3,
+        "close": -14,
+        "tree": -5,
+        "wide": -4,
+        "far": -3
+      }
+    },
+    {
+      "name": "Clarinet from Nothing",
+      "category": "Strings & Orchestral",
+      "description": "Echo tone: it begins under the silence. The wheel brings it out.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "soft",
+        "echo"
+      ],
+      "values": {
+        "instrument": 5,
+        "art": 4,
+        "dyn": 18,
+        "attack": -60,
+        "phrase": 70,
+        "room": 1,
+        "close": -6,
+        "tree": -2,
+        "wide": -6,
+        "far": -8
+      }
+    },
+    {
+      "name": "Late Set Clarinet",
+      "category": "Strings & Orchestral",
+      "description": "Vibrato, slides and a little breath, for after midnight.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "jazz",
+        "slide"
+      ],
+      "values": {
+        "instrument": 5,
+        "vib": 260,
+        "vibRate": 108,
+        "slides": 70,
+        "slur": -35,
+        "breath": 170,
+        "inton": 80,
+        "room": 2,
+        "close": 0,
+        "tree": -7,
+        "wide": -14,
+        "far": -18
+      }
+    },
+    {
+      "name": "Street Band Clarinet",
+      "category": "Strings & Orchestral",
+      "description": "Quick fingers, trills, slides up to the note.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "folk",
+        "dance"
+      ],
+      "values": {
+        "instrument": 5,
+        "edge": 35,
+        "tongue": 150,
+        "slur": 45,
+        "slides": 55,
+        "vib": 180,
+        "trillRate": 9.5,
+        "trillInt": 0,
+        "room": 2,
+        "close": -1,
+        "tree": -6,
+        "wide": -12,
+        "far": -16
+      }
+    },
+    {
+      "name": "Bassoon at the Opening",
+      "category": "Strings & Orchestral",
+      "description": "A bassoon at the top of its range, alone, a little strained. Play high.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "high",
+        "exposed"
+      ],
+      "values": {
+        "instrument": 7,
+        "edge": 15,
+        "vib": 120,
+        "vibDelay": 60,
+        "dyn": 48,
+        "slides": 35,
+        "phrase": 70,
+        "room": 1,
+        "close": -3,
+        "tree": -2,
+        "wide": -8,
+        "far": -10
+      }
+    },
+    {
+      "name": "Without Vibrato",
+      "category": "Strings & Orchestral",
+      "description": "A plain, steady sound: early music, or a drone under something else.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "plain",
+        "early"
+      ],
+      "values": {
+        "instrument": 3,
+        "vib": 0,
+        "inton": 20,
+        "phrase": 20,
+        "room": 3,
+        "close": -5,
+        "tree": -3,
+        "wide": -8,
+        "far": -10
+      }
+    },
+    {
+      "name": "Breath and Keys",
+      "category": "Strings & Orchestral",
+      "description": "A flute a hand's breadth away: more air than tone.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "close",
+        "air"
+      ],
+      "values": {
+        "instrument": 1,
+        "dyn": 20,
+        "breath": 400,
+        "edge": -60,
+        "vib": 40,
+        "room": 2,
+        "close": 2,
+        "tree": -14,
+        "wide": -24,
+        "far": -28
+      }
+    },
+    {
+      "name": "Woods on the Beat",
+      "category": "Strings & Orchestral",
+      "description": "Recorded staccato, its beginnings trimmed so that it sits on the grid.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "staccato",
+        "short",
+        "tight"
+      ],
+      "values": {
+        "instrument": 5,
+        "art": 9,
+        "tight": 100,
+        "room": 2,
+        "close": -2,
+        "tree": -3,
+        "wide": -10,
+        "far": -14
+      }
+    },
+    {
+      "name": "Laughing Bassoon",
+      "category": "Strings & Orchestral",
+      "description": "Short and dry, low in the range: a walk that is not quite serious.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "staccato",
+        "comic"
+      ],
+      "values": {
+        "instrument": 7,
+        "art": 9,
+        "tight": 75,
+        "human": 140,
+        "room": 2,
+        "close": -1,
+        "tree": -5,
+        "wide": -12,
+        "far": -15
+      }
+    },
+    {
+      "name": "Double Tongued Flute",
+      "category": "Strings & Orchestral",
+      "description": "Hold a note and the tongue repeats it. Double sets how fast.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "tongue",
+        "fast"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 10,
+        "tongRate": 11,
+        "tongue": 120,
+        "close": -4,
+        "tree": -1,
+        "wide": -8,
+        "far": -10
+      }
+    },
+    {
+      "name": "Two Oboes, Portato",
+      "category": "Strings & Orchestral",
+      "description": "Every note begun again in one breath, as in a slow march.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "portato",
+        "pair"
+      ],
+      "values": {
+        "instrument": 3,
+        "art": 2,
+        "players": 2,
+        "loose": 35,
+        "width": 40,
+        "room": 1,
+        "close": -5,
+        "tree": -1,
+        "wide": -7,
+        "far": -10
+      }
+    },
+    {
+      "name": "Trills for Birds",
+      "category": "Strings & Orchestral",
+      "description": "A flute's trill, fast and high, a whole step up.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "trill",
+        "solo",
+        "bird"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 7,
+        "trillRate": 10.5,
+        "dyn": 50,
+        "room": 3,
+        "close": -6,
+        "tree": -3,
+        "wide": -5,
+        "far": -7
+      }
+    },
+    {
+      "name": "Fluttering Flutes",
+      "category": "Strings & Orchestral",
+      "description": "Three flutes, the tongue fluttering: a shiver or a swarm, by the wheel.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "flutter",
+        "section"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 5,
+        "players": 3,
+        "loose": 70,
+        "width": 85,
+        "close": -8,
+        "tree": -2,
+        "wide": -5,
+        "far": -8
+      }
+    },
+    {
+      "name": "Three Flutes",
+      "category": "Strings & Orchestral",
+      "description": "All three on one line, seated side by side.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "three"
+      ],
+      "values": {
+        "instrument": 1,
+        "players": 3,
+        "loose": 45,
+        "width": 65,
+        "vib": 80,
+        "close": -9,
+        "tree": -1,
+        "wide": -5,
+        "far": -8
+      }
+    },
+    {
+      "name": "Clarinets in Chords",
+      "category": "Strings & Orchestral",
+      "description": "A player for each note of a chord: soft, closed and even.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "chords",
+        "choir"
+      ],
+      "values": {
+        "instrument": 5,
+        "chords": 1,
+        "dyn": 40,
+        "loose": 35,
+        "width": 85,
+        "edge": -20,
+        "room": 1,
+        "close": -9,
+        "tree": -2,
+        "wide": -5,
+        "far": -7
+      }
+    },
+    {
+      "name": "Flute Choir",
+      "category": "Strings & Orchestral",
+      "description": "Alto flutes, one to each note, in a chapel.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "chords",
+        "soft"
+      ],
+      "values": {
+        "instrument": 2,
+        "chords": 1,
+        "dyn": 45,
+        "vib": 70,
+        "loose": 50,
+        "width": 100,
+        "breath": 130,
+        "room": 3,
+        "close": -12,
+        "tree": -4,
+        "wide": -4,
+        "far": -5
+      }
+    },
+    {
+      "name": "Reeds at Dawn",
+      "category": "Strings & Orchestral",
+      "description": "Cors anglais in chords, hardly begun.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "chords",
+        "dark"
+      ],
+      "values": {
+        "instrument": 4,
+        "chords": 1,
+        "dyn": 28,
+        "attack": -45,
+        "vib": 50,
+        "loose": 60,
+        "width": 90,
+        "room": 3,
+        "close": -12,
+        "tree": -4,
+        "wide": -5,
+        "far": -5
+      }
+    },
+    {
+      "name": "Four Bassoons",
+      "category": "Strings & Orchestral",
+      "description": "Four on one line, the weight under a tune.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "low"
+      ],
+      "values": {
+        "instrument": 7,
+        "players": 4,
+        "loose": 45,
+        "width": 60,
+        "vib": 60,
+        "close": -8,
+        "tree": -1,
+        "wide": -6,
+        "far": -9
+      }
+    },
+    {
+      "name": "Something in the Cellar",
+      "category": "Post & Dialogue",
+      "description": "A contrabassoon, low and growling. It is not pleased.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "low",
+        "growl",
+        "suspense"
+      ],
+      "values": {
+        "instrument": 8,
+        "art": 6,
+        "dyn": 55,
+        "edge": 25,
+        "tone": -15,
+        "close": -2,
+        "tree": -3,
+        "wide": -8,
+        "far": -9
+      }
+    },
+    {
+      "name": "Under the Floorboards",
+      "category": "Post & Dialogue",
+      "description": "A bass clarinet that only murmurs. Good under a held shot.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "low",
+        "soft",
+        "suspense"
+      ],
+      "values": {
+        "instrument": 6,
+        "art": 1,
+        "dyn": 15,
+        "attack": -70,
+        "breath": 220,
+        "vib": 0,
+        "room": 3,
+        "close": -4,
+        "tree": -4,
+        "wide": -7,
+        "far": -8
+      }
+    },
+    {
+      "name": "Breath Alone",
+      "category": "Creative",
+      "description": "The air in the tube, without the note: wind with a pitch.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "air",
+        "noise",
+        "wind"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 13,
+        "breath": 320,
+        "room": 3,
+        "close": -2,
+        "tree": -4,
+        "wide": -6,
+        "far": -7
+      }
+    },
+    {
+      "name": "Two Colours of One Note",
+      "category": "Creative",
+      "description": "Bisbigliando: the same note by two fingerings in turn.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "bisbigliando",
+        "shimmer"
+      ],
+      "values": {
+        "instrument": 2,
+        "art": 8,
+        "trillRate": 6,
+        "dyn": 45,
+        "room": 3,
+        "close": -5,
+        "tree": -4,
+        "wide": -5,
+        "far": -7
+      }
+    },
+    {
+      "name": "Sirens",
+      "category": "Creative",
+      "description": "Clarinets that slide from note to note, each at a pace of its own.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "gliss",
+        "slide",
+        "odd"
+      ],
+      "values": {
+        "instrument": 5,
+        "art": 11,
+        "players": 4,
+        "loose": 100,
+        "width": 100,
+        "human": 160,
+        "slur": -50,
+        "room": 1,
+        "close": -6,
+        "tree": -3,
+        "wide": -5,
+        "far": -7
+      }
+    },
+    {
+      "name": "Falling Away",
+      "category": "Creative",
+      "description": "Each note drops as it is let go.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "fall",
+        "comic"
+      ],
+      "values": {
+        "instrument": 5,
+        "art": 12,
+        "edge": 25,
+        "room": 2,
+        "close": -2,
+        "tree": -4,
+        "wide": -11,
+        "far": -14
+      }
+    },
+    {
+      "name": "A Flute Too Long",
+      "category": "Creative",
+      "description": "A tube that nobody has built: an alto flute, longer still.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "odd",
+        "deep"
+      ],
+      "values": {
+        "instrument": 2,
+        "size": -90,
+        "transp": -7,
+        "breath": 180,
+        "dyn": 55,
+        "room": 3,
+        "close": -4,
+        "tree": -4,
+        "wide": -6,
+        "far": -7
+      }
+    },
+    {
+      "name": "Bass Clarinet Line",
+      "category": "Bass",
+      "description": "Dry and close, tongued hard: put it under a rhythm section.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/DONAX.md); Tonkori's original set",
+      "tags": [
+        "bass",
+        "dry"
+      ],
+      "values": {
+        "instrument": 6,
+        "art": 2,
+        "reverb": 0,
+        "tongue": 150,
+        "edge": 20,
+        "tone": 8,
+        "phrase": 15
+      }
+    }
+  ]
+}

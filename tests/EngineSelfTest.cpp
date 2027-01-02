@@ -739,6 +739,13 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "BenthosTests.inc"               // Rumbling in the Benthos: a piece of sea bed that answers (group 285)
 #include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
 #include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
+#include "TonkoriChelys.h"
+#include "ChelysTests.inc"                // Chelys, the strings: violin, viola, cello and contrabass (group 286)
+#include "TonkoriDonax.h"
+#include "DonaxTests.inc"                 // Donax, the woodwinds, from piccolo to contrabassoon (group 287)
+#include "TonkoriCharonia.h"
+#include "CharoniaTests.inc"              // Charonia, the brass, from piccolo trumpet to contrabass tuba (group 288)
+#include "PrayaTests.inc"                 // Praya, the orchestra: thirteen sections on one keyboard (group 289)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
@@ -1549,6 +1556,26 @@ int main (int argc, char* argv[])
                 std::cout << "[279] Sepia, a cuttlefish: it hides behind the other tracks or shows where they leave room, its three patterns, its wave, its ink; its window, the animal in three dimensions" << std::endl;
                 sepiatest::tests();
                 sepiawindowtest::tests();
+            }
+            if (all || only.contains ("286"))
+            {
+                std::cout << "[286] Chelys: the four strings in tune and on time, slurs, sections, rooms, the recordings fetched and taken up, an export" << std::endl;
+                chelystest::tests (engine, dir);
+            }
+            if (all || only.contains ("287"))
+            {
+                std::cout << "[287] Donax: the nine woodwinds in tune and on time, the tubes, the tongue, the breath, lines and chords, the picture pressed, the recordings fetched and taken up, an export" << std::endl;
+                donaxtest::tests (engine, dir);
+            }
+            if (all || only.contains ("288"))
+            {
+                std::cout << "[288] Charonia: the seven brass in tune and on time, valves and slides, rips, mutes and swells, the picture pressed and dragged, the recordings fetched and taken up, an export" << std::endl;
+                charoniatest::tests (engine, dir);
+            }
+            if (all || only.contains ("289"))
+            {
+                std::cout << "[289] Praya: the orchestra, who of its thirteen sections plays which note, in tune, block sizes, swells, sections sent out and called back, its window, an export" << std::endl;
+                prayatest::tests (engine, dir);
             }
             if (all || only.contains ("280"))
             {

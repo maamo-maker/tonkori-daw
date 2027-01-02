@@ -33,7 +33,7 @@ namespace tonkori::plugins
 
     inline const juce::StringArray& instrumentCategories()
     {
-        static const juce::StringArray c { "Synth", "Sampler", "Drums & Beats", "Piano & Keys", "Guitar & Strings", "Other instruments" };
+        static const juce::StringArray c { "Synth", "Sampler", "Drums & Beats", "Piano & Keys", "Guitar & Strings", "Winds & Brass", "Orchestra", "Other instruments" };
         return c;
     }
 
@@ -135,6 +135,8 @@ namespace tonkori::plugins
             static const std::vector<Rule> r {
                 { "Drums & Beats",     { "drum", "battery", "maschine", "beat", "kit", "perc" } },
                 { "Piano & Keys",      { "piano", "keys", "organ", "rhodes", "wurli", "clav" } },
+                { "Orchestra",         { "orchestra", "symphon", "philharmon" } },
+                { "Winds & Brass",     { "woodwind", "flute", "piccolo", "oboe", "cor anglais", "english horn", "french horn", "clarinet", "bassoon", "saxophone", "sax", "trumpet", "trombone", "tuba", "brass" } },
                 { "Guitar & Strings",  { "strum", "guitar", "string", "bass" } },
                 { "Sampler",           { "kontakt", "sampler", "decentsampler", "labs", "splice", "komplete kontrol", "vaults" } },
                 { "Synth",             { "synth", "serum", "massive", "fm8", "absynth", "tal-u-no", "analog lab", "reaktor", "initial analog", "atoms",

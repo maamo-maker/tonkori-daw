@@ -1,0 +1,719 @@
+{
+  "plugin": "inst.charonia",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Trumpet on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist, legato, on a scoring stage. Overlap the notes to slur them; the wheel or a breath controller shapes the line.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 1
+      }
+    },
+    {
+      "name": "Horn on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist, legato, round and a little behind the others, as horns sit.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 2,
+        "close": -9,
+        "tree": -1,
+        "wide": -6,
+        "far": -7
+      }
+    },
+    {
+      "name": "Trombone on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist, legato. In the window, drag the slide.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 3
+      }
+    },
+    {
+      "name": "Tuba on the Stage",
+      "category": "Starting Points",
+      "description": "A soloist, legato, the floor of the brass.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "solo"
+      ],
+      "values": {
+        "instrument": 5
+      }
+    },
+    {
+      "name": "Dry for Your Own Room",
+      "category": "Starting Points",
+      "description": "The instrument alone: reverb off, for a room or a send of your own.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "start",
+        "dry",
+        "close"
+      ],
+      "values": {
+        "instrument": 1,
+        "reverb": 0
+      }
+    },
+    {
+      "name": "Trumpet Over the Plain",
+      "category": "Strings & Orchestral",
+      "description": "Alone and far off, in no hurry.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "far",
+        "noble"
+      ],
+      "values": {
+        "instrument": 1,
+        "dyn": 48,
+        "phrase": 75,
+        "vib": 120,
+        "room": 3,
+        "close": -14,
+        "tree": -5,
+        "wide": -4,
+        "far": -3
+      }
+    },
+    {
+      "name": "Lullaby on a Horn",
+      "category": "Strings & Orchestral",
+      "description": "Soft and covered, each note leaning into the next.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "soft",
+        "warm"
+      ],
+      "values": {
+        "instrument": 2,
+        "dyn": 34,
+        "edge": -35,
+        "phrase": 85,
+        "slur": -25,
+        "room": 1,
+        "close": -7,
+        "tree": -2,
+        "wide": -6,
+        "far": -7
+      }
+    },
+    {
+      "name": "Baroque Trumpet Call",
+      "category": "Strings & Orchestral",
+      "description": "High, bright and clean, with trills by the lips alone.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "high",
+        "bright",
+        "baroque"
+      ],
+      "values": {
+        "instrument": 0,
+        "edge": 15,
+        "tongue": 135,
+        "trillRate": 8.2,
+        "vib": 40,
+        "room": 3,
+        "close": -5,
+        "tree": -3,
+        "wide": -7,
+        "far": -9
+      }
+    },
+    {
+      "name": "After Hours, Harmon",
+      "category": "Strings & Orchestral",
+      "description": "A harmon mute against the microphone: thin, near, and mostly air.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "jazz",
+        "mute",
+        "close"
+      ],
+      "values": {
+        "instrument": 1,
+        "mute": 2,
+        "dyn": 38,
+        "breath": 190,
+        "vib": 180,
+        "slides": 45,
+        "slur": -20,
+        "room": 2,
+        "close": 1,
+        "tree": -9,
+        "wide": -16,
+        "far": -20
+      }
+    },
+    {
+      "name": "Straight Mute Answer",
+      "category": "Strings & Orchestral",
+      "description": "Pointed and nasal, from the back of the band.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "mute",
+        "short"
+      ],
+      "values": {
+        "instrument": 1,
+        "mute": 1,
+        "art": 2,
+        "tongue": 140,
+        "room": 2,
+        "close": -4,
+        "tree": -3,
+        "wide": -10,
+        "far": -13
+      }
+    },
+    {
+      "name": "Stopped Horn",
+      "category": "Strings & Orchestral",
+      "description": "The hand in the bell, and blown hard: a horn that snarls.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "stopped",
+        "brassy"
+      ],
+      "values": {
+        "instrument": 2,
+        "mute": 3,
+        "art": 3,
+        "dyn": 70,
+        "close": -3,
+        "tree": -2,
+        "wide": -8,
+        "far": -10
+      }
+    },
+    {
+      "name": "Trombone Ballad",
+      "category": "Strings & Orchestral",
+      "description": "Slow, with the slide in every slur.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "jazz",
+        "warm",
+        "slide"
+      ],
+      "values": {
+        "instrument": 3,
+        "slides": 70,
+        "slur": -45,
+        "vib": 230,
+        "dyn": 46,
+        "phrase": 75,
+        "room": 2,
+        "close": -1,
+        "tree": -6,
+        "wide": -13,
+        "far": -17
+      }
+    },
+    {
+      "name": "Tuba by the River",
+      "category": "Strings & Orchestral",
+      "description": "A tune for the lowest of them, sung and not stamped.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "solo",
+        "low",
+        "warm"
+      ],
+      "values": {
+        "instrument": 5,
+        "dyn": 50,
+        "phrase": 70,
+        "vib": 150,
+        "edge": -10,
+        "room": 1,
+        "close": -4,
+        "tree": -2,
+        "wide": -8,
+        "far": -10
+      }
+    },
+    {
+      "name": "Fanfare on the Beat",
+      "category": "Strings & Orchestral",
+      "description": "Recorded staccato, its beginnings trimmed so that it sits on the grid. Three trumpets.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "staccato",
+        "short",
+        "fanfare"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 9,
+        "players": 3,
+        "tight": 100,
+        "loose": 25,
+        "width": 55,
+        "room": 1,
+        "close": -5,
+        "tree": -1,
+        "wide": -7,
+        "far": -10
+      }
+    },
+    {
+      "name": "Horns Rip to the Top",
+      "category": "Strings & Orchestral",
+      "description": "Four horns tear up through the harmonics to the note. Play high.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "rip",
+        "section",
+        "loud"
+      ],
+      "values": {
+        "instrument": 2,
+        "art": 12,
+        "players": 4,
+        "dyn": 85,
+        "loose": 55,
+        "width": 70,
+        "close": -9,
+        "tree": -1,
+        "wide": -4,
+        "far": -6
+      }
+    },
+    {
+      "name": "Trombones, Marcato",
+      "category": "Strings & Orchestral",
+      "description": "Three trombones, each note hit and held.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "marcato",
+        "section",
+        "loud"
+      ],
+      "values": {
+        "instrument": 3,
+        "art": 3,
+        "players": 3,
+        "dyn": 78,
+        "loose": 35,
+        "width": 60,
+        "close": -7,
+        "tree": -1,
+        "wide": -5,
+        "far": -8
+      }
+    },
+    {
+      "name": "Baroque Lip Trills",
+      "category": "Strings & Orchestral",
+      "description": "A trill by the lips alone, high up where the harmonics lie a step apart.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "trill",
+        "high",
+        "baroque"
+      ],
+      "values": {
+        "instrument": 0,
+        "art": 8,
+        "trillRate": 7.6,
+        "dyn": 52,
+        "edge": 10,
+        "room": 3,
+        "close": -5,
+        "tree": -3,
+        "wide": -7,
+        "far": -9
+      }
+    },
+    {
+      "name": "Loud and Then Soft",
+      "category": "Strings & Orchestral",
+      "description": "Fortepiano: struck, and at once a whisper. Two trumpets.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "fortepiano",
+        "section"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 4,
+        "players": 2,
+        "loose": 30,
+        "width": 45,
+        "room": 1
+      }
+    },
+    {
+      "name": "Swell to the Downbeat",
+      "category": "Post & Dialogue",
+      "description": "From nothing to everything in a second and a half. Swell sets how long.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "swell",
+        "rise",
+        "trailer"
+      ],
+      "values": {
+        "instrument": 2,
+        "art": 5,
+        "players": 4,
+        "dyn": 92,
+        "swell": 1.5,
+        "loose": 40,
+        "width": 80,
+        "close": -9,
+        "tree": -1,
+        "wide": -4,
+        "far": -5
+      }
+    },
+    {
+      "name": "Double Tongued Trumpets",
+      "category": "Strings & Orchestral",
+      "description": "Hold a note and the tongue repeats it. Double sets how fast.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "tongue",
+        "fast"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 10,
+        "players": 2,
+        "tongRate": 11.5,
+        "tongue": 125,
+        "loose": 20,
+        "width": 40
+      }
+    },
+    {
+      "name": "Wasps in the Brass",
+      "category": "Creative",
+      "description": "Flutter tongue behind straight mutes: a swarm.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "flutter",
+        "mute",
+        "section",
+        "odd"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 6,
+        "mute": 1,
+        "players": 4,
+        "loose": 80,
+        "width": 100,
+        "flutRate": 27,
+        "close": -6,
+        "tree": -2,
+        "wide": -5,
+        "far": -7
+      }
+    },
+    {
+      "name": "Circus Trombone",
+      "category": "Creative",
+      "description": "Glissando from note to note, as far as the slide goes and further.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "gliss",
+        "slide",
+        "comic"
+      ],
+      "values": {
+        "instrument": 3,
+        "art": 11,
+        "edge": 25,
+        "slur": -20,
+        "room": 2,
+        "close": -1,
+        "tree": -5,
+        "wide": -12,
+        "far": -15
+      }
+    },
+    {
+      "name": "Falling Off the End",
+      "category": "Creative",
+      "description": "Big band falls: each note drops as it is let go.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "fall",
+        "jazz",
+        "section"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 13,
+        "players": 4,
+        "dyn": 80,
+        "edge": 20,
+        "loose": 45,
+        "width": 70,
+        "room": 2,
+        "close": -4,
+        "tree": -3,
+        "wide": -9,
+        "far": -12
+      }
+    },
+    {
+      "name": "Horns in Chords",
+      "category": "Strings & Orchestral",
+      "description": "A player for each note of a chord: soft, round, a little far.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "chords",
+        "warm"
+      ],
+      "values": {
+        "instrument": 2,
+        "chords": 1,
+        "dyn": 42,
+        "loose": 40,
+        "width": 85,
+        "edge": -15,
+        "room": 1,
+        "close": -11,
+        "tree": -2,
+        "wide": -4,
+        "far": -6
+      }
+    },
+    {
+      "name": "Trombone Chorale",
+      "category": "Strings & Orchestral",
+      "description": "Trombones, one to each note, as they played from towers.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "chords",
+        "solemn"
+      ],
+      "values": {
+        "instrument": 3,
+        "chords": 1,
+        "art": 1,
+        "dyn": 44,
+        "loose": 35,
+        "width": 80,
+        "room": 3,
+        "close": -9,
+        "tree": -3,
+        "wide": -4,
+        "far": -5
+      }
+    },
+    {
+      "name": "Trumpets in Chords",
+      "category": "Strings & Orchestral",
+      "description": "Close harmony, clear and level.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "chords",
+        "bright"
+      ],
+      "values": {
+        "instrument": 1,
+        "chords": 1,
+        "dyn": 55,
+        "loose": 30,
+        "width": 75,
+        "close": -8,
+        "tree": -1,
+        "wide": -6,
+        "far": -8
+      }
+    },
+    {
+      "name": "Four Horns As One",
+      "category": "Strings & Orchestral",
+      "description": "All four on one line, for the big tune.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "loud",
+        "noble"
+      ],
+      "values": {
+        "instrument": 2,
+        "players": 4,
+        "dyn": 72,
+        "loose": 45,
+        "width": 65,
+        "slides": 15,
+        "close": -10,
+        "tree": -1,
+        "wide": -4,
+        "far": -6
+      }
+    },
+    {
+      "name": "Low Brass",
+      "category": "Strings & Orchestral",
+      "description": "Bass trombones in chords: dark, wide, and heavy when the wheel is up.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "chords",
+        "low"
+      ],
+      "values": {
+        "instrument": 4,
+        "chords": 1,
+        "dyn": 58,
+        "loose": 40,
+        "width": 80,
+        "tone": -10,
+        "close": -9,
+        "tree": -1,
+        "wide": -5,
+        "far": -7
+      }
+    },
+    {
+      "name": "Two Tubas",
+      "category": "Strings & Orchestral",
+      "description": "Contrabass tubas together. Long and even, under everything.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "section",
+        "low"
+      ],
+      "values": {
+        "instrument": 6,
+        "art": 1,
+        "players": 2,
+        "loose": 40,
+        "width": 40,
+        "phrase": 30,
+        "close": -8,
+        "tree": -1,
+        "wide": -6,
+        "far": -8
+      }
+    },
+    {
+      "name": "Something Very Large",
+      "category": "Post & Dialogue",
+      "description": "Bass trombones, as loud as they go, the sound torn at the edge.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "low",
+        "loud",
+        "trailer"
+      ],
+      "values": {
+        "instrument": 4,
+        "art": 3,
+        "players": 4,
+        "dyn": 100,
+        "edge": 70,
+        "loose": 45,
+        "width": 100,
+        "close": -5,
+        "tree": -1,
+        "wide": -3,
+        "far": -4
+      }
+    },
+    {
+      "name": "Under the Mountain",
+      "category": "Post & Dialogue",
+      "description": "A contrabass tuba that growls a long way down. Good under a held shot.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "low",
+        "growl",
+        "suspense"
+      ],
+      "values": {
+        "instrument": 6,
+        "art": 7,
+        "dyn": 40,
+        "attack": -50,
+        "tone": -15,
+        "room": 3,
+        "close": -5,
+        "tree": -4,
+        "wide": -5,
+        "far": -6
+      }
+    },
+    {
+      "name": "Muted Warning",
+      "category": "Post & Dialogue",
+      "description": "Three trumpets behind mutes, holding still.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "mute",
+        "soft",
+        "suspense"
+      ],
+      "values": {
+        "instrument": 1,
+        "art": 1,
+        "mute": 1,
+        "players": 3,
+        "dyn": 28,
+        "vib": 0,
+        "loose": 50,
+        "width": 80,
+        "room": 1,
+        "close": -9,
+        "tree": -2,
+        "wide": -5,
+        "far": -6
+      }
+    },
+    {
+      "name": "Brass Bass Line",
+      "category": "Bass",
+      "description": "A tuba, dry and close, tongued hard: put it under a rhythm section.",
+      "basis": "Measured from recorded players (TinySOL, Ircam, CC BY 4.0; docs/CHARONIA.md); Tonkori's original set",
+      "tags": [
+        "bass",
+        "dry",
+        "street"
+      ],
+      "values": {
+        "instrument": 5,
+        "art": 2,
+        "reverb": 0,
+        "tongue": 150,
+        "edge": 20,
+        "phrase": 15
+      }
+    }
+  ]
+}
