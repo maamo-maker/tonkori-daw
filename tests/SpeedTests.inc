@@ -91,12 +91,14 @@ namespace speedtest
         auto t = sp::quickest (7, 3, work);
         const auto baselineFile = juce::File (TONKORI_SOURCE_DIR).getChildFile ("perf/baseline-" + sp::platform() + ".json");
         auto figures = [&t] { return std::map<juce::String, double> { { "render 3 s of 128 tracks", t[1] / t[0] }, { "open the 128-track session 3 times", t[2] / t[0] } }; };
-        // slower than the baseline allows: measured again, up to twice, and still the quickest of all. The limit stays; work that
-        // has grown slower is slower every time, a build Mac that was busy is not (runs 473 and 474: the same app, opening at
-        // 14.1 and at 21.9)
-        for (int again = 0; again < 2 && t[0] > 0.0 && baselineFile.existsAsFile() && sp::anySlower (sp::compare (figures(), sp::readBaseline (baselineFile), 0.15)); ++again)
+        // slower than the baseline allows: measured again, up to twice at once and then four times more with a minute between, and
+        // still the quickest of all. The limit stays; work that has grown slower is slower every time, a build Mac that was busy is
+        // not (runs 473 and 474: the same app, opening at 14.1 and at 21.9; the same commit on 2 January, with five of these Macs at
+        // work at once: at 15.5 and at 21.6, and busy for longer than two more turns take)
+        for (int again = 0; again < 6 && t[0] > 0.0 && baselineFile.existsAsFile() && sp::anySlower (sp::compare (figures(), sp::readBaseline (baselineFile), 0.15)); ++again)
         {
-            std::cout << "        slower than the baseline allows (open " << juce::String (t[2] / t[0], 3) << ", render " << juce::String (t[1] / t[0], 3) << "): measured again" << std::endl;
+            std::cout << "        slower than the baseline allows (open " << juce::String (t[2] / t[0], 3) << ", render " << juce::String (t[1] / t[0], 3) << "): measured again" << (again < 2 ? "" : ", a minute later") << std::endl;
+            if (again >= 2) juce::Thread::sleep (60000);
             const auto more = sp::quickest (4, 3, [&] (int way, int round) { return work (way, 7 + 4 * again + round); });          // (each round its own file, never one written over)
             for (size_t i = 0; i < t.size(); ++i) t[i] = std::min (t[i], more[i]);
         }

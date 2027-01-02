@@ -73,6 +73,8 @@ namespace tonkori::fx
             { nomosInfo(),          makeNomos },
             { yeniseiInfo(),        makeYenisei },
             { yeniseiMouthInfo(),   makeYeniseiMouth },
+            { chelysInfo(),         makeChelys },
+            { donaxInfo(),          makeDonax },
             { lapidaryInfo(),       makeLapidary },
             { preampsInfo(),        makePreamps },
             { immersive::binauralInfo(), immersive::makeBinaural },

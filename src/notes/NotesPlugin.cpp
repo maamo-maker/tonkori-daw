@@ -109,7 +109,7 @@ public:
 
     ~NotesAudioSource() override
     {
-        worker->stop (this);
+        stopReading();
         removeListener (this);
     }
 
@@ -126,10 +126,10 @@ public:
         auto a = std::make_shared<SourceAnalysis>();
         givenUp = false;
         setAnalysis (a);
-        auto reader = std::make_shared<ARAAudioSourceReader> (this);
+        reading = std::make_unique<ARAAudioSourceReader> (this);
         WeakReference<NotesAudioSource> self (this);
         notifyAnalysisProgressStarted();
-        worker->add (this, [a, reader, self]
+        worker->add (this, [a, reader = reading.get(), self]
         {
             const auto n = jmax ((int64) 0, (int64) reader->lengthInSamples);
             const int nch = jmax (1, (int) reader->numChannels);
@@ -285,6 +285,16 @@ private:
     std::atomic<bool> givenUp { false };
     WeakReference<NotesAudioSource> me;                      // (set when all of this is made: what it leans on is the last member)
 
+    /** What the analysis reads the sound with. The source tells it when the host takes the samples away, and waits until it has
+        finished a piece: so it is made and ended on the message thread, never by the job that reads with it. (It was the job's, and
+        ended on its thread: a clip deleted at the moment its notes had been found waited for a reader that was gone, and that ended
+        the app.) */
+    std::unique_ptr<ARAAudioSourceReader> reading;
+
+    /** Stops what this source asked for, and then ends the reader. Message thread. (A job that does not stop keeps its reader: the
+        source's end takes the sound away from it.) */
+    void stopReading() { if (worker->stop (this)) reading.reset(); else (void) reading.release(); }
+
     void setAnalysis (std::shared_ptr<SourceAnalysis> a) { const SpinLock::ScopedLockType sl (analysisLock); std::swap (analysis, a); }
     void analysisFinished (std::shared_ptr<SourceAnalysis> a);
     void voicesFound();
@@ -295,7 +305,7 @@ private:
         else if (const auto a = getAnalysis(); a != nullptr && ! a->ready)
         {
             // access withdrawn mid-way: try again when it comes back
-            worker->stop (this);
+            stopReading();
             setAnalysis ({});
         }
     }
@@ -700,6 +710,7 @@ void NotesAudioSource::voicesFound()
 void NotesAudioSource::analysisFinished (std::shared_ptr<SourceAnalysis> a)
 {
     if (a != getAnalysis()) return;   // superseded
+    reading.reset();                  // (the job has read all it will)
     notifyAnalysisProgressCompleted();
     if (! a->ready)
     {

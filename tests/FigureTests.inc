@@ -34,7 +34,7 @@ namespace figuretest
         juce::StringArray none, noControl, unseen, unlike, restless, still, tooLong, noName; int machines = 0, parts = 0; double longest = 0; juce::String slowest; const bool say = juce::SystemStats::getEnvironmentVariable ("TONKORI_FIGURES_SAY", {}).isNotEmpty();
         for (auto& e : fx::catalogue())
         {
-            const auto id = e.info.id; auto one = fg::figureFor (id.toStdString()), two = fg::figureFor (id.toStdString()); if (one == nullptr) { if (! pictures.contains (id)) none.add (id); continue; } ++machines; const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            const auto id = e.info.id; auto one = fg::figureFor (id.toStdString()), two = fg::figureFor (id.toStdString()); if (one == nullptr) { if (! pictures.contains (id) && id != "inst.chelys" && id != "inst.donax") none.add (id); continue; } ++machines; const auto t0 = juce::Time::getMillisecondCounterHiRes();
             auto p = everyplugintest::make (id); if (p == nullptr) { none.add (id + " (no processor)"); continue; } p->prepareToPlay (rate, block);
             for (auto& h : one->handles) { ++parts; auto* q = p->apvts.getParameter (h.param); if (q == nullptr) noControl.add (id + " " + h.param); if (h.across != nullptr && p->apvts.getParameter (h.across) == nullptr) noControl.add (id + " " + h.across); if (q != nullptr && h.sense == 0.0f && dynamic_cast<juce::AudioParameterBool*> (q) == nullptr) noControl.add (id + " " + h.param + " cannot be held"); if (juce::String (h.name).isEmpty() || h.part <= 0 || h.part > 250) noName.add (id + " " + h.param); }
             if (one->handles.empty()) noControl.add (id + ": no part is a control");

@@ -609,10 +609,12 @@ namespace immersivesoakcosttest
             // four rounds (run 151 had 88.9% against 90% from the mean of two; run 157, the mean of four, 108%: on the
             // runner the file cache's waits, not the reading, set the mean). Each side's best round is its cost with the
             // least of the machine's other work in it; over the limit after four, eight more look for that (run 556: 91%,
-            // where the five runs before it had 76 to 84, with five of these machines at work at once)
+            // where the five runs before it had 76 to 84, with five of these machines at work at once); and over it after twelve,
+            // twelve more with ten seconds between (2 Jan: 94% and 86% of the same commit)
             double unity = 1.0e9, resampled = 1.0e9;
-            for (int round = 0; round < 4 || (round < 12 && unity > unityShare * resampled); ++round)
+            for (int round = 0; round < 4 || (round < 24 && unity > unityShare * resampled); ++round)
             {
+                if (round >= 12) juce::Thread::sleep (10000);
                 { auto e = session (at48, 64, "clips-48"); unity = std::min (unity, playBlocks (*e, 1500, nullptr)); }
                 { auto e = session (at44, 64, "clips-44"); resampled = std::min (resampled, playBlocks (*e, 1500, nullptr)); }
             }
