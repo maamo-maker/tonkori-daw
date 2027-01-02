@@ -10,6 +10,7 @@
 #include "../src/fx/Chelys.h"
 #include "../src/net/Gate.h"
 #include "../src/net/Sha256.h"
+#include <ctime>
 
 namespace chelystest
 {
@@ -59,6 +60,21 @@ namespace chelystest
     }
     /** Where the middle of its spectrum is, in harmonics. */
     inline double brightness (const std::vector<double>& x, double hz, int from, int len) { double a = 0.0, b = 0.0; for (int h = 1; h <= 30; ++h) { const double v = std::abs (quintiletest::component (x, hz * h, from, len)); a += v * v * h; b += v * v; } return a / std::max (1.0e-30, b); }
+
+    /** The time this thread has worked, in ms: what else the machine was doing meanwhile is not in it. */
+    inline double worked() { timespec t {}; clock_gettime (CLOCK_THREAD_CPUTIME_ID, &t); return (double) t.tv_sec * 1000.0 + (double) t.tv_nsec * 1.0e-6; }
+    /** How long each of a host's blocks took, by the clock and by the work in it. */
+    struct Blocks
+    {
+        std::vector<double> clock, work;
+        template <typename Play> void time (Play&& play) { const double c = juce::Time::getMillisecondCounterHiRes(), w = worked(); play(); work.push_back (worked() - w); clock.push_back (juce::Time::getMillisecondCounterHiRes() - c); }
+        juce::String told (double has)
+        {
+            double all = 0.0; for (double v : work) all += v; const auto n = work.size();
+            auto late = [has] (std::vector<double> v) { return (int) std::count_if (v.begin(), v.end(), [has] (double t) { return t > has; }); }; const int byWork = late (work), byClock = late (clock); std::sort (work.begin(), work.end());
+            return one (100.0 * all / (has * (double) n)) + " % on average, 999 in 1,000 under " + one (100.0 * work[n - 1 - n / 1000] / has) + " %, the longest " + one (100.0 * work.back() / has) + " %; of " + juce::String ((int) n) + " blocks " + juce::String (byWork) + " had more work in them than time, and " + juce::String (byClock) + " were late by the clock, with what else this machine was doing";
+        }
+    };
 
     /** Waits for what the Workshop makes, blocks going by meanwhile. */
     inline bool until (fx::Processor& p, const std::function<bool()>& done, int ms = 20000)
@@ -228,14 +244,13 @@ namespace chelystest
             const double a = cost (1, 0), c = cost (1, 1), d = cost (10, 1); std::cout << "        of one core: a soloist " << one (a) << " %, in a room " << one (c) << " %, ten in a room " << one (d) << " %" << std::endl;
             // a host's small block, and the most there is to do in it: ten cellos, chords of four. Told and not judged: how long a block takes is this machine's too
             {
-                auto q = make (ch::cello); set (*q, "players", 10); q->setPlayConfigDetails (2, 2, rate, 64); q->prepareToPlay (rate, 64); juce::AudioBuffer<double> x (2, 64); juce::MidiBuffer m; std::vector<double> t; double all = 0.0;
+                auto q = make (ch::cello); set (*q, "players", 10); q->setPlayConfigDetails (2, 2, rate, 64); q->prepareToPlay (rate, 64); juce::AudioBuffer<double> x (2, 64); juce::MidiBuffer m; Blocks t;
                 for (int k = 0; k < 7500; ++k)
                 {
                     m.clear(); x.clear(); if (k % 375 == 0) for (int j = 0; j < 4; ++j) { const int now = 45 + 7 * j + (k / 375) % 3, was = 45 + 7 * j + (k / 375 + 2) % 3; if (k > 0) m.addEvent (M::noteOff (1, was), 0); m.addEvent (M::noteOn (1, now, (juce::uint8) 90), 0); }
-                    const double t1 = juce::Time::getMillisecondCounterHiRes(); q->processBlock (x, m); t.push_back (juce::Time::getMillisecondCounterHiRes() - t1); all += t.back();
+                    t.time ([&] { q->processBlock (x, m); });
                 }
-                std::sort (t.begin(), t.end()); const double has = 64000.0 / rate; const auto late = t.end() - std::upper_bound (t.begin(), t.end(), has);
-                std::cout << "        ten cellos in chords of four, in a room, 64 samples at a time: " << one (100.0 * all / (has * 7500.0)) << " % on average, 999 in 1,000 under " << one (100.0 * t[7492] / has) << " %, " << (int) late << " of 7,500 late" << std::endl;
+                std::cout << "        ten cellos in chords of four, in a room, 64 samples at a time: " << t.told (64000.0 / rate) << std::endl;
             }
         }
 
