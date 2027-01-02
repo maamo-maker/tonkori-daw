@@ -160,6 +160,9 @@ namespace tonkori::chelys
         return made;
     }
 
+    std::shared_ptr<const HallTaps> Workshop::roomHere (int which, double rate) { return find (rooms, juce::String (which) + " " + juce::String (rate, 1), [&] { return RoomMaker::make (which, rate, Bodies::blockFor (rate)); }); }
+    std::shared_ptr<const HallTaps> Workshop::room (int which, double rate)     { const std::lock_guard<std::mutex> hold (making); return roomHere (which, rate); }
+
     std::shared_ptr<const Sounds> Workshop::make (const Wanted& w)
     {
         const std::lock_guard<std::mutex> hold (making); auto s = std::make_shared<Sounds>(); const juce::String rate (w.rate, 1);
@@ -174,7 +177,7 @@ namespace tonkori::chelys
         if (s->bank == nullptr) return nullptr;
         const auto like = juce::String (kindNames[w.kind]) + (s->bank->small ? " small " : " full ") + rate + " " + juce::String (w.size, 4) + " " + juce::String (w.width, 4);
         s->bodies = find (bodies, like, [&] { return std::make_shared<const Bodies> (*s->bank, w.rate, w.size, w.width); });
-        if (w.room >= 0) s->room = find (rooms, juce::String (w.room) + " " + rate, [&] { return RoomMaker::make (w.room, w.rate, Bodies::blockFor (w.rate)); });
+        if (w.room >= 0) s->room = roomHere (w.room, w.rate);
         // (a knob being turned leaves bodies behind it: only the last few are kept)
         while (bodies.size() > 12) { const auto oldest = std::min_element (bodies.begin(), bodies.end(), [] (const auto& a, const auto& b) { return a.used < b.used; }); bodies.erase (oldest); }
         return s;

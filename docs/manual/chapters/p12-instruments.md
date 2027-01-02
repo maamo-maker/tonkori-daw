@@ -1,6 +1,6 @@
 # Instruments
 
-Eight instruments and one that plays them. Each is a physical idea made to sound. All but Mesonych and Chelys are Miniatures too: the [same face](#fx-miniatures--what-they-share), the same lid, the same serial. Mesonych and Chelys have windows of their own.
+Nine instruments and one that plays them. Each is a physical idea made to sound. All but Mesonych, Chelys and Donax are Miniatures too: the [same face](#fx-miniatures--what-they-share), the same lid, the same serial. Mesonych, Chelys and Donax have windows of their own.
 
 Put one on a track with {{Track > New Instrument Track...}}, or from the **+** of a MIDI track's insert slots. An instrument you pick takes the place of the one that is there. Effects go after it, and Ephemeris goes before it.
 
@@ -14,6 +14,7 @@ Put one on a track with {{Track > New Instrument Track...}}, or from the **+** o
 | Volery | A flock of small tones |
 | Mesonych | A colossal squid that is a sub bass |
 | Chelys | The strings: violin, viola, cello and contrabass, one player or up to ten |
+| Donax | The woodwinds, from piccolo to contrabassoon: a soloist, up to four in line, or a player for each note of a chord |
 | Ephemeris | Planets that play an instrument |
 
 ## Quintile
@@ -373,6 +374,117 @@ mpe | MPE | For a keyboard whose every finger bends on its own
 The recordings are TinySOL's (Creative Commons Attribution 4.0), with short notes from three libraries given to everyone (CC0). Whose they are is in {{Help > Licences...}}.
 
 <div data-fxpresets="inst.chelys"></div>
+
+## Donax
+
+<div data-fx="inst.donax"></div>
+
+Nine woodwinds: piccolo, flute, alto flute, oboe, cor anglais, clarinet, bass clarinet, bassoon and contrabassoon. *Arundo donax* is the cane their reeds are cut from.
+
+**How it works.** It is made as [Chelys](#fx-instruments--chelys) is: of recordings, without playing them back. From 477 recorded notes it knows how strong each harmonic is at every fingering, soft and loud, how a note begins, and how the breath sounds in the tube. A note is made from that as you play it. So a breath lasts as long as the key, a swell opens the sound and not only the level, and a slur is one breath with the fingers changing. Staccato is the recordings themselves.
+
+**Four are recorded, five are made.** The flute, the oboe, the clarinet and the bassoon were recorded. The other five are the same tube, longer or shorter, and are fingered as the instrument they come from: an alto flute is a flute a fourth longer, a bass clarinet a clarinet twice as long. The window says which one it is.
+
+| Instrument | Made from | It sounds from |
+|---|---|---|
+| Piccolo | The flute, half as long | D5 to C8 |
+| Flute | Recorded | B3 to D7 |
+| Alto flute | The flute, a fourth lower | G3 to G6 |
+| Oboe | Recorded | A#3 to A6 |
+| Cor anglais | The oboe, a fifth lower | E3 to A5 |
+| Clarinet | Recorded | D3 to G6 |
+| Bass clarinet | The clarinet, an octave lower | A#1 to F5 |
+| Bassoon | Recorded | A#1 to D#5 |
+| Contrabassoon | The bassoon, an octave lower | A#0 to A#3 |
+
+All of them sound at the pitch you play: none is transposed.
+
+**The recordings.** The app holds a small set of each, which plays at once. **Get the full flute** (or oboe, clarinet, bassoon) fetches all of its recordings: 33, 29, 36 and 27 MB. An instrument that is made from another takes that one's. They are checked before they are kept, and what is open takes them up as it plays. With **Unplugged** on nothing is fetched, and the small set plays.
+
+**Playing it.**
+
+- **Two keys that overlap are one breath.** Let go before the next, and it is tongued.
+- **The modulation wheel or a breath controller is how hard you blow.** Until you move one, how hard you strike sets how loud the note is. The list under **Play** chooses one or the other for good.
+- **One line, or chords.** A wind instrument plays one note at a time, and so does Donax: with two keys down it plays the last, and goes back when you let it go. Under **Players**, **A player for each note** gives every key a player of its own, up to twelve.
+- **The sustain pedal** holds what sounds.
+
+| To change | Move |
+|---|---|
+| Dynamics | The modulation wheel, or a breath controller (controller 2) |
+| Slides | Controller 5 |
+| Expression | Controller 11 |
+| Vibrato | Controller 21 |
+| Edge | Controller 74 |
+| The way it is played | Controller 32, a program change, or a key outside the instrument's range |
+
+**Fourteen ways to play.** The row under the picture: Legato, Long, Portato, Accent, Echo, Flutter tongue, Growl, Trill, Bisbigliando, Staccato, Double tongue, Glissando, Fall and Breath. The small letters under each name are its key. Those keys lie under the high instruments and over the low ones: the bass clarinet, the bassoon and the contrabassoon. They make no sound.
+
+### The air in the tube
+
+The picture shows the wave that stands in the instrument. It begins at your lips or the reed and ends at the first open hole, where the ring is. A higher note is a shorter wave. Past the end of a register the same fingering is used again and the wave has one more loop: that is the harmonic the words at the top name. A flute, an oboe and a bassoon go up by an octave there. A clarinet is closed at the reed, so it has no second harmonic to go to, and goes up by a twelfth.
+
+Press on the tube to play the note of that hole. Press above it for the next register. Drag along it to slur.
+
+### Controls
+
+```fx inst.donax
+instrument | The nine buttons | Which instrument
+art | The fourteen ways to play | The row under the picture
+dyn | Dynamics | How hard you blow, from ppp to fff
+expr | Expression | The level alone, without a change of colour
+vib | Vibrato | How wide it is, next to how this instrument is usually played. A clarinet has next to none
+edge | Edge | The sound of a harder breath, or of a covered one, at the same loudness
+dynFrom | Under Play, the list | What sets the dynamics: your touch until the wheel moves, the wheel or the breath, or your touch
+vibRate | Speed | How fast the vibrato is, next to what is usual
+vibDelay | Onset | How long a note waits for its vibrato
+slides | Slides | How readily a softly slurred note is slid to
+slur | Slur | How fast the fingers change in a slur
+inton | Drift | How far from the note it begins before it is heard and put right
+trillRate | Trill | How fast a trill or a bisbigliando is
+trillInt | Whole step | The note a trill goes to
+vibAuto | Swells | The vibrato is wider when a note is louder
+players | Players | One, or up to four on every note, each with an instrument and a sense of time of their own
+chords | One line | One note at a time, or a player for each note
+loose | Loose | How far apart they come in
+width | Width | How wide they sit
+close | Near | The pair a metre from the instrument
+tree | Tree | The pair over the conductor
+wide | Wide | The pair far to each side
+far | Far | The pair at the back of the room
+reverb | Reverb | The room, on or off
+room | The list beside Reverb | Which room. They are [Chelys' four](#fx-instruments--the-room)
+phrase | Phrase | How much a note swells as it begins, and eases
+tongue | Tongue | How hard the tongue is on the reed or the lips
+attack | Attack | How fast a note speaks
+breath | Breath | How much of the breath itself is heard
+release | Release | How long a note takes to die when the breath stops
+tight | Tight | How much of a staccato's beginning is passed over, to be on time
+flutRate | Flutter | How fast the tongue flutters
+tongRate | Double | How fast double tongue goes
+tone | Tone | Darker, or brighter
+size | Bore | A smaller instrument than this, or a larger one, at the same pitch
+human | Human | How much a note varies from the last
+tune | Tuning | What A is, in hertz
+transp | Transpose | In semitones
+velCurve | Touch | Whether a light touch is already loud, or only a heavy one
+bendRange | Bend | How far the pitch wheel goes
+keys | Switches | Whether keys outside the range choose the way it is played
+mpe | MPE | For a keyboard whose every finger bends on its own
+```
+
+### How to use it
+
+- **A line that breathes:** overlap the keys, draw the swell with the wheel or a breath controller, and leave a gap where a player would breathe. Presets *Flute at Noon* and *Oboe Lament*.
+- **Chords:** A player for each note. Presets *Clarinets in Chords*, *Flute Choir* and *Reeds at Dawn*.
+- **A wind section:** one Donax for each instrument, in the same room, each panned to its seat.
+- **With the strings:** both have the same four rooms. Choose the same one in Chelys and in Donax, and they sit in one place.
+- **Your own reverb:** Reverb off, and one room on a send. Preset *Dry for Your Own Room*.
+- **Under a scene:** presets *Something in the Cellar* and *Under the Floorboards*.
+- It has no latency.
+
+The recordings are TinySOL's (Creative Commons Attribution 4.0), with the short notes of a library given to everyone (CC0). Whose they are is in {{Help > Licences...}}.
+
+<div data-fxpresets="inst.donax"></div>
 
 ## Ephemeris
 

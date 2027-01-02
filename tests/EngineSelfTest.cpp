@@ -741,6 +741,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "TonkoriChelys.h"
 #include "ChelysTests.inc"                // Chelys, the strings: violin, viola, cello and contrabass (group 286)
+#include "TonkoriDonax.h"
+#include "DonaxTests.inc"                 // Donax, the woodwinds, from piccolo to contrabassoon (group 287)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
@@ -1556,6 +1558,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[286] Chelys: the four strings in tune and on time, slurs, sections, rooms, the recordings fetched and taken up, an export" << std::endl;
                 chelystest::tests (engine, dir);
+            }
+            if (all || only.contains ("287"))
+            {
+                std::cout << "[287] Donax: the nine woodwinds in tune and on time, the tubes, the tongue, the breath, lines and chords, the picture pressed, the recordings fetched and taken up, an export" << std::endl;
+                donaxtest::tests (engine, dir);
             }
             if (all || only.contains ("280"))
             {

@@ -171,6 +171,8 @@ namespace everyplugintest
         if ((i.id == "strip.channel" || i.id == "strip.bus") && (id == "b1.gain" || id == "b5.gain")) return true;   // a pass filter has no gain; every band is saved with one
         // Chelys: what the keys outside the instrument do, the pitch wheel's range, a keyboard whose fingers bend, and four notes struck together: none of them is in the tune played here (ChelysTests.inc plays them)
         if (i.id == "inst.chelys" && (id == "keys" || id == "bendRange" || id == "mpe" || id == "chord")) return true;
+        // Donax: the same three, and what belongs to an articulation that is not the one it opens with (DonaxTests.inc plays them)
+        if (i.id == "inst.donax" && (id == "keys" || id == "bendRange" || id == "mpe")) return true;
         if (i.id == "eq.match") return id != "in" && id != "inOn" && id != "out" && id != "outOn";               // nothing to match before a reference is heard: M31Tests.inc hears one
         // times of a needle, a peak's fall and a window's length, and how often a needle is drawn again: seen over seconds, in a picture that moves anyway (read in the code, 30 Dec); a layer of speakers there are none of here
         return (i.id == "meter.modulometer" && (id == "release" || id == "accel" || id == "integ" || id == "ref" || id == "fps")) || (i.id == "meter.level" && (id == "peakRel" || id == "hold")) || (i.id == "meter.wordlength" && id == "window")

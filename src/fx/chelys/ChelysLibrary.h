@@ -63,6 +63,10 @@ namespace tonkori::chelys
         void leave (Client*);
         /** Makes it, or finds it made. */
         std::shared_ptr<const Sounds> make (const Wanted&);
+        /** One of the rooms, made or found made: every instrument that plays in it plays in the same one. */
+        std::shared_ptr<const HallTaps> room (int which, double rate);
+        /** Lets go of what nobody plays with any more. (While a string instrument is open this is seen to.) */
+        void tidyUp() { tidy (false); }
         /** Goes up each time an instrument's full recordings have come or gone. */
         int generation() const noexcept { return changes.load(); }
 
@@ -80,6 +84,7 @@ namespace tonkori::chelys
         Workshop();
         void run() override;
         void tidy (bool all);
+        std::shared_ptr<const HallTaps> roomHere (int which, double rate);         // (with `making` held)
         void fetchOne (Kind);
 
         template <typename T> struct Kept { juce::String key; std::shared_ptr<const T> what; juce::uint32 used = 0; };

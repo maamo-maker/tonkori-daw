@@ -1,7 +1,7 @@
 #include "Chelys.h"
 #include "FxUI.h"
 #include "Miniature.h"
-#include "../net/Fetch.h"
+#include "PlayedPanel.h"
 #include "TonkoriChelys.h"
 
 /*  Chelys' window: one screen, no pages. At the top which of the four it is, and whether it plays the small set or the full
@@ -39,16 +39,9 @@ namespace tonkori::fx
         const Pictures& pictures (ch::Kind k)
         {
             static std::array<Pictures, ch::kinds> all; auto& p = all[(size_t) k]; if (p.body.isValid()) return p;
-            const auto name = juce::String (ch::kindNames[k]).toLowerCase(); const auto colour = resource (name + ".jpg").convertedToFormat (juce::Image::ARGB), mask = resource (name + "-mask.png").convertedToFormat (juce::Image::ARGB);
-            p.bow = resource (name + "-bow.png"); if (! colour.isValid() || ! mask.isValid()) { p.body = juce::Image (juce::Image::ARGB, 8, 8, true); return p; }
-            // the colours are kept already thinned by the mask, as an image in memory has them
-            p.body = juce::Image (juce::Image::ARGB, colour.getWidth(), colour.getHeight(), true, juce::SoftwareImageType());
-            const juce::Image::BitmapData c (colour, juce::Image::BitmapData::readOnly), m (mask, juce::Image::BitmapData::readOnly); juce::Image::BitmapData to (p.body, juce::Image::BitmapData::writeOnly);
-            for (int y = 0; y < to.height; ++y) for (int x = 0; x < to.width; ++x)
-            {
-                const auto a = m.getPixelColour (x, y).getRed(); const auto q = c.getPixelColour (x, y); auto thin = [a] (juce::uint8 v) { return std::min (v, a); };
-                reinterpret_cast<juce::PixelARGB*> (to.getPixelPointer (x, y))->setARGB (a, thin (q.getRed()), thin (q.getGreen()), thin (q.getBlue()));
-            }
+            const auto name = juce::String (ch::kindNames[k]).toLowerCase(); const auto colour = resource (name + ".jpg"), mask = resource (name + "-mask.png");
+            p.bow = resource (name + "-bow.png");
+            p.body = played::masked (colour, mask);
             return p;
         }
 
@@ -202,85 +195,14 @@ namespace tonkori::fx
         };
 
         //==============================================================================
-        /** One of a row of which one is chosen. */
-        class Pick : public juce::Button
+        class Panel : public played::Sections, private juce::Timer
         {
         public:
-            Pick (const juce::String& name, const juce::String& small) : juce::Button (name), under (small) { setWantsKeyboardFocus (false); }
-            void say (const juce::String& s) { if (s != under) { under = s; repaint(); } }
-            void paintButton (juce::Graphics& g, bool over, bool down) override
-            {
-                const auto r = getLocalBounds().toFloat().reduced (0.5f); const bool on = getToggleState(); const auto ground = on ? col::accent : (over || down ? col::panelHi : col::panel); const auto ink = on ? col::onFill (ground) : col::text;
-                g.setColour (ground); g.fillRoundedRectangle (r, 4.0f); g.setColour (on ? col::accent : col::line); g.drawRoundedRectangle (r, 4.0f, 1.0f);
-                auto c = getLocalBounds().reduced (4, 3); if (under.isNotEmpty()) { g.setColour (on ? ink : col::textDim); g.setFont (mono (9.5f)); g.drawText (under, c.removeFromBottom (12), juce::Justification::centred, false); }
-                g.setColour (ink); g.setFont (font (under.isEmpty() ? 13.0f : 11.5f)); g.drawFittedText (getName(), c, juce::Justification::centred, 2, 1.0f);
-            }
-        private:
-            juce::String under;
-        };
-
-        /** Which recordings are played, and the way to the full ones. */
-        class Recordings : public juce::Component, private juce::Timer
-        {
-        public:
-            explicit Recordings (Chelys& c) : chelys (c)
-            {
-                setComponentID ("chelys.recordings"); get.setComponentID ("chelys.get"); addAndMakeVisible (get); get.onClick = [this] { press(); };
-                get.setColour (juce::TextButton::buttonColourId, col::panelHi); get.setColour (juce::TextButton::textColourOffId, col::text); startTimerHz (8); timerCallback();
-            }
-            void paint (juce::Graphics& g) override
-            {
-                auto r = getLocalBounds(); r.removeFromRight (get.getWidth() + 10); g.setColour (wrong ? col::warn : col::textDim); g.setFont (font (12.0f)); g.drawText (line, r.withTrimmedBottom (part >= 0.0 ? 4 : 0), juce::Justification::centredRight, true);
-                if (part >= 0.0) { const auto bar = r.removeFromBottom (3).removeFromRight (220).toFloat(); g.setColour (col::line); g.fillRect (bar); g.setColour (col::accent); g.fillRect (bar.withWidth (bar.getWidth() * (float) juce::jlimit (0.0, 1.0, part))); }
-            }
-            void resized() override { place(); }
-        private:
-            Chelys& chelys; juce::TextButton get; juce::String line; double part = -1.0; bool wrong = false; ch::Workshop::State state = ch::Workshop::State::none;
-
-            void place() { const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (12.0f), get.getButtonText())) + 26; get.setBounds (getLocalBounds().removeFromRight (w).reduced (0, 2)); }
-            static juce::String size (juce::int64 bytes) { return juce::String (juce::roundToInt ((double) bytes * 1.0e-6)) + " MB"; }
-            void press()
-            {
-                const auto k = chelys.kindNow(); auto& shop = ch::Workshop::get(); using State = ch::Workshop::State;
-                if (state == State::waiting || state == State::fetching) shop.cancel (k);
-                else if (state == State::here)
-                {
-                    juce::PopupMenu m; m.addItem ("Remove them from this Mac (" + size (ch::recordingsOf (k).unpacked) + "); the small set plays on", [k] { ch::Workshop::get().remove (k); });
-                    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (get));
-                }
-                else if (state != State::checking) shop.fetch (k);
-                timerCallback();
-            }
-            void timerCallback() override
-            {
-                const auto k = chelys.kindNow(); const auto s = ch::Workshop::get().seen (k); const auto name = juce::String (ch::kindNames[k]).toLowerCase(); using State = ch::Workshop::State; juce::String words, button; double p = -1.0; bool bad = false; state = s.state;
-                switch (s.state)
-                {
-                    case State::none:     words = "Plays the small set that comes with the app"; button = "Get the full " + name + (ch::recordingsOf (k).bytes > 0 ? ", " + size (ch::recordingsOf (k).bytes) : juce::String()); break;
-                    case State::waiting:  words = "The full " + name + " is next"; button = "Cancel"; break;
-                    case State::fetching: words = "Getting the full " + name + ", " + juce::String (juce::roundToInt (s.part * 100.0)) + " %" + (s.secondsLeft >= 0.0 ? ", " + net::timeWords (s.secondsLeft) + " left" : juce::String()); button = "Cancel"; p = s.part; break;
-                    case State::checking: words = "Checking the full " + name; button = "Wait"; p = 1.0; break;
-                    case State::here:     words = chelys.playsFull() ? "Plays the full recordings" : "The full recordings are here"; button = "Full set"; break;
-                    case State::failed:   words = s.why; button = "Try again"; bad = true; break;
-                }
-                if (words == line && p == part && bad == wrong && button == get.getButtonText()) return;
-                line = words; part = p; wrong = bad; get.setButtonText (button); get.setEnabled (s.state != State::checking); setTooltipFor (s.state); place(); repaint();
-            }
-            void setTooltipFor (ch::Workshop::State s)
-            {
-                get.setTooltip (s == ch::Workshop::State::here ? "The full recordings are on this Mac: a menu to remove them" : "More takes of every string and every short note, fetched once from Tonkori's own releases and kept on this Mac. The small set plays on meanwhile");
-            }
-        };
-
-        //==============================================================================
-        class Panel : public juce::Component, private juce::Timer
-        {
-        public:
-            explicit Panel (Chelys& c) : chelys (c), recordings (c), stage (c)
+            explicit Panel (Chelys& c) : Sections (c, "chelys."), chelys (c), recordings ("chelys", [&c] { return c.kindNow(); }, [&c] { return c.playsFull(); }, [] (ch::Kind k) { return juce::String (ch::kindNames[k]).toLowerCase(); }, "More takes of every string and every short note"), stage (c)
             {
                 addAndMakeVisible (recordings); addAndMakeVisible (stage);
-                for (int k = 0; k < ch::kinds; ++k) { auto* b = kinds.add (new Pick (ch::kindNames[k], {})); b->setComponentID ("chelys.kind." + juce::String (k)); b->onClick = [this, k] { put ("instrument", (float) k); refresh(); }; addAndMakeVisible (b); }
-                for (int a = 0; a < ch::articulations; ++a) { auto* b = arts.add (new Pick (Chelys::articulationNames()[(size_t) a], "-")); b->setComponentID ("chelys.art." + juce::String (a)); b->onClick = [this, a] { chelys.choose (a); refresh(); }; addAndMakeVisible (b); }
+                for (int k = 0; k < ch::kinds; ++k) { auto* b = kinds.add (new played::Pick (ch::kindNames[k], {})); b->setComponentID ("chelys.kind." + juce::String (k)); b->onClick = [this, k] { put ("instrument", (float) k); refresh(); }; addAndMakeVisible (b); }
+                for (int a = 0; a < ch::articulations; ++a) { auto* b = arts.add (new played::Pick (Chelys::articulationNames()[(size_t) a], "-")); b->setComponentID ("chelys.art." + juce::String (a)); b->onClick = [this, a] { chelys.choose (a); refresh(); }; addAndMakeVisible (b); }
 
                 const auto how = miniui::roleColour (0), left = miniui::roleColour (1), right = miniui::roleColour (2), rest = col::text;
                 auto& play = section ("Play");
@@ -319,25 +241,7 @@ namespace tonkori::fx
             }
 
         private:
-            Chelys& chelys; Recordings recordings; Stage stage; juce::OwnedArray<Pick> kinds, arts; int switchesFrom = -1;
-            struct Group { std::unique_ptr<ui::Section> box; std::vector<juce::Component*> knobs, low; }; std::vector<Group> groups; juce::OwnedArray<juce::Component> owned;
-
-            void put (const char* id, float v) { if (auto* p = chelys.apvts.getParameter (id)) { p->beginChangeGesture(); p->setValueNotifyingHost (p->convertTo0to1 (v)); p->endChangeGesture(); } }
-            Group& section (const char* title) { groups.reserve (8); groups.push_back ({ std::make_unique<ui::Section> (title), {}, {} }); addAndMakeVisible (*groups.back().box); return groups.back(); }
-            void knob (Group& g, const char* id, const char* label, const char* tip, juce::Colour c) { auto* k = new ui::Knob (chelys, id, label, c); k->slider.setTooltip (tip); k->setComponentID (juce::String ("chelys.") + id); owned.add (k); g.knobs.push_back (k); addAndMakeVisible (k); }
-            void choice (Group& g, const char* id, const char* tip) { auto* k = new ui::Choice (chelys, id); k->setTooltip (tip); k->setComponentID (juce::String ("chelys.") + id); owned.add (k); g.low.push_back (k); addAndMakeVisible (k); }
-            void toggle (Group& g, const char* id, const char* label, const char* tip) { auto* k = new ui::Toggle (chelys, id, label); k->setTooltip (tip); k->setComponentID (juce::String ("chelys.") + id); owned.add (k); g.low.push_back (k); addAndMakeVisible (k); }
-
-            void share (juce::Rectangle<int> r, std::initializer_list<int> which, std::initializer_list<float> parts)
-            {
-                float all = 0.0f; for (float p : parts) all += p; const float width = (float) (r.getWidth() - 8 * ((int) which.size() - 1)); float at = (float) r.getX(); auto p = parts.begin();
-                for (int i : which)
-                {
-                    auto& g = groups[(size_t) i]; const float w = width * *p++ / all; g.box->setBounds (juce::Rectangle<float> (at, (float) r.getY(), w, (float) r.getHeight()).toNearestInt()); at += w + 8.0f;
-                    auto c = g.box->contentInParent(); ui::CellStyle style; style.knobW = 62; style.knobH = 74; auto low = c.removeFromBottom (24); if (g.low.size() == 1) low = low.withWidth (juce::jmin (low.getWidth(), 190)); ui::layoutCells (c, g.knobs, style); ui::CellStyle under; under.list = 1.5f; under.height = 21; ui::layoutCells (low, g.low, under);
-                }
-            }
-
+            Chelys& chelys; played::Recordings<ch::Workshop, ch::Kind> recordings; Stage stage; juce::OwnedArray<played::Pick> kinds, arts; int switchesFrom = -1;
             void refresh()
             {
                 const auto k = chelys.kindNow(); const int a = chelys.articulationNow(), from = chelys.raw ("keys") > 0.5f ? Chelys::firstSwitch (k) : 0;
