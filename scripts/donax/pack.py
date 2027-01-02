@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Donax: the files its recordings are kept in. docs/DONAX.md says what is in them and where it comes from.
+"""The files the recordings of Donax, the woodwinds, and of Charonia, the brass, are kept in. docs/DONAX.md and docs/CHARONIA.md
+say what is in them and where it comes from.
 
-    python3 scripts/donax/pack.py BANKS OUT
+    python3 scripts/donax/pack.py BANKS OUT [donax|charonia]
 
-BANKS has the four banks (flute.bank, oboe.bank, clarinet.bank, bassoon.bank), as they are worked out from the recordings.
-OUT gets, for each, NAME.donax, which goes to the release donax-v1, and NAME-small.donax, which goes to resources/donax. What it
-prints for the full ones goes to src/fx/winds/WindLibrary.cpp. The same banks always give the same files."""
+BANKS has the four banks (flute.bank, oboe.bank, clarinet.bank and bassoon.bank; horn.bank, trumpet.bank, trombone.bank and
+tuba.bank), as they are worked out from the recordings. OUT gets, for each, NAME.donax or NAME.charonia, which goes to the release
+donax-v1 or charonia-v1, and NAME-small.*, which goes to resources/donax or resources/charonia. What it prints for the full ones
+goes to src/fx/winds/WindLibrary.cpp. The same banks always give the same files."""
 import hashlib, os, struct, sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'chelys'))
@@ -31,8 +33,8 @@ def small(path):
 
     def cut(t, seconds):
         t = dict(t); per = t['periods'] / (t['frames'] / 200.0); n = min(t['periods'], int(seconds * per)); f = min(t['frames'], int(seconds * 200))
-        t['periods'] = n; t['noise'] = t['noise'][:n * t['per_period']]; t['loop_to'] = min(t['loop_to'], n - 2); t['loop_from'] = min(t['loop_from'], t['loop_to'] - max(12, int(0.5 * per)))
-        t['frame_to'] = min(t['frame_to'], f - 1); t['frame_from'] = min(t['frame_from'], t['frame_to'] - 70); t['frames'] = f; t['movement'] = t['movement'][:f * BANDS]; t['pitch'] = t['pitch'][:f]; return t
+        t['periods'] = n; t['noise'] = t['noise'][:n * t['per_period']]; t['loop_to'] = min(t['loop_to'], n - 2); t['loop_from'] = max(0, min(t['loop_from'], t['loop_to'] - max(12, int(0.5 * per))))
+        t['frame_to'] = min(t['frame_to'], f - 1); t['frame_from'] = max(0, min(t['frame_from'], t['frame_to'] - 70)); t['frames'] = f; t['movement'] = t['movement'][:f * BANDS]; t['pitch'] = t['pitch'][:f]; return t
     for layer in range(3):
         c = sorted((t for t in takes if t['layer'] == layer), key=lambda t: t['midi'])
         keep += [cut(c[int((k + 0.5) * len(c) / 4)], 1.5) for k in range(4)]
@@ -60,8 +62,8 @@ def small(path):
 
 
 if __name__ == '__main__':
-    banks, out = sys.argv[1:3]; os.makedirs(out, exist_ok=True)
-    for name in ('flute', 'oboe', 'clarinet', 'bassoon'):
-        whole = open(os.path.join(banks, name + '.bank'), 'rb').read(); p = pack(whole); open(os.path.join(out, name + '.donax'), 'wb').write(p)
-        print('            { %-18s %9d, %9d, "%s" },' % ('"%s.donax",' % name, len(p), len(whole), hashlib.sha256(p).hexdigest()), flush=True)
-        s = small(os.path.join(banks, name + '.bank')); q = pack(s); open(os.path.join(out, name + '-small.donax'), 'wb').write(q); open(os.path.join(out, name + '-small.bank'), 'wb').write(s); print('   small: %.2f MB, %.2f packed' % (len(s) / 1e6, len(q) / 1e6), flush=True)
+    banks, out = sys.argv[1:3]; kind = sys.argv[3] if len(sys.argv) > 3 else 'donax'; os.makedirs(out, exist_ok=True)
+    for name in {'donax': ('flute', 'oboe', 'clarinet', 'bassoon'), 'charonia': ('horn', 'trumpet', 'trombone', 'tuba')}[kind]:
+        whole = open(os.path.join(banks, name + '.bank'), 'rb').read(); p = pack(whole); open(os.path.join(out, name + '.' + kind), 'wb').write(p)
+        print('            { %-18s %9d, %9d, "%s" },' % ('"%s.%s",' % (name, kind), len(p), len(whole), hashlib.sha256(p).hexdigest()), flush=True)
+        s = small(os.path.join(banks, name + '.bank')); q = pack(s); open(os.path.join(out, name + '-small.' + kind), 'wb').write(q); open(os.path.join(out, name + '-small.bank'), 'wb').write(s); print('   small: %.2f MB, %.2f packed' % (len(s) / 1e6, len(q) / 1e6), flush=True)

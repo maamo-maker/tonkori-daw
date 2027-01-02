@@ -11,6 +11,15 @@
 
 namespace tonkori::fx
 {
+    /** Which of the wind instruments a plug-in plays, and which of the ways to play them: the woodwinds here, the brass in Charonia.h. */
+    struct WindFamily
+    {
+        static constexpr int ways = 14;
+        int first, count, usual;                                                 // of winds::instruments; the one it opens with, from the first
+        std::array<winds::Articulation, ways> play; std::array<const char*, ways> names;
+        bool mutes;                                                              // whether it has a mute, and a swell of a length of its own
+    };
+
     class Donax : public Processor, public winds::Client
     {
     public:
@@ -18,9 +27,11 @@ namespace tonkori::fx
         ~Donax() override;
         static Info info();
         static Layout layout();
+        static const WindFamily& woodwinds();
+        const WindFamily& family;
 
-        /** Each articulation's name, and its name on a small button. */
-        static const std::array<const char*, winds::articulations>& articulationNames();
+        /** Each articulation's name. */
+        static const std::array<const char*, WindFamily::ways>& articulationNames() { return woodwinds().names; }
         /** The lowest of the fourteen keys that choose an articulation: under the instrument, or over a low one. */
         static int firstSwitch (int instrument) noexcept { return winds::instrumentAt (instrument).lowest < 48 ? 94 : 21; }
 
@@ -36,7 +47,7 @@ namespace tonkori::fx
         void serve() override;
 
         // ---- for the window
-        int instrumentNow() const noexcept { return juce::jlimit (0, winds::numInstruments - 1, juce::roundToInt (live[pInstrument]->load())); }
+        int instrumentNow() const noexcept { return family.first + juce::jlimit (0, family.count - 1, juce::roundToInt (live[pInstrument]->load())); }
         /** An articulation chosen in the window: the keys' choice before it is forgotten. */
         void choose (int articulation);
         int articulationNow() const noexcept { return shownArt.load (std::memory_order_relaxed); }
@@ -63,9 +74,13 @@ namespace tonkori::fx
             pInstrument, pArt, pDyn, pExpr, pVib, pEdge, pVibRate, pVibDelay, pVibAuto, pSlides, pSlur, pInton, pChords, pTrillInt, pTrillRate, pFlutter, pTongueRate,
             pPhrase, pTongue, pAttack, pBreath, pRelease, pTight, pDynFrom,
             pTone, pSize, pHuman, pTune, pTransp, pPlayers, pLoose, pWidth,
-            pReverb, pRoom, pClose, pTree, pWide, pFar, pBendRange, pVelCurve, pKeys, pMpe, numParams
+            pReverb, pRoom, pClose, pTree, pWide, pFar, pBendRange, pVelCurve, pKeys, pMpe, pMute, pSwell, numParams            // (the last two are the brass')
         };
         static const std::array<const char*, numParams>& ids();
+
+    protected:
+        Donax (const Info&, Layout&&, const WindFamily&);
+        static Layout layoutOf (const WindFamily&);
 
     private:
         struct Box { std::shared_ptr<const winds::Sounds> sounds; };
@@ -96,7 +111,8 @@ namespace tonkori::fx
         void controls() noexcept;
         void handle (const juce::MidiMessage&) noexcept;
         void note (int key, double velocity, bool on) noexcept;
-        int articulation() const noexcept;
+        int way() const noexcept;                            // which of the fourteen
+        int articulation() const noexcept { return family.play[(size_t) way()]; }
         double handed (HandKind, Which, double scale) noexcept;
         void show() noexcept;
         void played (const Touch&) noexcept;

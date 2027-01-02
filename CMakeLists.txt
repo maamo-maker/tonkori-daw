@@ -123,6 +123,8 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/chelys/ChelysLibrary.cpp
     src/fx/FxDonax.cpp
     src/fx/DonaxPanel.cpp
+    src/fx/FxCharonia.cpp
+    src/fx/CharoniaPanel.cpp
     src/fx/winds/WindLibrary.cpp
     src/ai/AiPlatform.cpp
     src/llm/Awake.cpp
@@ -222,6 +224,10 @@ set_target_properties(TonkoriChelys PROPERTIES POSITION_INDEPENDENT_CODE ON)
 file(GLOB TONKORI_DONAX_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/donax/*.donax ${CMAKE_CURRENT_SOURCE_DIR}/resources/donax/*.jpg ${CMAKE_CURRENT_SOURCE_DIR}/resources/donax/*.png)
 juce_add_binary_data(TonkoriDonax NAMESPACE TonkoriDonax HEADER_NAME TonkoriDonax.h SOURCES ${TONKORI_DONAX_FILES})
 set_target_properties(TonkoriDonax PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# Charonia: the same of the brass (docs/CHARONIA.md)
+file(GLOB TONKORI_CHARONIA_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/charonia/*.charonia ${CMAKE_CURRENT_SOURCE_DIR}/resources/charonia/*.jpg ${CMAKE_CURRENT_SOURCE_DIR}/resources/charonia/*.png)
+juce_add_binary_data(TonkoriCharonia NAMESPACE TonkoriCharonia HEADER_NAME TonkoriCharonia.h SOURCES ${TONKORI_CHARONIA_FILES})
+set_target_properties(TonkoriCharonia PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Tonkori LLM (docs/PLAN-TONKORI-LLM.md): the list of models and their licence. The engine is not here: it is a program
 # of its own (src/llm/helper, built by scripts/build-llm-helper.sh), because its tensor library and the speech library's
@@ -369,6 +375,7 @@ function(tonkori_configure target)
         TonkoriPresets
         TonkoriChelys
         TonkoriDonax
+        TonkoriCharonia
         TonkoriLlmFiles
         whisper
         z)

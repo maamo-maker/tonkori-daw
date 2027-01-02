@@ -1,6 +1,7 @@
 #include "WindLibrary.h"
 #include "../../net/Fetch.h"
 #include "TonkoriDonax.h"
+#include "TonkoriCharonia.h"
 
 namespace tonkori::winds
 {
@@ -12,32 +13,37 @@ namespace tonkori::winds
             { "flute.donax",       33068256,  41305872, "08cf787d6ceb4128afa2848648487cf7dc869e6ae676424aa53024ce2549109d" },
             { "oboe.donax",        28629987,  38879416, "06ad8acc99af4f98de4c080383af4bb34232567ccf95b8afab389d406d7bc3d6" },
             { "clarinet.donax",    36463695,  45413024, "c019851c346d5b5870f32a32c093628668b67b376f89e30de3911a2a17b26978" },
-            { "bassoon.donax",     27161917,  44352520, "ed545593879ee0f5cb6edca3424f598ddfd3bd23a753a858cb68ed698eaf71f7" } };
+            { "bassoon.donax",     27161917,  44352520, "ed545593879ee0f5cb6edca3424f598ddfd3bd23a753a858cb68ed698eaf71f7" },
+            // and by the same script for charonia-v1
+            { "horn.charonia",    32740964,  52648416, "2b506c0572c64b0f8cfeeed604f40f02867c01cefc4efe482617957f95f51cc1" },
+            { "trumpet.charonia",  28171261,  41148888, "8bc47e531ccc00f3659399ca30a4113f06693da073aaeb0f590eadf4f0be859e" },
+            { "trombone.charonia",  25697628,  42801448, "e64eb6e371136f26a60a70f03e12aa86896b6b7318f714249e71f68f5734e356" },
+            { "tuba.charonia",    15263470,  25639440, "cbfe095824aa9da5d50f0f5ee5a5dcb15f6a6684b3b0b997a172b8d7c8f16c87" } };
     }
     const Recordings& recordingsOf (Bore k) { return recordings[k]; }
     void setRecordingsForTest (Bore k, const Recordings& r) { recordings[k] = r; }
 
     namespace { juce::File testFolder; std::mutex testFolderLock; }
     void setLibraryFolderForTest (const juce::File& f) { const std::lock_guard<std::mutex> hold (testFolderLock); testFolder = f; }
-    juce::File libraryFolder()
+    juce::File libraryFolder (bool brass)
     {
         { const std::lock_guard<std::mutex> hold (testFolderLock); if (testFolder != juce::File()) return testFolder; }
         return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                #if JUCE_MAC
                 .getChildFile ("Application Support")
                #endif
-                .getChildFile ("Tonkori DAW").getChildFile ("Instruments").getChildFile ("Donax");
+                .getChildFile ("Tonkori DAW").getChildFile ("Instruments").getChildFile (brass ? "Charonia" : "Donax");
     }
-    juce::File fullBank (Bore k) { return libraryFolder().getChildFile (juce::String (recordingsOf (k).file)).withFileExtension ("bank"); }
+    juce::File fullBank (Bore k) { return libraryFolder (isBrass (k)).getChildFile (juce::String (recordingsOf (k).file)).withFileExtension ("bank"); }
     bool hasFull (Bore k)        { const auto& r = recordingsOf (k); return r.unpacked > 0 && fullBank (k).getSize() == r.unpacked; }
 
     std::shared_ptr<const Bank> smallBank (Bore k)
     {
-        const auto wanted = juce::String (boreNames[k]).toLowerCase() + "-small.donax";
-        for (int i = 0; i < TonkoriDonax::namedResourceListSize; ++i)
-            if (wanted == TonkoriDonax::originalFilenames[i])
+        const bool brass = isBrass (k); const auto wanted = juce::String (boreNames[k]).toLowerCase() + (brass ? "-small.charonia" : "-small.donax");
+        for (int i = 0; i < (brass ? TonkoriCharonia::namedResourceListSize : TonkoriDonax::namedResourceListSize); ++i)
+            if (wanted == (brass ? TonkoriCharonia::originalFilenames[i] : TonkoriDonax::originalFilenames[i]))
             {
-                int bytes = 0; const auto* data = TonkoriDonax::getNamedResource (TonkoriDonax::namedResourceList[i], bytes);
+                int bytes = 0; const auto* data = brass ? TonkoriCharonia::getNamedResource (TonkoriCharonia::namedResourceList[i], bytes) : TonkoriDonax::getNamedResource (TonkoriDonax::namedResourceList[i], bytes);
                 juce::MemoryInputStream in (data, (size_t) bytes, false); juce::String why; auto file = chelys::unpack (in, why); if (why.isNotEmpty()) return nullptr;
                 std::string w; auto b = Bank::read (std::move (file), w); if (b != nullptr) std::const_pointer_cast<Bank> (b)->small = true;
                 return b;
@@ -54,7 +60,7 @@ namespace tonkori::winds
         if (it.load() == nullptr) it.store (new Workshop());
         return *it.load();
     }
-    Workshop::Workshop() : juce::Thread ("Donax workshop") { chelys::Workshop::get(); }         // (whose rooms these are: it is made before this one, and goes after it)
+    Workshop::Workshop() : juce::Thread ("Wind workshop") { chelys::Workshop::get(); }         // (whose rooms these are: it is made before this one, and goes after it)
     Workshop::~Workshop()
     {
         for (auto& s : stop) s = true;
@@ -166,11 +172,11 @@ namespace tonkori::winds
     void Workshop::fetchOne (Bore k)
     {
         auto say = [&] (State s, double part, double left, const juce::String& why) { const std::lock_guard<std::mutex> hold (asking); states[(size_t) k] = { s, part, left, why }; };
-        const auto& r = recordingsOf (k); const auto folder = libraryFolder(); const auto pack = folder.getChildFile (r.file), bank = fullBank (k);
+        const auto& r = recordingsOf (k); const auto folder = libraryFolder (isBrass (k)); const auto pack = folder.getChildFile (r.file), bank = fullBank (k);
         if (r.bytes <= 0) { say (State::failed, 0.0, -1.0, "These recordings have not been published yet"); return; }
         if (folder.createDirectory().failed()) { say (State::failed, 0.0, -1.0, "The folder for them could not be made: " + folder.getFullPathName()); return; }
         net::Wanted w; w.what = net::What::sounds; w.to = pack; w.bytes = r.bytes; w.sha256 = r.sha256;
-        w.addresses = { "https://github.com/maamo-maker/tonkori-daw/releases/download/donax-v1/" + juce::String (r.file) };
+        w.addresses = { juce::String ("https://github.com/maamo-maker/tonkori-daw/releases/download/") + (isBrass (k) ? "charonia-v1/" : "donax-v1/") + juce::String (r.file) };
         auto why = net::fetch (w, [&] (const net::Progress& p) { say (p.checking ? State::checking : State::fetching, p.total > 0 ? (double) p.done / (double) p.total : 0.0, p.secondsLeft, {}); return ! stop[(size_t) k].load(); });
         if (why == "cancelled") { say (State::none, 0.0, -1.0, {}); return; }
         if (why.isNotEmpty()) { say (State::failed, 0.0, -1.0, why); return; }

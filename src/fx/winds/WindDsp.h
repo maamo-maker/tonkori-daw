@@ -18,9 +18,9 @@ namespace tonkori::winds
     {
         dynamics, expression, vibrato, vibratoSpeed, vibratoDelay, vibratoSwells, edge, breath, tongue, attackSpeed, releasing, tightness, slides, slurSpeed,
         phrasing, intonation, players, looseness, stageWidth, tuning, transpose, bend, bendRange, touch, trillWidth, trillSpeed, flutterSpeed, tonguingSpeed,
-        human, velocityCurve, sustain, tone, size, chords, settings
+        human, velocityCurve, sustain, tone, size, chords, mute, swellTime, settings
     };
-    enum Articulation { legato, longNotes, portato, accent, echo, flutter, growl, trill, bisbigliando, staccato, doubleTongue, glissando, fall, breathOnly, articulations };
+    enum Articulation { legato, longNotes, portato, accent, echo, flutter, growl, trill, bisbigliando, staccato, doubleTongue, glissando, fall, breathOnly, rip, fortepiano, swell, articulations };
 
     inline double ordinary (int setting) noexcept
     {
@@ -31,14 +31,14 @@ namespace tonkori::winds
             case releasing: return 1.0;        case tightness: return 0.6;     case phrasing: return 0.5;      case intonation: return 0.5;
             case players: return 1.0;          case looseness: return 0.5;     case stageWidth: return 0.5;    case bendRange: return 2.0;
             case trillWidth: return 2.0;       case trillSpeed: return 7.0;    case flutterSpeed: return 24.0; case tonguingSpeed: return 9.0;
-            case human: return 1.0;            case velocityCurve: return 1.0; default: return 0.0;
+            case human: return 1.0;            case velocityCurve: return 1.0; case swellTime: return 1.5;        default: return 0.0;
         }
     }
 
     constexpr int mostPlayers = 12, mostInLine = 4;
 
     /** Whether notes that touch are one breath: the fingers change, and the tongue stays out of it. */
-    inline bool isSlurred (int art) noexcept { return art != longNotes && art != portato && art != accent && art != staccato && art != doubleTongue; }
+    inline bool isSlurred (int art) noexcept { return art != longNotes && art != portato && art != accent && art != staccato && art != doubleTongue && art != rip && art != fortepiano && art != swell; }
 
     //==============================================================================
     /** How each of up to twelve players is heard, left and right: an instrument is a hand's length to a man's length of holes, and every
@@ -54,7 +54,7 @@ namespace tonkori::winds
         Voices (const Instrument& what, double rate, double width)
         {
             const int block = blockFor (rate), n = acoustics::nextPow2 ((int) (4096.0 * rate / 50000.0)), half = n / 2; acoustics::Fft fft (n);
-            const double low = noteHz (what.lowest), perBin = n * 48000.0 / (4096.0 * rate); std::vector<acoustics::cd> own ((size_t) half + 1), bins ((size_t) half + 1); std::vector<double> x ((size_t) n);
+            const double low = noteHz (what.lowest), holes = what.isBrass() ? 0.3 : 1.0, perBin = n * 48000.0 / (4096.0 * rate); std::vector<acoustics::cd> own ((size_t) half + 1), bins ((size_t) half + 1); std::vector<double> x ((size_t) n);
             for (int which = 0; which < mostPlayers; ++which)
             {
                 // the colour: a slow curve of a decibel or two, as soon as it can answer (minimum phase). The soloist's is the recorded one
@@ -74,7 +74,7 @@ namespace tonkori::winds
                     {
                         const double hz = i * rate / n; for (const int step = (int) (i / perBin); drawn < step;) if (++drawn % 3 == 0) { a1 = both.unit(); b1 = alone.unit(); }
                         a += (a1 - a) * turn; b += (b1 - b) * turn;
-                        const double late = 0.0004 + 0.0022 * a * ease ((hz - low * 1.4) / (low * 4.6)) + width * 0.0024 * b * ease ((hz - low * 2.0) / (low * 3.0 + 500.0));
+                        const double late = 0.0004 + 0.0022 * holes * a * ease ((hz - low * 1.4) / (low * 4.6)) + width * 0.0024 * b * ease ((hz - low * 2.0) / (low * 3.0 + 500.0));
                         phase -= 2.0 * acoustics::pi * late * rate / n;
                         bins[(size_t) i] = std::polar (std::exp (own[(size_t) i].real()), own[(size_t) i].imag() + phase);
                     }
@@ -120,6 +120,12 @@ namespace tonkori::winds
             const int i = (int) finger; const double f = finger - i; const int l = loud < 1.0 ? 0 : 1; const auto* p = bank->power.data() + i * layers + l;
             const double a = mix (p[0], p[layers], f), b = mix (p[1], p[layers + 1], f); return a + (b - a) * (loud - l);
         }
+        /** What the mute in the bell does at so many octaves over 60 Hz, dB. */
+        double muted (int which, double octave) const noexcept
+        {
+            const double x = clamp ((octave - muteDown) * 6.0, 0.0, mutePoints - 1.001); const int i = (int) x; return muteCurve[which][i] + (muteCurve[which][i + 1] - muteCurve[which][i]) * (x - i);
+        }
+        double muteDown = 0.0;           // how many octaves lower the curve stands for this instrument
         /** A flute is twelve decibels louder at its top than at its bottom, and a player evens out a part of that: a third of it here. */
         double evened (double finger) const noexcept { return -0.35 * (power (finger, 2.0) - bank->level[2]); }
     };
@@ -136,7 +142,7 @@ namespace tonkori::winds
             active = blowing = hasPeriod = trillUp = inHop = false; note = -1; articulation = legato; target = from = pitch = 69.0; glide = 1.0; glideTime = 0.012; glideShape = 0.0;
             phase = hz = hzFrom = hzTo = loudness = age = sinceNote = sway = 0.0; u = 1.0; stroke = {}; now = tableNow = 0; vibratoAt = vibratoDepth = vibratoWander = cents = 0.0;
             dipAge = 9.0; dipWidth = 0.012; dipDepth = offAtFirst = offAfter = bendBy = trillAt = drift = burst = accentBy = noteGain = gainBy = 0.0; burstTime = 0.03; strokeAge = 9.0;
-            offAfterSeconds = -1.0; fallAge = -1.0; fallTime = 0.4; fallBy = 4.0; flutterAt = growlAt = growlNow = growlTo = repeatAt = 0.0; repeats = 0;
+            offAfterSeconds = -1.0; fallAge = -1.0; fallTime = 0.4; fallBy = 4.0; muteIn = mutedBy = 0.0; ripFrom = ripTo = 1; flutterAt = growlAt = growlNow = growlTo = repeatAt = 0.0; repeats = 0;
             for (auto& j : noiseNow) j.fill (0.0);
             for (auto& j : noiseTo) j.fill (0.0);
         }
@@ -178,6 +184,8 @@ namespace tonkori::winds
         }
         /** The breath comes back before the note has died. */
         void breatheOn() noexcept { blowing = true; for (auto& q : stroke) if (q.on && q.ending) { q.gainTo = 0.0; q.gainRate = 1.0 / 0.03; } }
+        /** Up through the tube's own harmonics before it settles on the note. */
+        void ripUp() noexcept { const auto b = blownAs (*shared->what, target); ripTo = b.harmonic; ripFrom = std::max (b.harmonic > 3 ? 2 : 1, b.harmonic / 2); ripTime = 0.05 + 0.036 * (ripTo - ripFrom); glide = 1.0; }
         void letFall (double semitones, double seconds) noexcept { fallAge = 0.0; fallTime = seconds; fallBy = semitones; }
 
         void beginHop (double loud) noexcept;
@@ -200,7 +208,7 @@ namespace tonkori::winds
         std::array<std::array<double, Period::longest + 4>, 2> table {}; std::array<int, 2> tableSize { 2048, 2048 }; int tableNow = 0; bool hasPeriod = false;
         double vibratoAt = 0.0, vibratoWander = 0.0, dipAge = 9.0, dipWidth = 0.012, dipDepth = 0.0, offAtFirst = 0.0, offAfter = 0.0;
         double trillAt = 0.0, drift = 0.0, burst = 0.0, burstTime = 0.03, noteGain = 0.0, strokeAge = 9.0, fallAge = -1.0, fallTime = 0.4, fallBy = 4.0, flutterAt = 0.0, repeatAt = 0.0;
-        int repeats = 0; bool trillUp = false;
+        int repeats = 0, ripFrom = 1, ripTo = 1; double ripTime = 0.1, muteIn = 0.0, mutedBy = 0.0; int muteNow = noMute; bool trillUp = false;
         // the hop being written
         bool inHop = false; double hzFrom = 0.0, hzTo = 0.0, growlAt = 0.0, growlNow = 0.0, growlTo = 0.0;
         std::array<std::array<double, layers>, 2> noiseNow {}, noiseTo {};
@@ -235,6 +243,9 @@ namespace tonkori::winds
         const auto& set = *shared; const auto& bank = *shared->bank; const auto& what = *shared->what; const double dt = shared->hop / shared->rate;
         age += dt; sinceNote += dt;
         if (articulation == echo) loud = std::min (loud, 0.9) - 0.55;
+        // loud at once and then soft; and from soft to loud over as long as it is told
+        if (articulation == fortepiano) loud = mix (std::max (loud, 1.0) + 0.35, std::min (loud, 1.3) - 0.95, ease ((sinceNote - 0.07) / 0.22));
+        if (articulation == swell) { const double x = clamp (sinceNote / std::max (0.1, set[swellTime]), 0.0, 1.0); loud = mix (-0.35, std::max (loud, 1.0) + 0.45, std::pow (x, 1.6)); }
 
         // ---- the tongue, when it goes on by itself
         if (articulation == doubleTongue && blowing)
@@ -254,11 +265,19 @@ namespace tonkori::winds
             if (articulation == trill) at += up * set[trillWidth]; else { colour = up * -0.35; other = up * -9.0; }               // (one note, two fingerings of it)
         }
         double fallDb = 0.0;
+        if (articulation == rip && blowing && sinceNote < ripTime && ripTo > ripFrom)
+        {
+            // (the lips pass from one harmonic to the next, each a little before the last has gone)
+            const double x = std::pow (sinceNote / ripTime, 0.85) * (ripTo - ripFrom); const int k = ripFrom + (int) x; const double f = x - std::floor (x), a = std::log2 ((double) k / ripTo), b = std::log2 ((double) std::min (k + 1, ripTo) / ripTo);
+            at = target + 12.0 * mix (a, b, ease ((f - 0.55) / 0.45)); fallDb = -3.0 * (1.0 - sinceNote / ripTime);
+        }
         if (fallAge >= 0.0)
         {
             fallAge += dt; const double k = fallAge / fallTime; at -= fallBy * std::pow (clamp (k, 0.0, 1.0), 1.5); fallDb = -20.0 * k * k;
             if (k >= 1.0) { fallAge = -1.0; target = at; from = at; glide = 1.0; release (0.3); }
         }
+        // the mute goes in and comes out in a twentieth of a second
+        if (const int m = std::clamp ((int) std::lround (set[mute]), 0, mutes - 1); m != muteNow) { muteIn = std::max (0.0, muteIn - dt / 0.05); if (muteIn <= 0.0) muteNow = m; } else if (muteNow != noMute && muteIn < 1.0) muteIn = age < 0.01 ? 1.0 : std::min (1.0, muteIn + dt / 0.05);
         const bool still = articulation == trill || articulation == bisbigliando || articulation == flutter || articulation == doubleTongue || articulation == echo;
         double swell = 1.0; if (set[vibratoSwells] > 0.5) swell = mix (0.62, 1.22, clamp (u / 2.0, 0.0, 1.0));
         const double wait = set[vibratoDelay] * what.swayAfter, depthTo = still || ! blowing ? 0.0 : ease ((sinceNote - wait * 0.6) / (wait * 1.1 + 0.12));
@@ -339,7 +358,7 @@ namespace tonkori::winds
         if (louder > 1.0) louder = 1.0 + (louder - 1.0) * 0.8;
         const double levelOff = shared->power (finger, l) - shared->power (finger, layer + louder), tilt = set[edge] * 1.1 - (articulation == echo ? 1.6 : 0.0);
         const auto* a0 = bank.spectra + ((size_t) below * layers + (size_t) layer) * harmonics; const auto* a1 = a0 + harmonics; const auto* b0 = a0 + layers * harmonics; const auto* b1 = b0 + harmonics;
-        double power = 0.0;
+        const double octave = std::log2 (hzTo / 60.0), in = ease (muteIn); double power = 0.0, before = 0.0;
         for (int k = 1; k <= count; ++k)
         {
             const double s0 = a0[k - 1] * (1.0 - above) + b0[k - 1] * above, s1 = a1[k - 1] * (1.0 - above) + b1[k - 1] * above, f = k * hzTo;
@@ -347,15 +366,18 @@ namespace tonkori::winds
             const int b = shared->bandOf[k]; const double w = shared->bandPart[k];
             double a = toGain (d) * (b + 1 < bands ? bandGain[(size_t) b] * (1.0 - w) + bandGain[(size_t) b + 1] * w : bandGain[(size_t) b]);
             if (f > 15500.0) a *= clamp ((18000.0 - f) / 2500.0, 0.0, 1.0);
+            if (in > 0.0) { before += a * a; a *= toGain (in * shared->muted (muteNow, octave + shared->octaves[k])); }
             amplitude[(size_t) k] = a; power += a * a;
         }
+        // (players blow harder into a mute: half of what it takes away comes back. A hand in the bell adds edge, and no loudness)
+        if (in > 0.0 && power > 0.0) { const double lost = 10.0 * std::log10 (before / power), back = clamp (lost > 0.0 ? 0.5 * lost : lost - 2.0, -24.0, 12.0) * in, g = toGain (back); for (int k = 1; k <= count; ++k) amplitude[(size_t) k] *= g; power *= g * g; mutedBy = 10.0 * std::log10 (power / before); } else mutedBy = 0.0;
         loudness = std::sqrt (power) * toGain (-bank.level[2]);
         const size_t next = (size_t) (tableNow ^ 1); tableSize[next] = Period::sizeFor (count); shared->period.make (amplitude.data(), count, tableSize[next], table[next].data());
         if (! hasPeriod) { table[(size_t) tableNow].fill (0.0); tableSize[(size_t) tableNow] = tableSize[next]; hasPeriod = true; }
 
         // ---- the breath, between the recorded layers
         const double n = clamp (heard, -0.6, 2.4); const int n0 = n < 1.0 ? 0 : 1;
-        const double noiseDb = noiseLevel[n0] + (noiseLevel[n0 + 1] - noiseLevel[n0]) * (n - n0) + db * 0.8 + noiseBy + burst + 20.0 * std::log10 (std::max (0.001, set[breath])) + set[edge] * 1.5;
+        const double noiseDb = noiseLevel[n0] + (noiseLevel[n0 + 1] - noiseLevel[n0]) * (n - n0) + db * 0.8 + noiseBy + burst + 20.0 * std::log10 (std::max (0.001, set[breath])) + set[edge] * 1.5 + mutedBy * 0.6;
         for (size_t j = 0; j < 2; ++j)
         {
             const Stroke& q = stroke[j];

@@ -21,7 +21,7 @@ namespace tonkori::winds
     using chelys::toGain; using chelys::clamp; using chelys::mix; using chelys::ease; using chelys::noteHz;
 
     /** What was recorded. */
-    enum Bore { flute, oboe, clarinet, bassoon, bores };
+    enum Bore { flute, oboe, clarinet, bassoon, horn, trumpet, trombone, tuba, bores };
 
     /** What can be played. An instrument twice as long as another and otherwise the same is the same instrument an octave lower:
         its harmonics at a fingering are the other's at that fingering. So the five that no open library has are made from the
@@ -35,6 +35,9 @@ namespace tonkori::winds
         double swayCents, swayDb, swayHz, swayAfter;   // the vibrato it is usually played with
         double highShelf, lowShelf;                    // the two shelves of Tone
         double level;                                  // next to the flute, dB
+        int pedal = 0;                                 // brass: the note of its whole tube with no valve down and the slide in, as it sounds; 0 for a woodwind
+        double slurTime = 1.0, slurDip = 0.0;          // next to a woodwind's: how long a slur takes, and how many decibels deeper it dips
+        bool isBrass() const noexcept { return pedal > 0; }
     };
     inline constexpr Instrument instruments[] {
         { "Piccolo",        flute,   -12, 74, 108, false, 11.0, 1.7, 5.4, 0.16, 4200.0, 620.0, -1.0 },
@@ -45,8 +48,45 @@ namespace tonkori::winds
         { "Clarinet",       clarinet,  0, 50,  91, true,   3.0, 0.6, 5.0, 0.35, 2400.0, 330.0,  0.0 },
         { "Bass clarinet",  clarinet, 12, 34,  77, false,  3.0, 0.6, 4.6, 0.38, 1300.0, 170.0,  0.5 },
         { "Bassoon",        bassoon,   0, 34,  75, true,   7.8, 0.9, 4.6, 0.24, 1600.0, 200.0,  0.0 },
-        { "Contrabassoon",  bassoon,  12, 22,  58, false,  6.0, 0.8, 4.2, 0.30,  900.0, 110.0,  1.5 } };
-    constexpr int numInstruments = (int) std::size (instruments);
+        { "Contrabassoon",  bassoon,  12, 22,  58, false,  6.0, 0.8, 4.2, 0.30,  900.0, 110.0,  1.5 },
+        // the brass (docs/CHARONIA.md): four recorded, and three made longer or shorter
+        { "Piccolo trumpet", trumpet, -12, 66,  93, false, 5.0, 0.7, 5.4, 0.25, 4200.0, 560.0, -1.0, 60, 1.0, -3.0 },
+        { "Trumpet",         trumpet,   0, 54,  86, true,  4.0, 0.6, 5.1, 0.28, 3000.0, 380.0,  0.0, 48, 1.0, -3.3 },
+        { "Horn",            horn,      0, 34,  77, true,  1.7, 0.4, 4.6, 0.40, 1800.0, 220.0,  0.0, 29, 1.9, -3.4 },
+        { "Trombone",        trombone,  0, 34,  72, true,  3.0, 0.4, 4.6, 0.35, 1900.0, 220.0,  0.0, 34, 2.4, -5.2 },
+        { "Bass trombone",   trombone,  5, 29,  65, false, 2.6, 0.4, 4.3, 0.38, 1500.0, 170.0,  0.5, 29, 2.6, -5.2 },
+        { "Tuba",            tuba,      0, 30,  65, true,  1.9, 0.3, 4.2, 0.42, 1100.0, 130.0,  0.0, 29, 1.2, -3.4 },
+        { "Contrabass tuba", tuba,      7, 23,  58, false, 1.6, 0.3, 4.0, 0.45,  850.0,  95.0,  1.0, 22, 1.4, -3.4 } };
+    constexpr int numInstruments = (int) std::size (instruments), numWoodwinds = 9, numBrass = numInstruments - numWoodwinds;
+
+    /** What stands in a brass instrument's bell. What each does to its sound, at six points to the octave from 60 Hz, was measured on the same
+        notes with it and without (VSCO 2: a straight mute and a harmon on a trumpet, a stopping mute on a horn). A larger bell's is that
+        of the smaller one at lower frequencies, in proportion. */
+    enum Mute { noMute, straightMute, harmonMute, stopped, mutes };
+    inline constexpr int mutePoints = 52;
+    inline constexpr double muteCurve[mutes][mutePoints] { { 0.0 },
+        { -30.8, -30.8, -30.8, -30.8, -30.8, -30.8, -30.8, -30.8, -30.8, -30.8, -30.9, -31.0, -30.8, -29.9, -28.3, -26.4, -24.4, -23.3, -22.8, -22.2, -21.2, -19.8, -18.5, -17.5, -17.1, -16.7, -15.5, -13.4, -10.8, -7.8, -4.7, -2.5, -1.7, -0.8, 0.9, 2.6, 3.3, 3.5, 3.2, 2.5, 1.9, 2.0, 1.9, 1.3, -0.3, -2.0, -2.0, -0.8, 0.4, 0.9, 1.0, 1.0 },
+        { -8.0, -8.0, -8.0, -8.0, -8.0, -8.0, -8.0, -8.0, -8.0, -8.0, -7.9, -7.9, -8.1, -9.2, -11.1, -13.0, -14.9, -17.0, -19.2, -21.8, -24.2, -26.5, -28.6, -30.5, -32.0, -33.0, -33.0, -31.3, -25.4, -18.4, -11.7, -6.2, -2.5, -1.4, -2.7, -3.5, -0.7, 3.5, 6.0, 6.3, 5.4, 4.2, 3.0, 4.2, 6.7, 7.5, 6.9, 7.6, 9.9, 10.0, 10.0, 10.0 },
+        { 2.0, 2.0, 2.0, 2.0, 2.0, 1.8, 1.2, -1.1, -4.5, -6.1, -5.2, -3.4, -1.2, 1.2, 2.9, 2.8, 2.1, 2.0, 2.2, 2.4, 2.4, 2.3, 3.2, 5.8, 10.4, 15.9, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 19.2, 13.4, 8.4, 4.3, 2.4, 1.2, 0.4, 0.2, 0.2 } };
+    /** How much lower a mute's curve stands for this instrument than for the one it was measured on. */
+    inline double muteScale (const Instrument& what, int mute) noexcept
+    {
+        const double own = mute == stopped ? 1.0 : (what.bore == horn ? 1.9 : (what.bore == trombone ? 2.0 : (what.bore == tuba ? 3.4 : 1.0)));
+        return own * std::exp2 (what.shift / 12.0) * (mute == stopped && what.bore == trumpet ? 0.6 : 1.0);
+    }
+
+    /** How a brass player has a note: on which of the tube's harmonics, and by how many semitones the valves or the slide make the tube longer.
+        The 7th, the 11th and the 13th are out of tune and are left out, as players leave them out. */
+    struct Blown { int harmonic = 2, longer = 0; };
+    inline Blown blownAs (const Instrument& what, double pitch) noexcept
+    {
+        for (int n = pitch < what.pedal + 0.6 ? 1 : 2; n <= 24; ++n)
+        {
+            if (n == 7 || n == 11 || n == 13 || n == 14) continue;
+            const double open = what.pedal + 12.0 * std::log2 ((double) n); if (open >= pitch - 0.6) return { n, std::clamp ((int) std::lround (open - pitch), 0, 11) };       // (six semitones by three valves or seven positions; more with a fourth)
+        }
+        return { 24, 0 };
+    }
     inline const Instrument& instrumentAt (int i) noexcept { return instruments[std::clamp (i, 0, numInstruments - 1)]; }
 
     class Bank

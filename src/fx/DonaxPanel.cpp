@@ -25,9 +25,9 @@ namespace tonkori::fx
             const char* file; Air air; int low, span; double mouth, end, reach; bool holes;         // (holes: each is in the picture where it is in the air)
             std::array<juce::Point<float>, 10> way; int points;
         };
-        const std::array<Drawn, ch::numInstruments>& drawn()
+        const std::array<Drawn, ch::numWoodwinds>& drawn()
         {
-            static const std::array<Drawn, ch::numInstruments> all { {
+            static const std::array<Drawn, ch::numWoodwinds> all { {
                 { "piccolo",       Air::open,   62, 11, 470, 1830, 84, true,  { { { 470, 278 }, { 1830, 278 } } }, 2 },
                 { "flute",         Air::open,   59, 14, 330, 2212, 84, true,  { { { 330, 278 }, { 2212, 278 } } }, 2 },
                 { "altoflute",     Air::open,   59, 14, 380, 2230, 88, true,  { { { 380, 278 }, { 2230, 278 } } }, 2 },
@@ -49,7 +49,7 @@ namespace tonkori::fx
         }
         const juce::Image& picture (int k)
         {
-            static std::array<juce::Image, ch::numInstruments> all; auto& p = all[(size_t) k];
+            static std::array<juce::Image, ch::numWoodwinds> all; auto& p = all[(size_t) k];
             if (! p.isValid()) { const juce::String name (drawn()[(size_t) k].file); p = played::masked (resource (name + ".jpg"), resource (name + "-mask.png")); }
             return p;
         }
@@ -95,27 +95,14 @@ namespace tonkori::fx
                 for (int h = 1; h < 12; h += d.air == Air::closed ? 2 : 1) if (const double at = finger - 12.0 * std::log2 ((double) h); at <= d.low + d.span + 0.5) return { std::max ((double) d.low, at), h };
                 return { (double) d.low, 1 };
             }
-            /** The way the air takes, in steps of four: where, which way is across it, and how far the wave may reach there. */
-            struct Way { std::vector<juce::Point<float>> at, across; std::vector<float> room; float length() const noexcept { return (float) (at.size() - 1) * step; } static constexpr float step = 4.0f; };
+            using Way = played::Way;
             static const Way& wayOf (const Drawn& d)
             {
-                static std::array<Way, ch::numInstruments> all; auto& w = all[(size_t) (&d - drawn().data())]; if (! w.at.empty()) return w;
-                juce::Path p; p.startNewSubPath (d.way[0]); for (int i = 1; i < d.points; ++i) p.lineTo (d.way[(size_t) i]);
-                if (d.points > 2) p = p.createPathWithRoundedCorners (70.0f);
-                const float l = p.getLength(); const int n = (int) (l / Way::step); for (int i = 0; i <= n; ++i) w.at.push_back (p.getPointAlongPath ((float) i * Way::step));
-                auto point = [&w, n] (int i) { return w.at[(size_t) juce::jlimit (0, n, i)]; };
-                for (int i = 0; i <= n; ++i) { const auto u = point (i + 6) - point (i - 6); w.across.push_back (juce::Point<float> (-u.y, u.x) / std::max (1.0f, u.getDistanceFromOrigin())); }
-                // where it turns, no further than the turn leaves room for; and by steps on either side
-                std::vector<float> tight; for (int i = 0; i <= n; ++i) { const auto a = w.across[(size_t) juce::jmax (0, i - 4)], b = w.across[(size_t) juce::jmin (n, i + 4)]; tight.push_back (std::min ((float) d.reach, 0.8f * 8.0f * Way::step / std::max (1.0e-3f, a.getDistanceFrom (b)))); }
-                for (int i = 0; i <= n; ++i) { float least = 1.0e6f; for (int k = -24; k <= 24; ++k) least = std::min (least, tight[(size_t) juce::jlimit (0, n, i + k)] + (float) std::abs (k) * 1.6f); w.room.push_back (std::min (least, (float) d.reach)); }
+                static std::array<Way, ch::numWoodwinds> all; auto& w = all[(size_t) (&d - drawn().data())];
+                if (w.at.empty()) w.make (d.way.data(), d.points, (float) d.reach);
                 return w;
             }
-            struct Spot { juce::Point<float> at, across; float room; };
-            static Spot along (const Drawn& d, float s)
-            {
-                const auto& w = wayOf (d); const float x = juce::jlimit (0.0f, (float) w.at.size() - 1.001f, s / Way::step); const auto i = (size_t) x; const float f = x - (float) i;
-                return { w.at[i] + (w.at[i + 1] - w.at[i]) * f, w.across[i] + (w.across[i + 1] - w.across[i]) * f, w.room[i] + (w.room[i + 1] - w.room[i]) * f };
-            }
+            static played::Way::Spot along (const Drawn& d, float s) { return wayOf (d).along (s); }
             /** How far along the air the hole for a fingering of the first register is. */
             static float holeOf (const Drawn& d, double at)
             {
@@ -203,8 +190,8 @@ namespace tonkori::fx
                 recordings ("donax", [&d] { return ch::instrumentAt (d.instrumentNow()).bore; }, [&d] { return d.playsFull(); }, [] (ch::Bore b) { return juce::String (ch::boreNames[b]).toLowerCase(); }, "A take of every key at every loudness, and every short note"), stage (d)
             {
                 addAndMakeVisible (recordings); addAndMakeVisible (stage);
-                for (int k = 0; k < ch::numInstruments; ++k) { auto* b = kinds.add (new played::Pick (ch::instruments[k].name, {})); b->setComponentID ("donax.kind." + juce::String (k)); b->onClick = [this, k] { put ("instrument", (float) k); refresh(); }; addAndMakeVisible (b); }
-                for (int a = 0; a < ch::articulations; ++a) { auto* b = arts.add (new played::Pick (Donax::articulationNames()[(size_t) a], "-")); b->setComponentID ("donax.art." + juce::String (a)); b->onClick = [this, a] { donax.choose (a); refresh(); }; addAndMakeVisible (b); }
+                for (int k = 0; k < ch::numWoodwinds; ++k) { auto* b = kinds.add (new played::Pick (ch::instruments[k].name, {})); b->setComponentID ("donax.kind." + juce::String (k)); b->onClick = [this, k] { put ("instrument", (float) k); refresh(); }; addAndMakeVisible (b); }
+                for (int a = 0; a < WindFamily::ways; ++a) { auto* b = arts.add (new played::Pick (Donax::articulationNames()[(size_t) a], "-")); b->setComponentID ("donax.art." + juce::String (a)); b->onClick = [this, a] { donax.choose (a); refresh(); }; addAndMakeVisible (b); }
 
                 const auto how = miniui::roleColour (0), fingers = miniui::roleColour (1), mouth = miniui::roleColour (2), rest = col::text;
                 auto& play = section ("Play");
@@ -236,7 +223,7 @@ namespace tonkori::fx
             void resized() override
             {
                 auto r = getLocalBounds().reduced (12, 10); auto top = r.removeFromTop (28); int k = 0;
-                for (auto* b : kinds) { static constexpr int wide[ch::numInstruments] { 62, 52, 78, 52, 86, 64, 92, 66, 104 }; b->setBounds (top.removeFromLeft (wide[k++])); top.removeFromLeft (4); }
+                for (auto* b : kinds) { static constexpr int wide[ch::numWoodwinds] { 62, 52, 78, 52, 86, 64, 92, 66, 104 }; b->setBounds (top.removeFromLeft (wide[k++])); top.removeFromLeft (4); }
                 top.removeFromLeft (8); recordings.setBounds (top); r.removeFromTop (8);
                 stage.setBounds (r.removeFromTop (278)); r.removeFromTop (8);
                 auto row = r.removeFromTop (44); const int gap = 4, n = arts.size(); float at = (float) row.getX(); const float w = ((float) row.getWidth() - (float) (gap * (n - 1))) / (float) n; for (auto* b : arts) { b->setBounds (juce::Rectangle<float> (at, (float) row.getY(), w, (float) row.getHeight()).toNearestInt()); at += w + (float) gap; } r.removeFromTop (8);

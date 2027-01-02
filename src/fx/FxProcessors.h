@@ -152,6 +152,7 @@ namespace tonkori::fx
     std::pair<double, int> yeniseiSings (Processor&);     // the drone now, and the harmonic that sings
     std::unique_ptr<Processor> makeChelys();         Info chelysInfo();          // the strings: violin, viola, cello, contrabass
     std::unique_ptr<Processor> makeDonax();          Info donaxInfo();           // the woodwinds: piccolo, flutes, oboe, cor anglais, clarinets, bassoons
+    std::unique_ptr<Processor> makeCharonia();       Info charoniaInfo();        // the brass: trumpets, horn, trombones, tubas
 
     /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
     std::function<void()>& spaceCaptureHook();

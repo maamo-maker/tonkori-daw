@@ -34,6 +34,7 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | YENISEI, with the plain word Mouth | Yenisei Mouth | fx.yenisei | 9 | With YENISEI |
 | CHELYS | Chelys | inst.chelys | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | DONAX | Donax | inst.donax | 9 | To be searched in the Trademarks Database, then filed at first sale |
+| CHARONIA | Charonia | inst.charonia | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | SQUILLA | Squilla | fx.squilla | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | MILNESIUM | Milnesium | fx.milnesium | 9 | To be searched in the Trademarks Database, then filed at first sale |
 | PALLIUM | Pallium | fx.pallium | 9 | To be searched in the Trademarks Database, then filed at first sale |
@@ -117,6 +118,16 @@ Checked on 1 Jan 2027, before the pull request, on the plug-in market only.
   is sold or filed.
 
 *Arundo donax* is the giant cane that reeds are cut from. *Donax* is also a genus of small clams. Neither says what the product does.
+
+## Charonia's name
+
+Checked on 1 Jan 2027, before the pull request, on the plug-in market only.
+- **The plug-in market** (one web search): no audio product called Charonia.
+- **Canadian Trademarks Database**: not searched yet, as for Chelys. Search the name there (classes 9, 15, 41 and 42) before it
+  is sold or filed.
+
+*Charonia* is the genus of the triton, the sea snail whose shell was blown as a trumpet long before there was brass. It does not
+say what the product does.
 
 ## Squilla's name
 

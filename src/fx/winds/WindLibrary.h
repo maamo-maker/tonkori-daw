@@ -5,17 +5,18 @@
 
 /*  What the wind instruments play from, kept once for all of their instances, as the strings' is (chelys/ChelysLibrary.h): a small
     set of each recorded instrument in the app, the full ones fetched once when asked for, into ~/Library/Application Support/
-    Tonkori DAW/Instruments/Donax, each checked against its SHA-256. The rooms are the strings' own. */
+    Tonkori DAW/Instruments/Donax, or Charonia for the brass, each checked against its SHA-256. The rooms are the strings' own. */
 
 namespace tonkori::winds
 {
-    inline constexpr const char* boreNames[bores] { "Flute", "Oboe", "Clarinet", "Bassoon" };
+    inline constexpr const char* boreNames[bores] { "Flute", "Oboe", "Clarinet", "Bassoon", "Horn", "Trumpet", "Trombone", "Tuba" };
+    inline bool isBrass (Bore k) noexcept { return k >= horn; }
 
     using chelys::Recordings; using chelys::Client; using chelys::Hall; using chelys::HallTaps; using chelys::rooms; using chelys::numRooms;
     const Recordings& recordingsOf (Bore);
     void setRecordingsForTest (Bore, const Recordings&);
 
-    juce::File libraryFolder();
+    juce::File libraryFolder (bool brass);
     void setLibraryFolderForTest (const juce::File&);
     juce::File fullBank (Bore);
     bool hasFull (Bore);
@@ -66,7 +67,7 @@ namespace tonkori::winds
         std::vector<Kept<Bank>> banks; std::vector<Kept<Voices>> voices;
         std::atomic<int> changes { 0 };
 
-        struct Fetcher : juce::Thread { explicit Fetcher (Workshop& w) : juce::Thread ("Donax recordings"), shop (w) {} void run() override; Workshop& shop; } fetcher { *this };
+        struct Fetcher : juce::Thread { explicit Fetcher (Workshop& w) : juce::Thread ("Wind recordings"), shop (w) {} void run() override; Workshop& shop; } fetcher { *this };
         mutable std::mutex asking; std::array<Seen, bores> states; std::vector<Bore> queue; std::array<std::atomic<bool>, bores> stop {};
     };
 }

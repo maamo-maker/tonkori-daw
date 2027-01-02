@@ -1,6 +1,6 @@
 # Instruments
 
-Nine instruments and one that plays them. Each is a physical idea made to sound. All but Mesonych, Chelys and Donax are Miniatures too: the [same face](#fx-miniatures--what-they-share), the same lid, the same serial. Mesonych, Chelys and Donax have windows of their own.
+Ten instruments and one that plays them. Each is a physical idea made to sound. All but Mesonych, Chelys, Donax and Charonia are Miniatures too: the [same face](#fx-miniatures--what-they-share), the same lid, the same serial. Those four have windows of their own.
 
 Put one on a track with {{Track > New Instrument Track...}}, or from the **+** of a MIDI track's insert slots. An instrument you pick takes the place of the one that is there. Effects go after it, and Ephemeris goes before it.
 
@@ -15,6 +15,7 @@ Put one on a track with {{Track > New Instrument Track...}}, or from the **+** o
 | Mesonych | A colossal squid that is a sub bass |
 | Chelys | The strings: violin, viola, cello and contrabass, one player or up to ten |
 | Donax | The woodwinds, from piccolo to contrabassoon: a soloist, up to four in line, or a player for each note of a chord |
+| Charonia | The brass, from piccolo trumpet to contrabass tuba, with mutes |
 | Ephemeris | Planets that play an instrument |
 
 ## Quintile
@@ -485,6 +486,104 @@ mpe | MPE | For a keyboard whose every finger bends on its own
 The recordings are TinySOL's (Creative Commons Attribution 4.0), with the short notes of a library given to everyone (CC0). Whose they are is in {{Help > Licences...}}.
 
 <div data-fxpresets="inst.donax"></div>
+
+## Charonia
+
+<div data-fx="inst.charonia"></div>
+
+Seven brass instruments: piccolo trumpet, trumpet, horn, trombone, bass trombone, tuba and contrabass tuba. *Charonia* is the triton, a sea snail whose shell was the first trumpet.
+
+**How it works.** As [Donax](#fx-instruments--donax) does: from 455 recorded notes it knows how strong each harmonic is at every pitch, soft and loud, how a note begins, and how the breath sounds. A note is made from that as you play it, so it lasts as long as the key, and a swell goes from round to brassy and not only from soft to loud. Staccato is the recordings themselves.
+
+**Four are recorded, three are made.** The trumpet, the horn, the trombone and the tuba were recorded. The piccolo trumpet is the trumpet half as long, the bass trombone the trombone a fourth longer, and the contrabass tuba the tuba a fifth longer.
+
+| Instrument | It sounds from |
+|---|---|
+| Piccolo trumpet | F#4 to A6 |
+| Trumpet | F#3 to D6 |
+| Horn | A#1 to F5 |
+| Trombone | A#1 to C5 |
+| Bass trombone | F1 to F4 |
+| Tuba | F#1 to F4 |
+| Contrabass tuba | B0 to A#3 |
+
+All of them sound at the pitch you play: none is transposed.
+
+**The recordings.** The app holds a small set of each, which plays at once. **Get the full trumpet** (or horn, trombone, tuba) fetches the rest: 28, 33, 26 and 15 MB. They are checked before they are kept. With **Unplugged** on nothing is fetched, and the small set plays.
+
+**Playing it** is as in [Donax](#fx-instruments--donax): keys that overlap are one breath, the modulation wheel or a breath controller is how hard you blow, and **A player for each note** under **Players** makes chords. The same controllers move the same things. Edge, controller 74, is the brassy tear of a loud note, or a covered sound, at the same loudness.
+
+**Fourteen ways to play.** Legato, Long, Portato, Marcato, Fortepiano, Swell, Flutter tongue, Growl, Lip trill, Staccato, Double tongue, Glissando, Rip and Fall. **Fortepiano** is struck and at once soft. **Swell** grows from nothing to loud in the time you set. **Rip** tears up through the tube's harmonics to the note. Their keys lie under the trumpets and over the others.
+
+**Mutes.** The second list under **Play**: a straight mute, a harmon mute, or stopped, which is a horn player's hand closing the bell. They go in and out while a note sounds.
+
+### Lips, valves and slide
+
+A brass instrument has no holes. The tube sounds a row of harmonics, and the lips choose one of them. The valves or the slide make the whole tube longer, to reach the notes in between. The picture shows both. The wave has a loop for each harmonic, the valves that are down are lit, and a trombone's slide is where a player would have it. The words at the top say it: *5th harmonic, valve 1*.
+
+Press on the picture to play. Higher up is a higher harmonic. Further right is more valves, or a longer slide. Drag to go from note to note. On a trombone, drag to the side and the note slides with you.
+
+### Controls
+
+```fx inst.charonia
+instrument | The seven buttons | Which instrument
+art | The fourteen ways to play | The row under the picture
+dyn | Dynamics | How hard you blow, from ppp to fff
+expr | Expression | The level alone, without a change of colour
+vib | Vibrato | How wide it is, next to how this instrument is usually played. Brass has little
+edge | Edge | The brassy sound of a harder breath, or a covered one, at the same loudness
+dynFrom | Under Play, the first list | What sets the dynamics: your touch until the wheel moves, the wheel or the breath, or your touch
+mute | Under Play, the second list | Open, a straight mute, a harmon mute, or stopped
+vibRate | Speed | How fast the vibrato is, next to what is usual
+vibDelay | Onset | How long a note waits for its vibrato
+slides | Slides | How readily a softly slurred note is slid to
+slur | Slur | How fast a slur is
+inton | Drift | How far from the note it begins before it is heard and put right
+trillRate | Trill | How fast a lip trill is
+trillInt | Whole step | The note a trill goes to
+vibAuto | Swells | The vibrato is wider when a note is louder
+players | Players | One, or up to four on every note, each with an instrument and a sense of time of their own
+chords | One line | One note at a time, or a player for each note
+loose | Loose | How far apart they come in
+width | Width | How wide they sit
+close | Near | The pair a metre from the instrument
+tree | Tree | The pair over the conductor
+wide | Wide | The pair far to each side
+far | Far | The pair at the back of the room
+reverb | Reverb | The room, on or off
+room | The list beside Reverb | Which room. They are [Chelys' four](#fx-instruments--the-room)
+phrase | Phrase | How much a note swells as it begins, and eases
+swell | Swell | How long a Swell takes from soft to loud
+tongue | Tongue | How hard the tongue is on the lips
+attack | Attack | How fast a note speaks
+breath | Breath | How much of the breath itself is heard
+release | Release | How long a note takes to die when the breath stops
+tight | Tight | How much of a staccato's beginning is passed over, to be on time
+flutRate | Flutter | How fast the tongue flutters
+tongRate | Double | How fast double tongue goes
+tone | Tone | Darker, or brighter
+size | Bore | A smaller instrument than this, or a larger one, at the same pitch
+human | Human | How much a note varies from the last
+tune | Tuning | What A is, in hertz
+transp | Transpose | In semitones
+velCurve | Touch | Whether a light touch is already loud, or only a heavy one
+bendRange | Bend | How far the pitch wheel goes
+keys | Switches | Whether keys outside the range choose the way it is played
+mpe | MPE | For a keyboard whose every finger bends on its own
+```
+
+### How to use it
+
+- **The big tune:** four horns on one line, the wheel high. Preset *Four Horns As One*.
+- **Chords:** A player for each note. Presets *Horns in Chords*, *Trombone Chorale* and *Trumpets in Chords*.
+- **Into a downbeat:** the Swell, set to the time there is until it. Preset *Swell to the Downbeat*.
+- **Small and close:** a harmon mute, the Near pair up, the Breath up. Preset *After Hours, Harmon*.
+- **With the strings and the woodwinds:** all three have the same four rooms. Choose the same one in each, turn **Near** down and **Far** up for the brass, and it sits behind them.
+- It has no latency.
+
+The recordings are TinySOL's (Creative Commons Attribution 4.0), with the short notes and the mutes of a library given to everyone (CC0). Whose they are is in {{Help > Licences...}}.
+
+<div data-fxpresets="inst.charonia"></div>
 
 ## Ephemeris
 

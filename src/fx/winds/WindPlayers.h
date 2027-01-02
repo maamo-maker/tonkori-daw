@@ -166,7 +166,9 @@ namespace tonkori::winds
             {
                 // the fingers: ten to twenty milliseconds, longer and with more of a gap the further the note is, and on the way up
                 seconds = clamp ((0.0095 + 0.0006 * std::min (apart, 14.0)) * std::exp (chance.normal() * 0.30) * (at > column.target ? 1.15 : 0.95) * std::exp2 (-set[slurSpeed]), 0.004, 0.08);
-                width = clamp (0.0085 + 0.0005 * std::min (apart, 14.0), 0.006, 0.02); dip = -1.3 - 0.16 * std::min (apart, 14.0) - chance.unit() * 1.2;
+                width = clamp (0.0085 + 0.0005 * std::min (apart, 14.0), 0.006, 0.02); dip = -1.3 - 0.16 * std::min (apart, 14.0) - chance.unit() * 1.2 + what.slurDip;
+                // (a brass player's lips, a trombone's slide: slower, and the sound all but goes)
+                seconds = std::min (0.09, seconds * what.slurTime); width *= std::sqrt (what.slurTime);
             }
             if (close) column.breatheOn();
             column.articulation = art; column.slur (key, at, seconds, shape, width, dip); column.accentBy = push * 0.6;
@@ -178,7 +180,7 @@ namespace tonkori::winds
         column.begin (key, at, byTouch || art == accent ? hard : loudNow(), again ? Column::From::tongued : Column::From::silence, art == accent ? 3.2 : (art == portato ? speed * 0.7 : speed), art);
         column.gainBy = art == accent ? -1.0 : 0.0; column.accentBy = push + (art == accent ? 4.0 : 0.0);
         if (art == staccato) column.offAfterSeconds = mix (0.10, 0.06, velocity);
-        if (art == portato) column.offAfterSeconds = -1.0;
+        if (art == rip) column.ripUp();
         phrase = 0.0; if (byTouch) loud = struck; else if (! again) loud = loudNow();
     }
 
@@ -229,7 +231,7 @@ namespace tonkori::winds
         /** The instrument in their hands from here on, everything at rest. Both are kept by the caller for as long as they are used. */
         void take (const Bank& bank, const Instrument& what, const Voices& v) noexcept
         {
-            shared.bank = &bank; shared.what = &what;
+            shared.bank = &bank; shared.what = &what; muteStands();
             for (int i = 0; i < mostPlayers; ++i) people[(size_t) i]->voices (v.of[(size_t) i], false);
             outGain = toGain (-bank.level[2] - 12.0 + what.level); rest();
         }
@@ -250,6 +252,7 @@ namespace tonkori::winds
             auto& h = shared.set[(size_t) s]; const double was = h; if (v == was) return;
             h = v;
             if (s == players || s == chords) { stop(); seats (false); }
+            else if (s == mute) muteStands();
             else if (s == bend || s == bendRange) for (auto& m : people) m->bendAll();
             else if (s == sustain && v < 0.5 && was > 0.5) { cut(); for (auto& m : people) m->pedalUp(); }
         }
@@ -326,6 +329,7 @@ namespace tonkori::winds
         std::array<int, mostPlayers> keys {}; std::array<std::int64_t, mostPlayers> since {}; std::int64_t counted = 0;          // in chords: whose key is whose, and since when
         double outGain = 1.0, expressed = 1.0, toneNow = 99.0, smoothing = 0.002, peak = 0.0;
 
+        void muteStands() noexcept { if (shared.what != nullptr) shared.muteDown = -std::log2 (muteScale (*shared.what, std::clamp ((int) std::lround (shared[mute]), 0, mutes - 1))); }
         int count() const noexcept { return std::clamp ((int) shared[players], 1, mostInLine); }
         /** Where one of `of` sits, and how loud each of `together` is, so that four are a section and not four times as loud. */
         std::array<double, 2> seat (int i, int of, int together) const noexcept

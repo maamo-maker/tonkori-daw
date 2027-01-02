@@ -28,13 +28,15 @@ namespace tonkori::fx
             "instrument", "art", "dyn", "expr", "vib", "edge", "vibRate", "vibDelay", "vibAuto", "slides", "slur", "inton", "chords", "trillInt", "trillRate", "flutRate", "tongRate",
             "phrase", "tongue", "attack", "breath", "release", "tight", "dynFrom",
             "tone", "size", "human", "tune", "transp", "players", "loose", "width",
-            "reverb", "room", "close", "tree", "wide", "far", "bendRange", "velCurve", "keys", "mpe" };
+            "reverb", "room", "close", "tree", "wide", "far", "bendRange", "velCurve", "keys", "mpe", "mute", "swell" };
         return list;
     }
-    const std::array<const char*, ch::articulations>& Donax::articulationNames()
+    const WindFamily& Donax::woodwinds()
     {
-        static const std::array<const char*, ch::articulations> list { "Legato", "Long", "Portato", "Accent", "Echo", "Flutter tongue", "Growl", "Trill", "Bisbigliando", "Staccato", "Double tongue", "Glissando", "Fall", "Breath" };
-        return list;
+        static const WindFamily f { 0, ch::numWoodwinds, 1,
+            { ch::legato, ch::longNotes, ch::portato, ch::accent, ch::echo, ch::flutter, ch::growl, ch::trill, ch::bisbigliando, ch::staccato, ch::doubleTongue, ch::glissando, ch::fall, ch::breathOnly },
+            { "Legato", "Long", "Portato", "Accent", "Echo", "Flutter tongue", "Growl", "Trill", "Bisbigliando", "Staccato", "Double tongue", "Glissando", "Fall", "Breath" }, false };
+        return f;
     }
 
     Info Donax::info()
@@ -45,18 +47,19 @@ namespace tonkori::fx
         return i;
     }
 
-    Layout Donax::layout()
+    Layout Donax::layout() { return layoutOf (woodwinds()); }
+    Layout Donax::layoutOf (const WindFamily& family)
     {
         Layout l;
         auto pct = [&] (const char* id, const char* name, float lo, float hi, float def, std::function<juce::String (float, int)> text = plainPct) { l.add (floatParam (id, name, { lo, hi, 0.1f }, def, std::move (text), "%")); };
         auto both = [&] (const char* id, const char* name) { l.add (floatParam (id, name, { -100.0f, 100.0f, 0.1f }, 0.0f, signedText)); };
-        juce::StringArray arts; for (auto* a : articulationNames()) arts.add (a);
+        juce::StringArray arts; for (auto* a : family.names) arts.add (a);
         juce::StringArray places; for (auto& r : ch::rooms) places.add (r.name);
 
-        juce::StringArray names; for (auto& i : ch::instruments) names.add (i.name);
+        juce::StringArray names; for (int i = 0; i < family.count; ++i) names.add (ch::instrumentAt (family.first + i).name);
         auto hz = [&] (const char* id, const char* name, float lo, float hi, float def) { l.add (floatParam (id, name, { lo, hi, 0.1f }, def, [] (float v, int) { return juce::String (v, 1) + " Hz"; }, "Hz")); };
 
-        l.add (choiceParam ("instrument", "Instrument", names, 1));
+        l.add (choiceParam ("instrument", "Instrument", names, family.usual));
         l.add (choiceParam ("art", "Articulation", arts, ch::legato));
         pct ("dyn", "Dynamics", 0.0f, 100.0f, 60.0f, markText); pct ("expr", "Expression", 0.0f, 100.0f, 100.0f); pct ("vib", "Vibrato", 0.0f, 300.0f, 100.0f);
         l.add (floatParam ("edge", "Edge", { -100.0f, 100.0f, 0.1f }, 0.0f, edgeText));
@@ -83,13 +86,19 @@ namespace tonkori::fx
         l.add (floatParam ("bendRange", "Bend range", { 1.0f, 24.0f, 1.0f }, 2.0f, [] (float v, int) { return juce::String (juce::roundToInt (v)) + " st"; }, "st"));
         l.add (floatParam ("velCurve", "Touch curve", { 0.4f, 2.0f, 0.01f }, 1.0f, [] (float v, int) { return juce::String (v, 2); }));
         l.add (boolParam ("keys", "Key switches", true)); l.add (boolParam ("mpe", "MPE", false));
+        if (family.mutes)
+        {
+            l.add (choiceParam ("mute", "Mute", { "Open", "Straight mute", "Harmon mute", "Stopped" }, 0));
+            l.add (floatParam ("swell", "Swell time", { 0.2f, 8.0f, 0.01f }, 1.5f, [] (float v, int) { return juce::String (v, 2) + " s"; }, "s"));
+        }
         return l;
     }
 
     //==============================================================================
-    Donax::Donax() : Processor (info(), layout())
+    Donax::Donax() : Donax (info(), layout(), woodwinds()) {}
+    Donax::Donax (const Info& i, Layout&& l, const WindFamily& f) : Processor (i, std::move (l)), family (f)
     {
-        for (size_t i = 0; i < live.size(); ++i) live[i] = rawPtr (ids()[i]);
+        for (size_t i = 0; i < live.size(); ++i) live[i] = i < pMute || f.mutes ? rawPtr (ids()[i]) : nullptr;
         channelNote.fill (-1);
         ch::Workshop::get().join (this);
     }
@@ -183,7 +192,7 @@ namespace tonkori::fx
         return k.has ? k.value : (double) v * scale;
     }
 
-    int Donax::articulation() const noexcept { return keyArt >= 0 ? keyArt : juce::jlimit (0, (int) ch::articulations - 1, juce::roundToInt (live[pArt]->load())); }
+    int Donax::way() const noexcept { return keyArt >= 0 ? keyArt : juce::jlimit (0, WindFamily::ways - 1, juce::roundToInt (live[pArt]->load())); }
 
     void Donax::controls() noexcept
     {
@@ -205,15 +214,16 @@ namespace tonkori::fx
         set (ch::tone, part (pTone)); set (ch::size, part (pSize)); set (ch::human, part (pHuman)); set (ch::tuning, v (pTune) + nudge); set (ch::transpose, v (pTransp));
         set (ch::players, v (pPlayers)); set (ch::looseness, part (pLoose)); set (ch::stageWidth, part (pWidth));
         set (ch::bendRange, v (pBendRange)); set (ch::velocityCurve, v (pVelCurve)); set (ch::bend, wheel); set (ch::sustain, pedal ? 1.0 : 0.0);
+        if (family.mutes) { set (ch::mute, v (pMute)); set (ch::swellTime, v (pSwell)); }
         static constexpr Which mics[4] { pClose, pTree, pWide, pFar };
         for (int m = 0; m < 4; ++m) { const double db = v (mics[m]); hall.level (m, db <= -59.5 ? 0.0 : 0.56 * std::pow (10.0, db / 20.0)); }
-        shownArt.store (articulation(), std::memory_order_relaxed);
+        shownArt.store (way(), std::memory_order_relaxed);
     }
 
     void Donax::note (int key, double velocity, bool on) noexcept
     {
         if (live[pKeys]->load() > 0.5f)
-            if (const int k = key - firstSwitch (instrumentNow()); k >= 0 && k < (int) ch::articulations) { if (on) { keyArt = k; shownArt.store (k, std::memory_order_relaxed); } return; }
+            if (const int k = key - firstSwitch (instrumentNow()); k >= 0 && k < WindFamily::ways) { if (on) { keyArt = k; shownArt.store (k, std::memory_order_relaxed); } return; }
         ensemble.note (key, juce::jlimit (0.008, 1.0, velocity), on, articulation());
     }
 
@@ -228,7 +238,7 @@ namespace tonkori::fx
             if (each) { if (const int n = channelNote[(size_t) channel]; n >= 0) ensemble.bendNote (n, x * 48.0); } else { wheel = x; ensemble.set (ch::bend, x); }
         }
         else if (m.isChannelPressure() || m.isAftertouch()) pressed = (m.isChannelPressure() ? m.getChannelPressureValue() : m.getAfterTouchValue()) / 127.0;
-        else if (m.isProgramChange())                        { if (m.getProgramChangeNumber() < (int) ch::articulations) keyArt = m.getProgramChangeNumber(); }
+        else if (m.isProgramChange())                        { if (m.getProgramChangeNumber() < WindFamily::ways) keyArt = m.getProgramChangeNumber(); }
         else if (m.isAllNotesOff() || m.isAllSoundOff())     { pedal = false; ensemble.set (ch::sustain, 0.0); ensemble.stop(); }
         else if (m.isController())
         {
@@ -240,7 +250,7 @@ namespace tonkori::fx
                 case 21: take (handVib, 3.0 * x); break;
                 case 74: take (handEdge, 2.0 * x - 1.0); break;
                 case 5:  take (handSlides, x); break;
-                case 32: if (const int k = m.getControllerValue() - 1; k >= 0 && k < (int) ch::articulations) keyArt = k; break;
+                case 32: if (const int k = m.getControllerValue() - 1; k >= 0 && k < WindFamily::ways) keyArt = k; break;
                 case 64: pedal = m.getControllerValue() > 63; ensemble.set (ch::sustain, pedal ? 1.0 : 0.0); break;
                 default: return;
             }

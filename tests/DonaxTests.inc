@@ -40,7 +40,7 @@ namespace donaxtest
         // ===== the small sets: put back together to the byte; a bank that is not whole is refused, whatever is wrong with it
         {
             bool all = true; int refused = 0, tried = 0; juce::Random r (287);
-            for (int k = 0; k < ch::bores; ++k) { const auto b = ch::smallBank ((ch::Bore) k); all = all && b != nullptr && b->bore == k && b->small && b->notes >= 30; }
+            for (int k = 0; k < ch::horn; ++k) { const auto b = ch::smallBank ((ch::Bore) k); all = all && b != nullptr && b->bore == k && b->small && b->notes >= 30; }
             int bytes = 0; const char* data = nullptr; for (int i = 0; i < TonkoriDonax::namedResourceListSize; ++i) if (juce::String (TonkoriDonax::originalFilenames[i]) == "clarinet-small.donax") data = TonkoriDonax::getNamedResource (TonkoriDonax::namedResourceList[i], bytes);
             juce::String why; std::vector<std::uint8_t> whole; if (data != nullptr) { juce::MemoryInputStream in (data, (size_t) bytes, false); whole = tonkori::chelys::unpack (in, why); }
             for (int t = 0; t < 400 && ! whole.empty(); ++t)
@@ -55,7 +55,7 @@ namespace donaxtest
         // ===== in tune: five notes of each, from its lowest to its highest; the tuning, the transposition and the wheel
         {
             juce::StringArray wrong; double worst = 0.0;
-            for (int k = 0; k < ch::numInstruments; ++k) for (int n = 0; n < 5; ++n)
+            for (int k = 0; k < ch::numWoodwinds; ++k) for (int n = 0; n < 5; ++n)
             {
                 const auto& w = ch::instrumentAt (k); const int key = w.lowest + 1 + n * (w.highest - w.lowest - 2) / 4; auto p = make (k); plain (*p); set (*p, "art", ch::longNotes);
                 const auto x = run (*p, 72000, { on (0, key) }); const double c = cents (x[0], hzOf (key), 30000, 32768); worst = std::max (worst, std::abs (c)); if (std::abs (c) > 2.0) wrong.add (juce::String (w.name) + " " + juce::String (key) + ": " + one (c));
@@ -82,7 +82,7 @@ namespace donaxtest
         // ===== a note at sample k sounds from sample k, every articulation of it, and the host's block size changes nothing
         {
             juce::StringArray late; bool still = true;
-            for (int a = 0; a < ch::articulations; ++a)
+            for (int a = 0; a < fx::WindFamily::ways; ++a)
             {
                 auto p = make (oboe); set (*p, "art", (float) a); set (*p, "reverb", 0); const auto x = run (*p, 9600, { on (1237, 72) }); still = still && peak (x, 0, 1237) == 0.0;
                 int first = 1237; while (first < 9600 && x[0][(size_t) first] == 0.0 && x[1][(size_t) first] == 0.0) ++first; if (first > 1239) late.add (juce::String (fx::Donax::articulationNames()[(size_t) a]) + " by " + juce::String (first - 1237));
@@ -99,7 +99,7 @@ namespace donaxtest
             auto with = [&] (double nudge) { auto p = make (flute); it (*p).nudgePitch (nudge); return run (*p, 24000, { on (0, 72), on (9000, 77), off (9400, 72) }); };
             const auto a = with (0.0), b = with (1.0e-9), c = with (2.0e-9); double d1 = 0.0, d2 = 0.0; for (size_t i = 0; i < a[0].size(); ++i) { d1 += std::abs (b[0][i] - a[0][i]); d2 += std::abs (c[0][i] - a[0][i]); }
             check (d1 > 0.0 && std::abs (d2 / d1 - 2.0) < 0.02, "Donax: 64-bit throughout, the reverb too: a billionth of a cent comes through, and twice it twice as much (" + juce::String (d1 > 0.0 ? d2 / d1 : 0.0, 4) + ")");
-            juce::StringArray bad; for (int k = 0; k < ch::numInstruments; ++k)
+            juce::StringArray bad; for (int k = 0; k < ch::numWoodwinds; ++k)
             {
                 const auto& w = ch::instrumentAt (k); const int key = w.lowest + (w.highest - w.lowest) / 3; std::array<double, 3> loud {}, bright {};
                 for (int i = 0; i < 3; ++i) { auto p = make (k); plain (*p); const auto x = run (*p, 72000, { { 0, M::controllerEvent (1, 1, 20 + 50 * i) }, on (1, key) }); loud[(size_t) i] = db (rms (x[0], 36000, 72000)); bright[(size_t) i] = brightness (x[0], hzOf (key), 36000, 32768); }
@@ -168,7 +168,7 @@ namespace donaxtest
         // ===== the picture: pressed along the tube it plays the note of each hole, higher towards the lips, and the next register over it
         {
             juce::StringArray wrong; int notes = 0;
-            for (int k = 0; k < ch::numInstruments; ++k)
+            for (int k = 0; k < ch::numWoodwinds; ++k)
             {
                 auto p = make (k); p->setPlayConfigDetails (2, 2, rate, 480); p->prepareToPlay (rate, 480); std::unique_ptr<juce::Component> panel (it (*p).createPanel()); panel->setSize (1160, 664); auto* stage = panel->findChildWithID ("donax.stage"); if (stage == nullptr) { wrong.add ("no picture"); continue; }
                 auto press = [&] (float x, float y) -> int { auto event = [&] { const auto now = juce::Time::getCurrentTime(); return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), { x, y }, juce::ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, stage, stage, now, { x, y }, now, 1, false); };

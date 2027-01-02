@@ -28,6 +28,41 @@ namespace tonkori::fx::played
     }
 
     //==============================================================================
+    /** The way the air takes through a wind instrument, in steps of four: where, which way is across it, and how far a wave that is drawn
+        in it may reach there. */
+    struct Way
+    {
+        struct Spot { juce::Point<float> at, across; float room; };
+        static constexpr float step = 4.0f;
+        std::vector<juce::Point<float>> at, across; std::vector<float> room;
+
+        float length() const noexcept { return (float) (at.size() - 1) * step; }
+        void make (const juce::Point<float>* corners, int numCorners, float reach, float rounded = 70.0f)
+        {
+            at.clear(); across.clear(); room.clear(); juce::Path p; p.startNewSubPath (corners[0]); for (int i = 1; i < numCorners; ++i) p.lineTo (corners[i]);
+            if (numCorners > 2) p = p.createPathWithRoundedCorners (rounded);
+            juce::Point<float> last; float over = 0.0f; bool first = true;
+            for (juce::PathFlatteningIterator i (p, {}, 0.3f); i.next();)
+            {
+                if (first) { last = { i.x1, i.y1 }; at.push_back (last); first = false; }
+                const juce::Point<float> to (i.x2, i.y2); const float l = last.getDistanceFrom (to); if (l < 1.0e-4f) continue;
+                float s = step - over; for (; s <= l; s += step) at.push_back (last + (to - last) * (s / l)); over = l - (s - step); last = to;
+            }
+            if (at.size() < 2) at.push_back (last + juce::Point<float> (step, 0.0f));
+            const int n = (int) at.size() - 1; auto point = [this, n] (int i) { return at[(size_t) juce::jlimit (0, n, i)]; };
+            for (int i = 0; i <= n; ++i) { const auto u = point (i + 6) - point (i - 6); across.push_back (juce::Point<float> (-u.y, u.x) / std::max (1.0f, u.getDistanceFromOrigin())); }
+            // where it turns, no further than the turn leaves room for; and by steps on either side
+            std::vector<float> tight; for (int i = 0; i <= n; ++i) { const auto a = across[(size_t) juce::jmax (0, i - 4)], b = across[(size_t) juce::jmin (n, i + 4)]; tight.push_back (std::min (reach, 0.8f * 8.0f * step / std::max (1.0e-3f, a.getDistanceFrom (b)))); }
+            for (int i = 0; i <= n; ++i) { float least = reach; for (int k = -24; k <= 24; ++k) least = std::min (least, tight[(size_t) juce::jlimit (0, n, i + k)] + (float) std::abs (k) * 1.6f); room.push_back (least); }
+        }
+        Spot along (float s) const noexcept
+        {
+            const float x = juce::jlimit (0.0f, (float) at.size() - 1.001f, s / step); const auto i = (size_t) x; const float f = x - (float) i;
+            return { at[i] + (at[i + 1] - at[i]) * f, across[i] + (across[i + 1] - across[i]) * f, room[i] + (room[i + 1] - room[i]) * f };
+        }
+    };
+
+    //==============================================================================
     /** One of a row of which one is chosen. */
     class Pick : public juce::Button
     {

@@ -743,6 +743,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ChelysTests.inc"                // Chelys, the strings: violin, viola, cello and contrabass (group 286)
 #include "TonkoriDonax.h"
 #include "DonaxTests.inc"                 // Donax, the woodwinds, from piccolo to contrabassoon (group 287)
+#include "TonkoriCharonia.h"
+#include "CharoniaTests.inc"              // Charonia, the brass, from piccolo trumpet to contrabass tuba (group 288)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
@@ -1563,6 +1565,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[287] Donax: the nine woodwinds in tune and on time, the tubes, the tongue, the breath, lines and chords, the picture pressed, the recordings fetched and taken up, an export" << std::endl;
                 donaxtest::tests (engine, dir);
+            }
+            if (all || only.contains ("288"))
+            {
+                std::cout << "[288] Charonia: the seven brass in tune and on time, valves and slides, rips, mutes and swells, the picture pressed and dragged, the recordings fetched and taken up, an export" << std::endl;
+                charoniatest::tests (engine, dir);
             }
             if (all || only.contains ("280"))
             {
